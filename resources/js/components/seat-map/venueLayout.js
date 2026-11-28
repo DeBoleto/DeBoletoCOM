@@ -183,7 +183,9 @@ function savedFit(section) {
 
 function sectionPlacer(section, offset, placed) {
     const saved = placed ? savedFit(section) : null;
-    const fit = placed && !saved ? areaFit(section, offset) : null;
+    // Con alguna fila curvada a mano el editor deja las filas rectas en su celda: no se estiran al área.
+    const mixed = section.rows.some((row) => row.seats.some(hasExact));
+    const fit = placed && !saved && !mixed ? areaFit(section, offset) : null;
     const radians = placed ? radiansOf(section) : 0;
     const inArea = polygonOf(section) !== null;
     // Sin área se gira alrededor del centro de los asientos, igual que el editor.
