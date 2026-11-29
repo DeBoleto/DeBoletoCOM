@@ -74,4 +74,9 @@ return [
         'contact_list' => env('LIGA_ID'),
     ],
 
+    // Firma de la vista previa de mapas que abre deboletoadmin (mismo valor en los dos).
+    'map_preview' => [
+        'secret' => env('MAP_PREVIEW_SECRET'),
+    ],
+
 ];
