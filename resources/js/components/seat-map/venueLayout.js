@@ -260,6 +260,26 @@ export function venueSeats(sections, statusFor) {
  * unidades que venueSeats: `x`/`y` en el mapa completo y `zx`/`zy` dentro
  * de la zona. Las que son solo números no se muestran (igual que SeatCanvas).
  */
+/**
+ * Quita las etiquetas que se encimarían con otra ya puesta (por ejemplo, las de
+ * dos secciones vecinas que caen en el mismo pasillo). `boxOf(label)` da su
+ * caja {x, y, width, height} centrada en (x, y). Cada fila tiene etiqueta en
+ * los dos extremos, así que sigue identificada por el otro.
+ */
+export function withoutOverlaps(labels, boxOf) {
+    const kept = [];
+
+    return labels.filter((label) => {
+        const box = boxOf(label);
+        const hit = kept.some(
+            (other) => Math.abs(box.x - other.x) * 2 < box.width + other.width && Math.abs(box.y - other.y) * 2 < box.height + other.height,
+        );
+        if (!hit) kept.push(box);
+
+        return !hit;
+    });
+}
+
 export function venueLabels(sections) {
     const offsets = venueOffsets(sections);
     const placed = hasPlacement(sections);

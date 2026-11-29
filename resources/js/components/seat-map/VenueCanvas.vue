@@ -28,6 +28,7 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import Konva from "konva";
 import { SEAT_GAP, SEAT_STATUS, zoneSeatColors } from "./seatColors.js";
 import { labelPoint } from "./polygonLabel.js";
+import { withoutOverlaps } from "./venueLayout.js";
 
 const GRID = 20;
 const RADIUS_MAP = 6;
@@ -235,7 +236,7 @@ function build() {
         nodes.set(`${seat.key}:${seat.id}`, { circle, mark, seat });
     }
 
-    for (const label of visibleLabels.value) addRowLabel(areas, label, zoneMode);
+    for (const label of withoutOverlaps(visibleLabels.value, (label) => labelBox(label, zoneMode))) addRowLabel(areas, label, zoneMode);
 
     rings = new Konva.Group({ listening: false });
     layer.add(areas, dots, rings);
@@ -243,11 +244,24 @@ function build() {
     animateEntrance();
 }
 
+function labelFont(label, zoneMode) {
+    const size = zoneMode && !exactZone.value ? 1 : (label.size ?? 1);
+
+    return { size, fontSize: (zoneMode ? 11 : 9) * size };
+}
+
+// Lo que ocupa el texto (aprox. 0.65 em por letra en negritas), no la caja de 2 celdas.
+function labelBox(label, zoneMode) {
+    const { x, y } = position(label);
+    const { fontSize } = labelFont(label, zoneMode);
+
+    return { x, y, width: Math.max(1, label.name.length) * fontSize * 0.65 + 2, height: fontSize + 2 };
+}
+
 // Nombre de la fila en sus extremos (<labels> del XML).
 function addRowLabel(group, label, zoneMode) {
     const { x, y } = position(label);
-    const size = zoneMode && !exactZone.value ? 1 : (label.size ?? 1);
-    const fontSize = (zoneMode ? 11 : 9) * size;
+    const { size, fontSize } = labelFont(label, zoneMode);
     const width = GRID * 2 * size;
 
     group.add(
