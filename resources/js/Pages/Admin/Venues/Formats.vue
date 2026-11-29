@@ -24,6 +24,13 @@
                     <BoIcon name="plus" :size="16" />
                     Nuevo formato
                 </button>
+                <Link
+                    :href="route('admin.venues.formats.mapper.create', venue.id)"
+                    class="mt-2 flex items-center gap-1 text-sm font-semibold text-bo-green hover:text-bo-green-dark"
+                >
+                    <BoIcon name="plus" :size="16" />
+                    Nuevo con el mapeador
+                </Link>
             </nav>
 
             <form class="space-y-4 rounded-xl border border-bo-line bg-bo-card p-6" @submit.prevent="save">
@@ -32,6 +39,15 @@
                     <input v-model="form.nombre" type="text" required class="block w-full max-w-md rounded-lg border-bo-line py-2.5 text-sm focus:border-bo-green focus:ring-bo-green" />
                     <span v-if="form.errors.nombre" class="mt-1 block text-bo-sold">{{ form.errors.nombre }}</span>
                 </label>
+                <div v-if="current" class="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-bo-green/30 bg-bo-green-soft px-4 py-3 text-sm">
+                    <span>Edita este mapa con el mouse en el nuevo mapeador. El XML de abajo queda como respaldo.</span>
+                    <Link
+                        :href="route('admin.venues.formats.mapper', { escenario: venue.id, formato: current.id })"
+                        class="rounded-lg bg-bo-green px-4 py-2 font-semibold text-white hover:bg-bo-green-dark"
+                    >
+                        Abrir en el mapeador
+                    </Link>
+                </div>
                 <StageXmlEditor v-model="form.xml" :error="form.errors.xml" />
                 <button type="submit" class="rounded-lg bg-bo-green px-5 py-2.5 font-semibold text-white hover:bg-bo-green-dark disabled:opacity-50" :disabled="form.processing || !form.nombre || !form.xml">
                     {{ current ? "Guardar formato" : "Crear formato" }}

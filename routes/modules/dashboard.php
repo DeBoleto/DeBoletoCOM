@@ -10,6 +10,7 @@ use App\Modules\BoxOffice\Http\Middleware\ShareBoxOfficeData;
 use App\Modules\Dashboard\Enums\StaffType;
 use App\Modules\Dashboard\Http\Controllers\AuthController;
 use App\Modules\Dashboard\Http\Controllers\EventsController;
+use App\Modules\Dashboard\Http\Controllers\FormatMapperController;
 use App\Modules\Dashboard\Http\Controllers\HomeController;
 use App\Modules\Dashboard\Http\Controllers\PurchasesController;
 use App\Modules\Dashboard\Http\Controllers\RefundsController;
@@ -111,6 +112,10 @@ Route::middleware(['web', ShareBoxOfficeData::class.':admin'])
                     Route::get('{escenario}/formatos', 'formats')->whereNumber('escenario')->name('formats');
                     Route::post('{escenario}/formatos', 'storeFormat')->whereNumber('escenario')->name('formats.store');
                     Route::put('{escenario}/formatos/{formato}', 'updateFormat')->whereNumber(['escenario', 'formato'])->name('formats.update');
+                    Route::get('{escenario}/formatos/nuevo/mapeador', [FormatMapperController::class, 'create'])->whereNumber('escenario')->name('formats.mapper.create');
+                    Route::post('{escenario}/formatos/mapeador', [FormatMapperController::class, 'store'])->whereNumber('escenario')->name('formats.mapper.store');
+                    Route::get('{escenario}/formatos/{formato}/mapeador', [FormatMapperController::class, 'edit'])->whereNumber(['escenario', 'formato'])->name('formats.mapper');
+                    Route::put('{escenario}/formatos/{formato}/mapeador', [FormatMapperController::class, 'update'])->whereNumber(['escenario', 'formato'])->name('formats.mapper.update');
                 });
 
             Route::middleware(EnsureMenuPrivilege::class.':administradores')
