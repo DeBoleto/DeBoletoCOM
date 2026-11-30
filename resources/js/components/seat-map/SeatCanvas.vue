@@ -294,7 +294,7 @@ function isGap(seat) {
     return props.gapIds.includes(seat.id);
 }
 
-const gapSeats = computed(() => props.seats.filter(isGap));
+const gapSeats = computed(() => seats.value.filter(isGap));
 
 function gapMarkConfig(seat) {
     const width = dots.value ? dotRadius.value * 2 : SEAT_W * props.zoom;
