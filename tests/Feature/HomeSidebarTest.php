@@ -43,4 +43,32 @@ class HomeSidebarTest extends TestCase
             ->where('banners.1.url', '/evento/evento-5')
         );
     }
+
+    public function test_nearby_events_carry_their_next_date_and_venue_coordinates(): void
+    {
+        $this->withoutVite();
+
+        $values = [
+            'eventos_sidebar_app' => json_encode([[
+                'id' => 1, 'evento' => 'Con datos', 'imagen' => 'slide1.jpeg', 'ciudad' => 'Villahermosa',
+                'estado' => 'Tabasco', 'url' => 'con-datos', 'fecha_proxima' => '2026-12-12T20:00:00',
+                'latitud' => 17.98, 'longitud' => -92.93,
+            ]]),
+            // Listado escrito antes de que deboletoadmin agregara estos campos.
+            'eventos_activos_app' => json_encode([[
+                'id' => 2, 'evento' => 'Sin datos', 'imagen' => 'a.jpeg', 'ciudad' => 'Mérida',
+                'estado' => 'Yucatán', 'url' => 'sin-datos', 'latitud' => null,
+            ]]),
+        ];
+        Redis::shouldReceive('get')->andReturnUsing(fn ($key) => $values[$key] ?? null);
+
+        $this->get('/')->assertOk()->assertInertia(fn (Assert $page) => $page
+            ->where('sidebarEvents.0.startsAt', '2026-12-12T20:00:00')
+            ->where('sidebarEvents.0.latitude', 17.98)
+            ->where('sidebarEvents.0.longitude', -92.93)
+            ->where('activosEvents.0.startsAt', null)
+            ->where('activosEvents.0.latitude', null)
+            ->where('activosEvents.0.longitude', null)
+        );
+    }
 }

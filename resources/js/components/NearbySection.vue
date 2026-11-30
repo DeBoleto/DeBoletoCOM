@@ -11,7 +11,7 @@
 
                 <div class="nearby-select-wrap">
                     <label for="nearby-estado" class="visually-hidden">
-                        Filtrar eventos por estado
+                        Tu estado: sus eventos se muestran primero
                     </label>
                     <select
                         id="nearby-estado"
@@ -88,7 +88,7 @@
                         </div>
                     </a>
                     <p v-if="filteredSidebar.length === 0" class="nearby-empty">
-                        No hay eventos en este estado.
+                        No hay eventos por ahora.
                     </p>
                 </div>
 
@@ -191,9 +191,7 @@
                         v-if="filteredActivos.length === 0"
                         class="ticket ticket--empty"
                     >
-                        <p class="nearby-empty">
-                            No hay eventos en este estado.
-                        </p>
+                        <p class="nearby-empty">No hay eventos por ahora.</p>
                     </li>
                 </ul>
             </div>
@@ -253,9 +251,20 @@ const ESTADO_COORDS = {
     Zacatecas: [22.77, -102.5],
 };
 
+// Hasta esta distancia del escenario de un evento se toma su ciudad como la del usuario.
+const CITY_KM = 40;
+
 const selectedEstado = ref("");
+const userCity = ref(null);
 const userLocation = ref(null);
 const locationFailed = ref(false);
+
+const normalize = (text) =>
+    String(text || "")
+        .normalize("NFD")
+        .replace(/[\u0300-\u036f]/g, "")
+        .trim()
+        .toLowerCase();
 
 const estadoOptions = computed(() => {
     const estados = new Set();
@@ -267,22 +276,49 @@ const estadoOptions = computed(() => {
     return [...estados].sort((a, b) => a.localeCompare(b, "es"));
 });
 
+// Primero los eventos de la ciudad del usuario, luego los de su estado y al
+// final los demás; dentro de cada grupo, de la fecha más próxima a la más lejana.
+function closeness(event) {
+    const sameState =
+        normalize(event.estado) === normalize(selectedEstado.value);
+    if (
+        sameState &&
+        userCity.value &&
+        normalize(event.city) === userCity.value
+    ) {
+        return 0;
+    }
+    return sameState ? 1 : 2;
+}
+
+function startTime(event) {
+    const time = Date.parse(event.startsAt || "");
+    return Number.isNaN(time) ? Infinity : time;
+}
+
+function byCloseness(events) {
+    return events
+        .map((event, index) => ({
+            event,
+            index,
+            group: closeness(event),
+            time: startTime(event),
+        }))
+        .sort(
+            (a, b) => a.group - b.group || a.time - b.time || a.index - b.index,
+        )
+        .map(({ event }) => event);
+}
+
 const filteredSidebar = computed(() =>
-    props.sidebarEvents
-        .filter((event) => event.estado === selectedEstado.value)
-        .slice(0, 2),
+    byCloseness(props.sidebarEvents).slice(0, 2),
 );
 
-const filteredActivos = computed(() => {
-    const events = props.activosEvents
-        .filter((event) => event.estado === selectedEstado.value)
-        .slice(0, 6);
-
-    return events.map((event) => ({
-        ...event,
-        distance: distanceFor(event.estado),
-    }));
-});
+const filteredActivos = computed(() =>
+    byCloseness(props.activosEvents)
+        .slice(0, 6)
+        .map((event) => ({ ...event, distance: distanceFor(event) })),
+);
 
 function haversineKm(lat1, lon1, lat2, lon2) {
     const R = 6371;
@@ -295,11 +331,17 @@ function haversineKm(lat1, lon1, lat2, lon2) {
     return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
 }
 
-function distanceFor(estado) {
+function hasCoords(event) {
+    return Number.isFinite(event.latitude) && Number.isFinite(event.longitude);
+}
+
+function distanceFor(event) {
     if (!userLocation.value) {
         return "—";
     }
-    const coords = ESTADO_COORDS[estado];
+    const coords = hasCoords(event)
+        ? [event.latitude, event.longitude]
+        : ESTADO_COORDS[event.estado];
     if (!coords) {
         return "—";
     }
@@ -339,6 +381,31 @@ function nearestEstado(latitude, longitude) {
     return nearest;
 }
 
+// Escenario con coordenadas más cercano al usuario, si está a menos de CITY_KM:
+// su ciudad y estado son los del usuario.
+function nearestVenue(latitude, longitude) {
+    let nearest = null;
+    let nearestKm = CITY_KM;
+
+    [...props.sidebarEvents, ...props.activosEvents].forEach((event) => {
+        if (!hasCoords(event) || !event.estado) {
+            return;
+        }
+        const km = haversineKm(
+            latitude,
+            longitude,
+            event.latitude,
+            event.longitude,
+        );
+        if (km <= nearestKm) {
+            nearestKm = km;
+            nearest = event;
+        }
+    });
+
+    return nearest;
+}
+
 onMounted(() => {
     if (estadoOptions.value.length > 0) {
         selectedEstado.value = estadoOptions.value[0];
@@ -353,6 +420,12 @@ onMounted(() => {
         (position) => {
             const { latitude, longitude } = position.coords;
             userLocation.value = { latitude, longitude };
+            const venue = nearestVenue(latitude, longitude);
+            if (venue) {
+                userCity.value = normalize(venue.city);
+                selectedEstado.value = venue.estado;
+                return;
+            }
             const nearest = nearestEstado(latitude, longitude);
             if (nearest) {
                 selectedEstado.value = nearest;

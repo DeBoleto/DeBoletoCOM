@@ -180,12 +180,17 @@ Route::get('/', function () use ($getData, $imageUrl) {
             'estado' => trim((string) ($e['estado'] ?? '')),
             'location' => $e['escenario'] ?? '',
             'promotion' => $promotionOf($e),
+            // Para ordenar "Cerca de ti" (deboletoadmin): fecha de la siguiente
+            // función y coordenadas del escenario; null si el listado aún no las trae.
+            'startsAt' => ($e['fecha_proxima'] ?? '') !== '' ? (string) $e['fecha_proxima'] : null,
+            'latitude' => is_numeric($e['latitud'] ?? null) ? (float) $e['latitud'] : null,
+            'longitude' => is_numeric($e['longitud'] ?? null) ? (float) $e['longitud'] : null,
         ];
     };
 
     // "Cerca de ti" — tarjetas landscape de la izquierda (imágenes slide).
     $sidebarEvents = array_map(fn ($e) => $mapNearbyEvent($e, true), $rawBanners);
-    // "Cerca de ti" — tickets de la derecha, filtrados por estado en el cliente.
+    // "Cerca de ti" — tickets de la derecha, ordenados por cercanía en el cliente.
     $activosData = $getData('eventos_activos_app');
     $rawActivos = $activosData ? json_decode($activosData, true) : [];
     $activosEvents = array_map($mapNearbyEvent, $rawActivos);
