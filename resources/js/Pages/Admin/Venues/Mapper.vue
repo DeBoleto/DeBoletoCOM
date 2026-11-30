@@ -134,7 +134,7 @@ onMounted(() => {
         copyLabel: "Guardar copia",
         copyConfirm: "Se creará un formato nuevo con este mapa, con «(copia)» al final del nombre. ¿Continuar?",
         exitUrl: route("admin.venues.formats", props.venue.id),
-        legacyUrl: route("admin.venues.formats", props.venue.id),
+        legacyUrl: route("admin.venues.formats", props.format ? { escenario: props.venue.id, formato: props.format.id } : props.venue.id),
         venueImage: props.venue.image ?? "",
         onSave: save,
         previewLabel: "Vista previa en DeBoleto",
