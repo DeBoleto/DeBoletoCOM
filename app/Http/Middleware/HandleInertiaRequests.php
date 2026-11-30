@@ -4,6 +4,7 @@ namespace App\Http\Middleware;
 
 use App\Modules\Checkout\Tracking\MetaTracker;
 use App\Modules\Users\Models\Usuarios;
+use App\Support\LaunchIntro;
 use App\Support\Seo\SeoMeta;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -53,6 +54,7 @@ class HandleInertiaRequests extends Middleware
                 ->toArray(),
             'customer' => fn () => $this->customer(),
             'metaPixel' => fn () => app(MetaTracker::class)->pull(),
+            'launchIntro' => fn () => LaunchIntro::forRequest($request),
             'flash' => fn () => [
                 'success' => $request->session()->get('success'),
                 'error' => $request->session()->get('error'),

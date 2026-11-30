@@ -565,6 +565,10 @@
         <NearbyEventsStrip :events="nearbyEvents" />
 
         <SiteFooter />
+        <LaunchIntro
+            v-if="page.props.launchIntro"
+            :cooldown-hours="page.props.launchIntro.cooldownHours"
+        />
         <MobileBottomNav v-if="!canBuy" @open-login="openLogin" />
         <div v-else class="mobile-buy-bar">
             <div class="mobile-buy-price">
@@ -621,7 +625,7 @@
 </template>
 
 <script setup>
-import { computed, onBeforeUnmount, onMounted, ref } from "vue";
+import { computed, defineAsyncComponent, onBeforeUnmount, onMounted, ref } from "vue";
 import { usePage, router } from "@inertiajs/vue3";
 import SeoHead from "@/components/SeoHead.vue";
 import SiteHeader from "@/components/SiteHeader.vue";
@@ -656,6 +660,7 @@ const formattedComments = computed(() => {
 });
 
 const page = usePage();
+const LaunchIntro = defineAsyncComponent(() => import("@/components/LaunchIntro.vue"));
 
 const heroImage = computed(
     () => props.event.sliderImage || props.event.image,

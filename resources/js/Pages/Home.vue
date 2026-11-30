@@ -157,6 +157,10 @@
         </main>
 
         <SiteFooter />
+        <LaunchIntro
+            v-if="page.props.launchIntro"
+            :cooldown-hours="page.props.launchIntro.cooldownHours"
+        />
         <MobileBottomNav @open-login="openLogin" />
 
         <PhoneLoginModal
@@ -191,7 +195,7 @@
 </template>
 
 <script setup>
-import { computed, onMounted, ref } from "vue";
+import { computed, defineAsyncComponent, onMounted, ref } from "vue";
 import { usePage } from "@inertiajs/vue3";
 import SeoHead from "@/components/SeoHead.vue";
 import SiteHeader from "@/components/SiteHeader.vue";
@@ -321,6 +325,7 @@ function switchRegisterToLogin() {
 }
 
 const page = usePage();
+const LaunchIntro = defineAsyncComponent(() => import("@/components/LaunchIntro.vue"));
 
 onMounted(() => {
     if (page.props.flash?.auth_required) openLogin();
