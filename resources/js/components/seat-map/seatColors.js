@@ -39,5 +39,5 @@ export const SEAT_GAP = { fill: "#ef4444", stroke: "#b91c1c", text: "#ffffff", m
 export const SEAT_STATUS = {
     vendido: { fill: "#cbd5e1", text: "#64748b" },
     en_proceso: { fill: "#ffffff", text: "#64748b", stroke: "#94a3b8" },
-    no_disponible: { fill: "#eef2f6", text: "#b6c0cc" },
+    no_disponible: { fill: "#dbe1e8", text: "#a3adba" },
 };

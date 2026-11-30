@@ -26,7 +26,18 @@
 <script setup>
 import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import Konva from "konva";
-import { SEAT_GAP, SEAT_STATUS, zoneSeatColors } from "./seatColors.js";
+import {
+    MAP_INK,
+    ROW_BAND,
+    SEAT_GAP,
+    SEAT_STATUS,
+    ZONE_PILL,
+    formatPrice,
+    seatShape,
+    stageBarStyle,
+    stageTextStyle,
+    zoneSeatColors,
+} from "./mapTheme.js";
 import { labelPoint } from "./polygonLabel.js";
 import { withoutOverlaps } from "./venueLayout.js";
 
@@ -78,6 +89,7 @@ let zoomRatio = 1;
 let lastTap = { id: null, at: 0 };
 let pinch = null;
 let lastMapTap = { at: 0, x: 0, y: 0 };
+let seatedPills = [];
 const nodes = new Map();
 
 const reduceMotion = typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
@@ -133,14 +145,48 @@ function isGap(seat) {
     return gaps.value.has(`${seat.key}:${seat.id}`);
 }
 
-function markStyle(seat) {
-    if (isGap(seat)) return { text: "!", fill: SEAT_GAP.mark, shadowOpacity: 0.8, visible: true };
-    return { text: "✓", fill: "#ffffff", shadowOpacity: 0, visible: seatMode() && isSelected(seat) };
+// Elegido y suelto van a tamaño completo; los demás según su estado.
+function shapeOf(seat) {
+    if (isSelected(seat) || isGap(seat)) return seatShape("disponible");
+    return seatShape(seat.status);
+}
+
+// La marca se centra en el asiento con el tamaño que tiene en su estado.
+function markStyle(seat, center, base) {
+    const shape = shapeOf(seat);
+    const radius = base * shape.scale;
+    const placed = (fontSize) => ({ x: center.x - radius, y: center.y - fontSize * 0.48, width: radius * 2, fontSize });
+
+    if (isGap(seat)) return { ...placed(base * 1.3), text: "!", fill: SEAT_GAP.mark, shadowOpacity: 0.8, visible: true };
+    if (isSelected(seat)) return { ...placed(base * 1.3), text: "✓", fill: "#ffffff", shadowOpacity: 0, visible: seatMode() };
+    if (shape.mark) return { ...placed(radius * 1.5), text: shape.mark, fill: shape.markFill, shadowOpacity: 0, visible: seatMode() };
+    return { visible: false };
 }
 
 function stroke(seat) {
     if (isGap(seat)) return SEAT_GAP.stroke;
-    return seat.status === "en_proceso" ? SEAT_STATUS.en_proceso.stroke : "#ffffff";
+    return shapeOf(seat).outline ?? undefined;
+}
+
+// Halo del color de la zona en los asientos elegidos.
+function glowStyle(seat, base) {
+    if (!isSelected(seat)) return { shadowEnabled: false };
+    return { shadowEnabled: true, shadowColor: colorsFor(seat).selected, shadowBlur: base * 1.4, shadowOpacity: 0.65 };
+}
+
+function seatAttrs(seat, base, zoneMode, size) {
+    const shape = shapeOf(seat);
+    const outline = stroke(seat);
+
+    return {
+        radius: base * shape.scale,
+        fill: fill(seat),
+        stroke: outline,
+        strokeEnabled: Boolean(outline),
+        strokeWidth: (seat.status === "en_proceso" ? 1.5 : zoneMode ? 2 : 1.5) * Math.sqrt(size),
+        dash: isSelected(seat) || isGap(seat) ? [] : (shape.dash ?? []),
+        ...glowStyle(seat, base),
+    };
 }
 
 function fill(seat) {
@@ -170,40 +216,19 @@ function build() {
         if (props.mainStage) addMainStage(areas, props.mainStage);
     }
 
+    // Con el área dibujada detrás no hace falta banda en el mapa completo.
+    addRowBands(areas, visibleSeats.value.filter((seat) => zoneMode || !seat.inArea), zoneMode);
+
     for (const seat of visibleSeats.value) {
         const { x, y } = position(seat);
-        const color = props.zones[seat.key]?.color ?? "#94a3b8";
         const size = zoneMode ? 1 : (seat.size ?? 1);
         const cell = GRID * size;
         const radius = zoneMode ? RADIUS_ZONE : RADIUS_MAP * size;
 
-        // Con el área dibujada detrás, la celda de cada asiento sobra en el mapa completo.
-        if (zoneMode || !seat.inArea) {
-            areas.add(
-                new Konva.Rect({
-                    x,
-                    y,
-                    offsetX: cell / 2,
-                    offsetY: cell / 2,
-                    rotation: zoneMode ? 0 : (seat.angle ?? 0),
-                    width: cell,
-                    height: cell,
-                    fill: color,
-                    opacity: zoneMode ? 0.08 : 0.2,
-                    perfectDrawEnabled: false,
-                    listening: false,
-                }),
-            );
-        }
-
         const circle = new Konva.Circle({
             x,
             y,
-            radius,
-            fill: fill(seat),
-            stroke: stroke(seat),
-            strokeWidth: (seat.status === "en_proceso" ? 1.5 : zoneMode ? 2 : 1.5) * Math.sqrt(size),
-            dash: seat.status === "en_proceso" ? [3, 2] : undefined,
+            ...seatAttrs(seat, radius, zoneMode, size),
             perfectDrawEnabled: false,
             shadowForStrokeEnabled: false,
             name: "seat",
@@ -216,16 +241,12 @@ function build() {
         });
 
         const mark = new Konva.Text({
-            x: x - radius,
-            y: y - radius * 0.62,
-            width: radius * 2,
             align: "center",
-            fontSize: radius * 1.3,
             fontStyle: "bold",
             shadowColor: "#7f1d1d",
             shadowBlur: 2,
             listening: false,
-            ...markStyle(seat),
+            ...markStyle(seat, { x, y }, radius),
         });
 
         circle.on("click tap", (event) => onSeat(event, seat));
@@ -233,15 +254,151 @@ function build() {
         circle.on("mouseleave", () => leave(seat, circle));
 
         dots.add(circle, mark);
-        nodes.set(`${seat.key}:${seat.id}`, { circle, mark, seat });
+        nodes.set(`${seat.key}:${seat.id}`, { circle, mark, seat, base: radius, size, center: { x, y } });
     }
+
+    const pills = new Konva.Group({ listening: false });
+    if (!zoneMode) addZonePills(pills);
 
     for (const label of withoutOverlaps(visibleLabels.value, (label) => labelBox(label, zoneMode))) addRowLabel(areas, label, zoneMode);
 
     rings = new Konva.Group({ listening: false });
-    layer.add(areas, dots, rings);
+    layer.add(areas, dots, pills, rings);
     fit();
     animateEntrance();
+}
+
+// Una banda suave por fila que sigue a los asientos (también en filas curvas o
+// en V). Se corta en los pasillos para no unir bloques separados.
+function addRowBands(group, seats, zoneMode) {
+    const rows = new Map();
+    for (const seat of seats) {
+        const id = `${seat.key}|${seat.fila}`;
+        if (!rows.has(id)) rows.set(id, []);
+        rows.get(id).push(seat);
+    }
+
+    for (const row of rows.values()) {
+        const color = props.zones[row[0].key]?.color ?? "#94a3b8";
+        const size = zoneMode ? 1 : (row[0].size ?? 1);
+        const cell = GRID * size;
+        const points = row
+            .slice()
+            .sort((a, b) => a.zx - b.zx)
+            .map(position);
+
+        let segment = [points[0]];
+        const flush = () => {
+            group.add(bandShape(segment, cell, color, zoneMode));
+            segment = [];
+        };
+        for (let index = 1; index < points.length; index++) {
+            const previous = points[index - 1];
+            const point = points[index];
+            if (Math.hypot(point.x - previous.x, point.y - previous.y) > cell * ROW_BAND.splitAt) flush();
+            segment.push(point);
+        }
+        flush();
+    }
+}
+
+function bandShape(points, cell, color, zoneMode) {
+    const common = { opacity: zoneMode ? ROW_BAND.opacityZone : ROW_BAND.opacityMap, perfectDrawEnabled: false, listening: false };
+    const width = cell * ROW_BAND.width;
+
+    if (points.length === 1) return new Konva.Circle({ x: points[0].x, y: points[0].y, radius: width / 2, fill: color, ...common });
+
+    return new Konva.Line({
+        points: points.flatMap((point) => [point.x, point.y]),
+        stroke: color,
+        strokeWidth: width,
+        lineCap: "round",
+        lineJoin: "round",
+        ...common,
+    });
+}
+
+// Nombre y precio de cada zona con área. En las zonas con asientos se
+// esconde al acercar, cuando ya se ven los asientos.
+function addZonePills(group) {
+    const candidates = props.areas
+        .map((area) => ({ area, zone: props.zones[area.key] }))
+        .filter(({ zone }) => zone?.name)
+        .map(({ area, zone }) => pillLayout(area, zone));
+
+    seatedPills = [];
+    for (const pill of withoutOverlaps(candidates, (pill) => pill.box)) {
+        const node = pillNode(pill);
+        group.add(node);
+        if (!pill.general) seatedPills.push(node);
+    }
+    showSeatedPills();
+}
+
+function pillLayout(area, zone) {
+    const xs = area.polygon.map((point) => point.x);
+    const width = Math.max(...xs) - Math.min(...xs);
+    const spot = labelPoint(area.polygon);
+    const soldOut = zone.available === false;
+    const detail = soldOut ? "No disponible" : formatPrice(zone.price);
+    const longest = Math.max(zone.name.length, detail.length, 4);
+    const fontSize = Math.max(10, Math.min(area.general ? 26 : 20, spot.size * 0.3, (width / longest) * 1.3));
+    const padX = fontSize * 0.7;
+    const padY = fontSize * 0.4;
+    const lines = detail ? 2 : 1;
+    const boxWidth = Math.min(width, longest * fontSize * 0.62 + padX * 2);
+    const boxHeight = fontSize * 1.15 * lines + padY * 2;
+
+    return {
+        general: area.general,
+        name: zone.name,
+        detail,
+        soldOut,
+        fontSize,
+        padY,
+        box: { x: spot.x, y: spot.y, width: boxWidth, height: boxHeight },
+    };
+}
+
+function pillNode({ name, detail, soldOut, fontSize, padY, box }) {
+    const node = new Konva.Group({ x: box.x - box.width / 2, y: box.y - box.height / 2, listening: false });
+    const text = { x: 0, width: box.width, align: "center", wrap: "none", ellipsis: true, listening: false, perfectDrawEnabled: false };
+
+    node.add(
+        new Konva.Rect({
+            width: box.width,
+            height: box.height,
+            cornerRadius: box.height / 2,
+            fill: ZONE_PILL.fill,
+            opacity: ZONE_PILL.fillOpacity,
+            shadowColor: ZONE_PILL.shadow,
+            shadowBlur: fontSize * 0.6,
+            shadowOpacity: 0.18,
+            shadowOffsetY: fontSize * 0.1,
+            perfectDrawEnabled: false,
+            listening: false,
+        }),
+        new Konva.Text({ ...text, y: padY, text: name, fontSize, fontStyle: "bold", fill: soldOut ? ZONE_PILL.soldOut : ZONE_PILL.name }),
+    );
+    if (detail) {
+        node.add(
+            new Konva.Text({
+                ...text,
+                y: padY + fontSize * 1.15,
+                text: detail,
+                fontSize: fontSize * 0.9,
+                fontStyle: "bold",
+                fill: soldOut ? ZONE_PILL.soldOut : ZONE_PILL.price,
+            }),
+        );
+    }
+
+    return node;
+}
+
+function showSeatedPills() {
+    const visible = !direct.value && zoomRatio < DIRECT_ON;
+    for (const node of seatedPills) node.visible(visible);
 }
 
 function labelFont(label, zoneMode) {
@@ -273,7 +430,7 @@ function addRowLabel(group, label, zoneMode) {
             align: "center",
             fontSize,
             fontStyle: "bold",
-            fill: "#475569",
+            fill: MAP_INK.rowLabel,
             listening: false,
             perfectDrawEnabled: false,
         }),
@@ -300,7 +457,6 @@ function addArea(group, area) {
     });
     group.add(shape);
 
-    if (area.general && zone?.name) addAreaLabel(group, area.polygon, zone.name);
     if (!clickable) return;
 
     shape.on("click tap", (event) => {
@@ -317,55 +473,14 @@ function addArea(group, area) {
     });
 }
 
-// Nombre dentro del área (en un aro, sobre la franja y no en el hueco); las
-// zonas generales no tienen asientos que la identifiquen.
-function addAreaLabel(group, polygon, name) {
-    const xs = polygon.map((point) => point.x);
-    const width = Math.max(...xs) - Math.min(...xs);
-    const spot = labelPoint(polygon);
-    const fontSize = Math.max(12, Math.min(28, spot.size * 0.45, (width / Math.max(name.length, 1)) * 1.5));
-
-    group.add(
-        new Konva.Text({
-            x: spot.x - width / 2,
-            y: spot.y - fontSize / 2,
-            width,
-            text: name,
-            align: "center",
-            fontSize,
-            fontStyle: "bold",
-            fill: "#334155",
-            listening: false,
-        }),
-    );
-}
-
 // El escenario viene en px del mapa general, la misma escala que los asientos (1 celda = GRID px).
 function addMainStage(group, bar) {
     const label = bar.label || "ESCENARIO";
-    const fontSize = Math.min(bar.height * 0.4, (bar.width / Math.max(label.length, 1)) * 1.4);
+    const text = stageTextStyle(label, bar.width, bar.height);
 
     group.add(
-        new Konva.Rect({
-            x: bar.x,
-            y: bar.y,
-            width: bar.width,
-            height: bar.height,
-            fill: "#000000",
-            cornerRadius: 4,
-            listening: false,
-        }),
-        new Konva.Text({
-            x: bar.x,
-            y: bar.y + bar.height / 2 - fontSize / 2,
-            width: bar.width,
-            text: label,
-            align: "center",
-            fontSize,
-            fontStyle: "bold",
-            fill: "#ffffff",
-            listening: false,
-        }),
+        new Konva.Rect({ x: bar.x, y: bar.y, width: bar.width, height: bar.height, ...stageBarStyle(bar.width, bar.height) }),
+        new Konva.Text({ x: bar.x, y: bar.y + bar.height / 2 - text.fontSize / 2, width: bar.width, text: label, ...text }),
     );
 }
 
@@ -413,14 +528,14 @@ function latest(seat) {
 }
 
 function paint() {
-    for (const { circle, mark, seat } of nodes.values()) {
+    const zoneMode = props.activeKey !== null;
+    for (const { circle, mark, seat, base, size, center } of nodes.values()) {
         const current = latest(seat);
-        circle.fill(fill(current));
-        circle.stroke(stroke(current));
-        circle.dash(current.status === "en_proceso" ? [3, 2] : []);
-        mark.setAttrs(markStyle(current));
+        circle.setAttrs(seatAttrs(current, base, zoneMode, size));
+        mark.setAttrs(markStyle(current, center, base));
     }
 
+    showSeatedPills();
     drawRings();
     layer?.batchDraw();
 }
@@ -429,6 +544,7 @@ function zoomed(ratio) {
     zoomRatio = ratio;
     emit("scale", ratio);
     updateDirect(ratio);
+    showSeatedPills();
     drawRings();
     layer?.batchDraw();
 }

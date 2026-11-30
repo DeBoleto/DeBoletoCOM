@@ -169,7 +169,7 @@
                                 Tu selección
                             </li>
                             <li><span class="swatch swatch--proceso" /> En proceso</li>
-                            <li><span class="swatch swatch--vendido" /> Vendido</li>
+                            <li><span class="swatch swatch--vendido">×</span> Vendido</li>
                         </ul>
                     </section>
 
@@ -1344,7 +1344,14 @@ button.crumb:hover {
 }
 
 .swatch--vendido {
+    width: 11px;
+    height: 11px;
+    margin: 0 1.5px;
     background: #cbd5e1;
+    color: #64748b;
+    font-size: 10px;
+    font-weight: 900;
+    line-height: 1;
 }
 
 .swatch--proceso {

@@ -47,6 +47,7 @@
 import { computed, onMounted, onUnmounted, ref } from "vue";
 import { registerKonva } from "./registerKonva.js";
 import { labelPoint } from "./polygonLabel.js";
+import { MAP_INK, stageBarStyle, stageTextStyle } from "./mapTheme.js";
 
 registerKonva();
 
@@ -186,26 +187,20 @@ const stageBarConfig = computed(() => {
         y: py(bar.y),
         width: bar.width * scale.value,
         height: bar.height * scale.value,
-        fill: "#000000",
-        cornerRadius: 4,
-        listening: false,
+        ...stageBarStyle(bar.width * scale.value, bar.height * scale.value),
     };
 });
 
 const stageBarTextConfig = computed(() => {
     const bar = frame.value.stageBar;
     if (!bar) return {};
-    const fontSize = Math.min(bar.height * 0.34, (bar.width / Math.max(bar.label.length, 1)) * 1.4) * scale.value;
+    const text = stageTextStyle(bar.label, bar.width * scale.value, bar.height * scale.value);
     return {
         x: px(bar.x),
-        y: py(bar.y + bar.height / 2) - fontSize / 2,
+        y: py(bar.y + bar.height / 2) - text.fontSize / 2,
         width: bar.width * scale.value,
         text: bar.label,
-        align: "center",
-        fontSize,
-        fontStyle: "bold",
-        fill: "#ffffff",
-        listening: false,
+        ...text,
     };
 });
 
@@ -230,9 +225,9 @@ function polygonConfig(section) {
         closed: true,
         fill: section.areaColor,
         opacity: disabled ? 0.28 : 1,
-        stroke: active || hovered ? "#4ecba0" : "#334155",
+        stroke: active || hovered ? MAP_INK.highlight : MAP_INK.areaStroke,
         strokeWidth: (active ? 16 : hovered ? 12 : 4) * scale.value,
-        shadowColor: "#4ecba0",
+        shadowColor: MAP_INK.highlight,
         shadowBlur: hovered && !disabled ? 28 * scale.value : 0,
         shadowOpacity: 0.7,
         lineJoin: "round",

@@ -71,7 +71,7 @@
 <script setup>
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { registerKonva } from "./registerKonva.js";
-import { SEAT_GAP, SEAT_STATUS, zoneSeatColors } from "./seatColors.js";
+import { SEAT_GAP, SEAT_STATUS, seatShape, stageBarStyle, stageTextStyle, zoneSeatColors } from "./mapTheme.js";
 
 registerKonva();
 
@@ -240,34 +240,22 @@ const stageBarConfig = computed(() => {
         listening: false,
     };
     if (!dots.value) return { ...base, fill: "#f59e0b", cornerRadius: 3 };
-    return {
-        ...base,
-        cornerRadius: stageBarHeight.value / 2,
-        fillLinearGradientStartPoint: { x: 0, y: 0 },
-        fillLinearGradientEndPoint: { x: base.width, y: 0 },
-        fillLinearGradientColorStops: [0, "#1e293b", 0.5, "#334155", 1, "#1e293b"],
-        shadowColor: "#0f172a",
-        shadowBlur: 12,
-        shadowOpacity: 0.18,
-        shadowOffsetY: 4,
-    };
+    return { ...base, ...stageBarStyle(base.width, base.height), cornerRadius: stageBarHeight.value / 2 };
 });
 
 const stageBarTextConfig = computed(() => {
     const stage = props.section.stage;
     if (!stage) return {};
-    const fontSize = dots.value ? Math.max(10, stageBarHeight.value * 0.48) : 12 * props.zoom;
+    const width = (stage.x2 - stage.x1) * scale.value;
+    const text = dots.value
+        ? stageTextStyle("ESCENARIO", width, stageBarHeight.value)
+        : { fontSize: 12 * props.zoom, fontStyle: "bold", align: "center", fill: "#ffffff", listening: false };
     return {
         x: toX(stage.x1),
-        y: toY(stage.y1) + stageBarHeight.value / 2 - fontSize / 2,
-        width: (stage.x2 - stage.x1) * scale.value,
+        y: toY(stage.y1) + stageBarHeight.value / 2 - text.fontSize / 2,
+        width,
         text: "ESCENARIO",
-        align: "center",
-        fontSize,
-        fontStyle: "bold",
-        letterSpacing: dots.value ? fontSize * 0.25 : 0,
-        fill: "#ffffff",
-        listening: false,
+        ...text,
     };
 });
 
@@ -378,7 +366,9 @@ function dotConfig(seat) {
     const selected = isSelected(seat);
     const available = seat.status === "disponible";
     const hovered = hoveredId.value === seat.id && available;
-    const grow = selected ? 1.12 : hovered ? 1.18 : 1;
+    // Fuera de la selección cada estado tiene su tamaño; el ♿ conserva el suyo.
+    const shrink = selected || isGap(seat) || seat.selectable === false ? 1 : seatShape(seat.status).scale;
+    const grow = (selected ? 1.12 : hovered ? 1.18 : 1) * shrink;
     const outline = !selected && !available ? SEAT_STATUS[seat.status]?.stroke : null;
 
     return {
@@ -414,8 +404,27 @@ function seatTextConfig(seat) {
         };
     }
 
-    const text = seatNumbers.value[seat.id] ?? seat.id;
     const diameter = dotRadius.value * 2;
+    const accessible = seat.selectable === false;
+
+    // Vendido: una × en lugar del número; no disponible: punto sin texto.
+    if (!accessible && !isSelected(seat) && seat.status === "no_disponible") return { visible: false, listening: false };
+    if (!accessible && !isSelected(seat) && seatShape(seat.status).mark) {
+        const fontSize = diameter * seatShape(seat.status).scale * 0.75;
+        return {
+            x: toX(seat.x) - diameter / 2,
+            y: toY(seat.y) - fontSize * 0.5,
+            width: diameter,
+            text: seatShape(seat.status).mark,
+            align: "center",
+            fontSize,
+            fontStyle: "bold",
+            fill: seatShape(seat.status).markFill,
+            listening: false,
+        };
+    }
+
+    const text = seatNumbers.value[seat.id] ?? seat.id;
     const fontSize = Math.min(diameter * 0.46, (diameter * 1.25) / Math.max(2, text.length));
     return {
         x: toX(seat.x) - diameter / 2,
