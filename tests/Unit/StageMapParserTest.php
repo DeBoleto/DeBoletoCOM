@@ -238,4 +238,28 @@ class StageMapParserTest extends TestCase
         $this->assertFalse($stage['sections'][1]['areaHidden']);
         $this->assertFalse($stage['sections'][2]['areaHidden']);
     }
+
+    /**
+     * Con "El área sigue a los asientos" el mapeador guarda el contorno en los
+     * vértices y la forma dibujada en <mapper>: el área es la de los vértices.
+     */
+    public function test_area_that_follows_the_seats_uses_its_vertices(): void
+    {
+        $stage = StageMapParser::parseXml(
+            '<stage><sections>'
+            .'<section name="VIP" section_id="VIP" locality_id="1" num="1" numx="1"><area name="VIP" color="#ff0000" outline="seats">'
+            .'<vertex x="20" y="30" /><vertex x="140" y="30" /><vertex x="150" y="90" /><vertex x="10" y="90" /></area>'
+            .'<rows><row y="1" fila="A"><seat seat_id="A1" x="1" px="40" py="60" /><seat seat_id="A2" x="2" px="60" py="60" /></row></rows>'
+            .'</section></sections>'
+            .'<mapper version="1"><msection section_id="VIP" points="0,0 200,0 200,120 0,120" radius="0" /></mapper>'
+            .'</stage>',
+        );
+
+        $this->assertSame(
+            [['x' => 20, 'y' => 30], ['x' => 140, 'y' => 30], ['x' => 150, 'y' => 90], ['x' => 10, 'y' => 90]],
+            $stage['sections'][0]['polygon'],
+        );
+        $this->assertCount(2, $stage['sections'][0]['rows'][0]['seats']);
+        $this->assertFalse($stage['sections'][0]['areaHidden']);
+    }
 }

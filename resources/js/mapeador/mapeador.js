@@ -152,6 +152,7 @@ footer kbd,.ins kbd,.kbd{background:var(--soft);border:1px solid var(--line);bor
 .pv .sec{fill-opacity:1}
 .sec.on{stroke:var(--accent);stroke-width:2;fill:#f3f6ff}
 .sec.ghost{fill:rgba(255,255,255,.01);stroke-dasharray:6 4}
+.sec.seats{cursor:default}
 .sec.general{fill-opacity:.35}
 .pv .sec{cursor:default}
 .secname{fill:#6b7280;font-weight:700;pointer-events:none}
@@ -431,6 +432,106 @@ function mount(host, options) {
     function rot(p, c, a) { var s = Math.sin(a), k = Math.cos(a), dx = p.x - c.x, dy = p.y - c.y; return {x: c.x + dx * k - dy * s, y: c.y + dx * s + dy * k}; }
     function rowDir(r) { var a = r.path[0], b = r.path[1]; var L = dist(a, b) || 1; return {ux: (b.x - a.x) / L, uy: (b.y - a.y) / L}; }
 
+    /* ---------- área que sigue a los asientos ---------- */
+    /* Contorno de una sección con "El área sigue a los asientos": la primera y la última fila se siguen asiento por
+       asiento y los lados unen los extremos de cada fila, todo a un espacio de asiento de distancia. Si las filas no
+       forman una franja (una se cruza con otra), se usa la envolvente de todos los asientos con el mismo margen. */
+    function unit(dx, dy) { var L = Math.sqrt(dx * dx + dy * dy); return L > 1e-6 ? {x: dx / L, y: dy / L} : null; }
+    function seatOutline(rows) {
+        var lines = rows.map(function (r) {
+            var pts = liveSeats(r).slice().sort(function (a, b) { return a.i - b.i; }).map(function (q) { return {x: q.x, y: q.y}; });
+            return {pts: pts, pad: r.pitch || SEAT_R * 2.5};
+        }).filter(function (l) { return l.pts.length; });
+        if (!lines.length) return null;
+        var ref = null;
+        lines.some(function (l) { var a = l.pts[0], b = l.pts[l.pts.length - 1]; ref = unit(b.x - a.x, b.y - a.y); return ref; });
+        ref = ref || {x: 1, y: 0};
+        var nrm = {x: -ref.y, y: ref.x};
+        lines.forEach(function (l) {
+            var a = l.pts[0], b = l.pts[l.pts.length - 1];
+            if ((b.x - a.x) * ref.x + (b.y - a.y) * ref.y < 0) l.pts.reverse();
+            l.depth = l.pts.reduce(function (t, q) { return t + q.x * nrm.x + q.y * nrm.y; }, 0) / l.pts.length;
+        });
+        lines.sort(function (a, b) { return a.depth - b.depth; });
+        var ring = stripOutline(lines, ref, nrm);
+        if (!ring || selfCrosses(ring)) ring = paddedHull(lines);
+        return simplify(ring);
+    }
+    // Tangente y normal (hacia el fondo de la sección) en cada asiento de una fila.
+    function frames(l, ref, nrm) {
+        var p = l.pts;
+        return p.map(function (q, i) {
+            var a = p[Math.max(0, i - 1)], b = p[Math.min(p.length - 1, i + 1)];
+            var t = unit(b.x - a.x, b.y - a.y) || ref, n = {x: -t.y, y: t.x};
+            if (n.x * nrm.x + n.y * nrm.y < 0) n = {x: -n.x, y: -n.y};
+            return {t: t, n: n};
+        });
+    }
+    function shift(q, v, d) { return {x: q.x + v.x * d, y: q.y + v.y * d}; }
+    function stripOutline(lines, ref, nrm) {
+        var front = lines[0], back = lines[lines.length - 1];
+        var ff = frames(front, ref, nrm), bf = frames(back, ref, nrm), out = [];
+        var end = function (l, fr, last) { var i = last ? l.pts.length - 1 : 0; return shift(l.pts[i], fr[i].t, last ? l.pad : -l.pad); };
+        // Frente (izquierda a derecha), desplazado hacia afuera.
+        out.push(shift(end(front, ff, false), ff[0].n, -front.pad));
+        front.pts.forEach(function (q, i) { out.push(shift(q, ff[i].n, -front.pad)); });
+        out.push(shift(end(front, ff, true), ff[ff.length - 1].n, -front.pad));
+        // Lado derecho: extremo final de cada fila, del frente al fondo.
+        lines.forEach(function (l) { out.push(end(l, frames(l, ref, nrm), true)); });
+        // Fondo (derecha a izquierda), desplazado hacia afuera.
+        out.push(shift(end(back, bf, true), bf[bf.length - 1].n, back.pad));
+        for (var i = back.pts.length - 1; i >= 0; i--) out.push(shift(back.pts[i], bf[i].n, back.pad));
+        out.push(shift(end(back, bf, false), bf[0].n, back.pad));
+        // Lado izquierdo: extremo inicial de cada fila, del fondo al frente.
+        for (var j = lines.length - 1; j >= 0; j--) out.push(end(lines[j], frames(lines[j], ref, nrm), false));
+        return out;
+    }
+    function crosses(a, b, c, d) {
+        var o = function (p, q, r) { return (q.x - p.x) * (r.y - p.y) - (q.y - p.y) * (r.x - p.x); };
+        var d1 = o(c, d, a), d2 = o(c, d, b), d3 = o(a, b, c), d4 = o(a, b, d);
+        return ((d1 > 0 && d2 < 0) || (d1 < 0 && d2 > 0)) && ((d3 > 0 && d4 < 0) || (d3 < 0 && d4 > 0));
+    }
+    function selfCrosses(ring) {
+        var n = ring.length;
+        for (var i = 0; i < n; i++) {
+            for (var j = i + 2; j < n; j++) {
+                if (i === 0 && j === n - 1) continue;
+                if (crosses(ring[i], ring[(i + 1) % n], ring[j], ring[(j + 1) % n])) return true;
+            }
+        }
+        return false;
+    }
+    function paddedHull(lines) {
+        var pts = [];
+        lines.forEach(function (l) { l.pts.forEach(function (q) { for (var k = 0; k < 12; k++) { var a = k * Math.PI / 6; pts.push({x: q.x + Math.cos(a) * l.pad, y: q.y + Math.sin(a) * l.pad}); } }); });
+        pts.sort(function (a, b) { return a.x - b.x || a.y - b.y; });
+        var cross = function (o, a, b) { return (a.x - o.x) * (b.y - o.y) - (a.y - o.y) * (b.x - o.x); };
+        var lower = [], upper = [];
+        pts.forEach(function (p) { while (lower.length >= 2 && cross(lower[lower.length - 2], lower[lower.length - 1], p) <= 0) lower.pop(); lower.push(p); });
+        for (var i = pts.length - 1; i >= 0; i--) { var p = pts[i]; while (upper.length >= 2 && cross(upper[upper.length - 2], upper[upper.length - 1], p) <= 0) upper.pop(); upper.push(p); }
+        return lower.slice(0, -1).concat(upper.slice(0, -1));
+    }
+    // Quita puntos repetidos o en línea recta para no llenar el XML de vértices.
+    function simplify(ring) {
+        var out = ring.map(function (q) { return {x: Math.round(q.x), y: Math.round(q.y)}; });
+        var changed = true;
+        while (changed && out.length > 3) {
+            changed = false;
+            for (var i = 0; i < out.length && out.length > 3; i++) {
+                var a = out[(i - 1 + out.length) % out.length], b = out[i], c = out[(i + 1) % out.length];
+                var area2 = Math.abs((b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x));
+                if ((b.x === a.x && b.y === a.y) || area2 <= (dist(a, c) || 1) * 0.75) { out.splice(i, 1); changed = true; i--; }
+            }
+        }
+        return out;
+    }
+    // Contorno de la sección en el mapa de venta (null si no lo usa o no tiene asientos).
+    function sectionOutline(sc) {
+        if (!sc.outline || sc.general) return null;
+        var ring = seatOutline(doc.rows.filter(function (r) { return r.sectionId === sc.id; }));
+        return ring && ring.length >= 3 ? ring : null;
+    }
+
     /* ---------- letras ---------- */
     function nextLabel(l) {
         if (/^\d+$/.test(l)) return String(+l + 1);
@@ -452,7 +553,7 @@ function mount(host, options) {
         return Object.assign({id: uid("r"), sectionId: null, zoneId: null, path: path, curve: 0, pitch: opt.pitch, label: "A", start: 1, step: 1, dir: "ltr", gapsCount: false, labels: "both", removed: [], blockId: null}, extra || {});
     }
     function newSection(points, extra) {
-        return Object.assign({id: uid("s"), name: "Sección " + (doc.sections.length + 1), zoneId: null, points: points, radius: 0, hideColor: false, general: false, capacity: 100, web: true, sectionId: null}, extra || {});
+        return Object.assign({id: uid("s"), name: "Sección " + (doc.sections.length + 1), zoneId: null, points: points, radius: 0, hideColor: false, outline: false, general: false, capacity: 100, web: true, sectionId: null}, extra || {});
     }
     function placeRow(r) {
         var s = sectionAt(center(rowPoints(r)));
@@ -530,7 +631,11 @@ function mount(host, options) {
             var on = !preview && sel.kind === "section" && sel.ids.indexOf(sc.id) >= 0, z = zone(sc.zoneId);
             if (preview && sc.hideColor) return;
             var style = sc.general && z ? ' style="fill:' + z.color + '"' : "";
-            s += '<path class="sec' + (on ? " on" : "") + (sc.hideColor ? " ghost" : "") + (sc.general ? " general" : "") + '"' + style + ' d="' + polyPath(sc.points, sc.radius) + '" data-h="sec" data-id="' + sc.id + '"/>';
+            // Con el área siguiendo a los asientos se ve el contorno que sale en la venta; la forma dibujada queda
+            // punteada para mover la sección y como respaldo.
+            var shape = sectionOutline(sc);
+            if (shape) s += '<path class="sec seats' + (on ? " on" : "") + (sc.hideColor ? " ghost" : "") + '" d="' + polyPath(shape, sc.radius) + '" pointer-events="none"/>';
+            if (!(preview && shape)) s += '<path class="sec' + (on ? " on" : "") + (sc.hideColor || shape ? " ghost" : "") + (sc.general ? " general" : "") + '"' + style + ' d="' + polyPath(sc.points, sc.radius) + '" data-h="sec" data-id="' + sc.id + '"/>';
             var b = bbox(sc.points);
             if (sc.general) {
                 s += '<text class="gen" x="' + (b.x1 + b.x2) / 2 + '" y="' + (b.y1 + b.y2) / 2 + '" font-size="15">' + esc(sc.name) + ' · ' + sc.capacity + '</text>';
@@ -838,6 +943,8 @@ function mount(host, options) {
         h += '<label class="check f"><input type="checkbox" data-f="web"' + (sc.web !== false ? " checked" : "") + '> Se vende en la web (si no, solo en taquilla)</label>';
         if (sc.general) h += field("Capacidad", '<input type="number" min="1" data-f="capacity" value="' + sc.capacity + '">');
         h += '<label class="check f"><input type="checkbox" data-f="hideColor"' + (sc.hideColor ? " checked" : "") + '> Ocultar el área en el mapa de venta (solo se ven los asientos)</label>';
+        if (!sc.general) h += '<label class="check f"><input type="checkbox" data-f="outline"' + (sc.outline ? " checked" : "") + '> El área sigue a los asientos (contorno de las filas con un asiento de margen)</label>';
+        if (sc.outline && !sc.general) h += '<p class="help f">En la venta se dibuja el contorno de los asientos. La forma punteada no se borra: sirve para mover la sección y vuelve si quitas esta opción.</p>';
         h += '<div class="f"><label>Esquinas redondeadas <span class="rangev">' + sc.radius + '</span></label><input type="range" min="0" max="80" data-f="radius" value="' + sc.radius + '"></div>';
         if (!sc.general) h += '<div class="stats f"><div class="stat"><b>' + rows.length + '</b><span>filas</span></div><div class="stat"><b>' + seats + '</b><span>asientos</span></div></div>';
         h += '<div class="card"><b>Cambiar la forma</b><ul><li>Arrastra un punto <b>azul</b> para moverlo.</li><li>Arrastra un punto <b>pequeño</b> de un lado para agregar una esquina.</li><li>Doble clic en un punto para quitarlo.</li><li>Arrastra el área para moverla con sus asientos.</li></ul></div>';
@@ -1743,8 +1850,10 @@ function mount(host, options) {
             L.push(t2 + '<section name="' + esc(s.name) + '" section_id="' + esc(sid) + '" locality_id="' + esc(p.zoneId || "") + '" color="' + esc(color) + '" num="' + (cells ? cells.num : 0) + '" numx="' + (cells ? cells.numx : 0) +
                 '" web="' + (s.web === false ? "false" : "true") + '"' + (s.general ? ' capacity="' + Math.max(1, Math.round(+s.capacity || 1)) + '"' : "") + (p.main ? "" : ' mapper_part="' + esc(mainId) + '"') + '>');
             if (p.main && s.points && s.points.length >= 3) {
-                L.push(t3 + '<area name="' + esc(s.name) + '" color="' + esc(color) + '"' + (s.hideColor ? ' hide_color="true"' : "") + '>');
-                roundedPoints(s.points, s.radius).forEach(function (q) { L.push(t4 + '<vertex x="' + q.x + '" y="' + q.y + '" />'); });
+                // Con "El área sigue a los asientos" los vértices son el contorno; la forma dibujada se guarda en <mapper>.
+                var shape = s.id === "_loose" ? null : sectionOutline(s);
+                L.push(t3 + '<area name="' + esc(s.name) + '" color="' + esc(color) + '"' + (s.hideColor ? ' hide_color="true"' : "") + (shape ? ' outline="seats"' : "") + '>');
+                roundedPoints(shape || s.points, s.radius).forEach(function (q) { L.push(t4 + '<vertex x="' + q.x + '" y="' + q.y + '" />'); });
                 L.push(t3 + "</area>");
             }
             if (cells) {
@@ -1823,6 +1932,7 @@ function mount(host, options) {
                 key: String(idx), name: attr(s, "name"), sectionId: attr(s, "section_id"), localityId: attr(s, "locality_id").trim(), part: attr(s, "mapper_part"),
                 color: color, areaColor: area ? (attr(area, "color") || color) : color,
                 areaHidden: area ? attr(area, "hide_color").trim().toLowerCase() === "true" : false,
+                areaOutline: area ? attr(area, "outline").trim().toLowerCase() === "seats" : false,
                 polygon: kids(area, "vertex").map(function (v) { return {x: toInt(attr(v, "x")), y: toInt(attr(v, "y"))}; }),
                 stage: sl ? {x1: toInt(attr(sl, "x1")), y1: toInt(attr(sl, "y1")), x2: toInt(attr(sl, "x2")), y2: toInt(attr(sl, "y2"))} : null,
                 rows: rows, capacity: s.hasAttribute("capacity") ? toInt(attr(s, "capacity")) : null,
@@ -2026,7 +2136,7 @@ function mount(host, options) {
         st.sections.forEach(function (s, i) {
             var zid = s.localityId && zoneById[s.localityId] ? s.localityId : null;
             var parent = s.part && bySid[s.part] ? bySid[s.part] : null;
-            var sc = parent || newSection([], {name: s.name || s.sectionId || "Sección " + (i + 1), sectionId: s.sectionId, zoneId: zid, hideColor: s.areaHidden, general: s.capacity !== null, capacity: s.capacity || 0, web: s.web});
+            var sc = parent || newSection([], {name: s.name || s.sectionId || "Sección " + (i + 1), sectionId: s.sectionId, zoneId: zid, hideColor: s.areaHidden, outline: s.areaOutline, general: s.capacity !== null, capacity: s.capacity || 0, web: s.web});
             var rows = [];
             if (s.capacity === null) {
                 s.rows.forEach(function (xr, ri) {
@@ -2058,7 +2168,9 @@ function mount(host, options) {
                 var sc = bySid[ms.sectionId], area = sc && areaOf[sc.id];
                 if (!area || ms.points.length < 3) return;
                 var exp = roundedPoints(ms.points, ms.radius);
-                if (exp.length === area.length && exp.every(function (p, i) { return Math.abs(p.x - area[i].x) <= 1 && Math.abs(p.y - area[i].y) <= 1; })) { sc.points = ms.points; sc.radius = ms.radius; }
+                // Con el área siguiendo a los asientos los vértices son el contorno, no la forma dibujada: se recupera tal cual.
+                var same = exp.length === area.length && exp.every(function (p, i) { return Math.abs(p.x - area[i].x) <= 1 && Math.abs(p.y - area[i].y) <= 1; });
+                if (same || sc.outline) { sc.points = ms.points; sc.radius = ms.radius; }
             });
             st.mapper.rows.forEach(function (mr) {
                 var sc = bySid[mr.sectionId];
