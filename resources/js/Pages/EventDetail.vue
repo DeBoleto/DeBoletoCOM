@@ -1404,6 +1404,10 @@ main {
         font-size: 0;
         gap: 0;
     }
+
+    .page-layout:has(.mobile-buy-bar) .btn-buy {
+        display: none;
+    }
 }
 
 @media (prefers-reduced-motion: reduce) {
