@@ -74,6 +74,7 @@ Route::middleware(['web', ShareBoxOfficeData::class])
                             Route::get('imprimir', 'print')->name('print');
                             Route::get('digital', 'digital')->name('digital');
                             Route::post('whatsapp', 'whatsapp')->middleware('throttle:10,1')->name('whatsapp');
+                            Route::post('correo', 'email')->middleware('throttle:10,1')->name('email');
                             Route::post('cliente', 'customer')->middleware('throttle:20,1')->name('customer');
                         });
                 });

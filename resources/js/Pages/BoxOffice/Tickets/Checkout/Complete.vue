@@ -28,7 +28,7 @@
                 </div>
             </div>
 
-            <section class="mt-6 grid gap-3 sm:grid-cols-3" aria-label="Entregar boletos">
+            <section class="mt-6 grid gap-3 sm:grid-cols-2" aria-label="Entregar boletos">
                 <a
                     v-if="!isBond"
                     :href="route('boxoffice.tickets.purchase.print', purchaseId)"
@@ -51,7 +51,7 @@
                     <span class="font-semibold">Descargar PDF</span>
                     <span class="text-sm text-bo-slate">Boletos digitales para el cliente.</span>
                 </a>
-                <form class="flex flex-col gap-2 rounded-xl border border-bo-line bg-bo-card p-4" :class="isBond ? 'sm:col-span-3' : ''" @submit.prevent="sendWhatsApp">
+                <form class="flex flex-col gap-2 rounded-xl border border-bo-line bg-bo-card p-4" :class="isBond ? 'sm:col-span-2' : ''" @submit.prevent="sendWhatsApp">
                     <label for="phone" class="flex items-center gap-2 font-semibold">
                         <BoIcon name="phone" />
                         Enviar por WhatsApp
@@ -77,6 +77,33 @@
                         :disabled="whatsapp.sending || phoneDigits.length !== 10"
                     >
                         {{ whatsapp.sending ? "Enviando…" : "Enviar" }}
+                    </button>
+                </form>
+                <form v-if="!isBond" class="flex flex-col gap-2 rounded-xl border border-bo-line bg-bo-card p-4" novalidate @submit.prevent="sendEmail">
+                    <label for="email" class="flex items-center gap-2 font-semibold">
+                        <BoIcon name="mail" />
+                        Enviar por correo
+                    </label>
+                    <input
+                        id="email"
+                        v-model.trim="email"
+                        type="email"
+                        inputmode="email"
+                        autocomplete="off"
+                        maxlength="150"
+                        placeholder="correo@ejemplo.com"
+                        class="rounded-lg border-bo-line py-2 text-sm focus:border-bo-green focus:ring-bo-green"
+                        :aria-invalid="!!mail.error"
+                    />
+                    <p class="text-xs text-bo-slate">Le llega el enlace a sus boletos digitales.</p>
+                    <p v-if="mail.error" class="text-sm text-bo-sold" role="alert">{{ mail.error }}</p>
+                    <p v-if="mail.sent" class="text-sm text-bo-green-dark" role="status">Enviado a {{ mail.sent }}.</p>
+                    <button
+                        type="submit"
+                        class="rounded-lg bg-bo-ink px-3 py-2 text-sm font-semibold text-white hover:bg-bo-ink-2 disabled:opacity-50"
+                        :disabled="mail.sending || !emailValid"
+                    >
+                        {{ mail.sending ? "Enviando…" : "Enviar" }}
                     </button>
                 </form>
             </section>
@@ -201,6 +228,8 @@ const delivered = reactive(new Set());
 const phone = ref("");
 const finishing = ref(false);
 const whatsapp = reactive({ sending: false, error: "", sent: "" });
+const email = ref(props.customer?.email ?? "");
+const mail = reactive({ sending: false, error: "", sent: "" });
 const customer = ref(props.customer);
 const customerDialog = ref(null);
 const customerForm = reactive({ data: { nombre: "", apellido: "", telefono: props.customer?.phone ?? "", correo: props.customer?.email ?? "" }, errors: {}, saving: false });
@@ -214,6 +243,7 @@ const customerFields = [
 ];
 
 const phoneDigits = computed(() => phone.value.replace(/\D/g, ""));
+const emailValid = computed(() => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.value));
 const canFinish = computed(() => delivered.size > 0 && customer.value !== null);
 
 function markDelivered(channel) {
@@ -227,6 +257,7 @@ function markDelivered(channel) {
 
 function openCustomer() {
     if (!customerForm.data.telefono && whatsapp.sent) customerForm.data.telefono = whatsapp.sent;
+    if (!customerForm.data.correo && mail.sent) customerForm.data.correo = mail.sent;
     customerDialog.value?.showModal();
 }
 
@@ -297,6 +328,38 @@ async function sendWhatsApp() {
         whatsapp.error = "Sin conexión con el servidor. Intenta de nuevo.";
     } finally {
         whatsapp.sending = false;
+    }
+}
+
+async function sendEmail() {
+    mail.sending = true;
+    mail.error = "";
+    mail.sent = "";
+
+    try {
+        const response = await fetch(route("boxoffice.tickets.purchase.email", props.purchaseId), {
+            method: "POST",
+            credentials: "same-origin",
+            headers: {
+                Accept: "application/json",
+                "Content-Type": "application/json",
+                "X-XSRF-TOKEN": csrfToken(),
+            },
+            body: JSON.stringify({ correo: email.value }),
+        });
+        const data = await response.json().catch(() => ({}));
+
+        if (!response.ok) {
+            mail.error = data.errors?.correo?.[0] ?? data.message ?? "No se pudo enviar el correo.";
+            return;
+        }
+
+        mail.sent = email.value;
+        markDelivered("email");
+    } catch {
+        mail.error = "Sin conexión con el servidor. Intenta de nuevo.";
+    } finally {
+        mail.sending = false;
     }
 }
 

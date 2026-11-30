@@ -4,9 +4,11 @@ namespace App\Modules\BoxOffice\Http\Controllers;
 
 use App\Http\Controllers\Controller;
 use App\Modules\BoxOffice\Http\Requests\AssignCustomerRequest;
+use App\Modules\BoxOffice\Http\Requests\SendPurchaseEmailRequest;
 use App\Modules\BoxOffice\Http\Requests\SendWhatsAppRequest;
 use App\Modules\BoxOffice\Policies\BoxOfficeAbilities;
 use App\Modules\BoxOffice\Services\Customers\PurchaseCustomer;
+use App\Modules\BoxOffice\Services\Delivery\TicketMailSender;
 use App\Modules\BoxOffice\Services\Delivery\WhatsAppTicketSender;
 use App\Modules\BoxOffice\Services\Printing\TicketPrintService;
 use App\Modules\Orders\Enums\PaymentType;
@@ -19,7 +21,7 @@ use RuntimeException;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
- * Entrega de una compra ya registrada: impresión física, PDF y WhatsApp.
+ * Entrega de una compra ya registrada: impresión física, PDF, WhatsApp y correo.
  */
 class PurchaseController extends Controller
 {
@@ -44,6 +46,14 @@ class PurchaseController extends Controller
         }
 
         return response()->json(['message' => 'Los boletos se enviaron por WhatsApp.']);
+    }
+
+    public function email(SendPurchaseEmailRequest $request, TicketMailSender $mailer, int $compra): JsonResponse
+    {
+        $email = $request->validated('correo');
+        $mailer->send($this->purchase($compra), $email, $request->user());
+
+        return response()->json(['message' => "Los boletos se enviaron a {$email}."]);
     }
 
     /**

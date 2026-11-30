@@ -2,7 +2,7 @@
     <BackOfficeLayout title="Reenviar boletos por correo">
         <div class="max-w-xl">
             <p class="mb-6 text-sm text-bo-slate">
-                Envía de nuevo el PDF de una compra de tus eventos. El folio aparece en la pantalla de venta registrada y en cada boleto.
+                Envía por correo el enlace a los boletos digitales de una compra de tus eventos. El folio aparece en la pantalla de venta registrada y en cada boleto.
             </p>
 
             <form class="space-y-5 rounded-xl border border-bo-line bg-bo-card p-6" @submit.prevent="submit">
