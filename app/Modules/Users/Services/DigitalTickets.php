@@ -4,6 +4,7 @@ namespace App\Modules\Users\Services;
 
 use App\Modules\BoxOffice\Support\Barcode;
 use App\Modules\BoxOffice\Support\EventImage;
+use App\Modules\Checkout\Services\RaceRegistration;
 use App\Modules\Events\Models\EventosCategorias;
 use App\Modules\Events\Models\Views\EventoFuncionVista;
 use App\Modules\Events\Models\Views\EventoVista;
@@ -30,6 +31,15 @@ class DigitalTickets
     private const ACTIVE_EVENT = 2;
 
     private const PDF_CATEGORY = 9;
+
+    /**
+     * Respuestas que no van en los datos del corredor: el nombre, el teléfono y el
+     * contacto de emergencia tienen su propio lugar; el correo y la fecha de
+     * nacimiento no se muestran en el enlace compartido.
+     */
+    private const OWN_PLACE_COLUMNS = ['nombre', 'telefono', 'correo', 'fecha_nacimiento', 'nombre_emergencia', 'telefono_emergencia'];
+
+    public function __construct(private readonly RaceRegistration $registration) {}
 
     /**
      * @return list<array<string, mixed>>
@@ -118,9 +128,7 @@ class DigitalTickets
         $race = EventosCategorias::isRace($event->pk_evento_categoria);
 
         $tickets = $this->tickets($purchase);
-        $runners = $race
-            ? EventoBoletoCarrera::query()->where('pk_evento_compra', $purchase->pk_evento_compra)->get()->keyBy('pk_evento_funcion_boleto')
-            : collect();
+        $runners = $race ? $this->runners($purchase, $tickets) : collect();
 
         $passes = $tickets->map(fn (EventosFuncionesBoletos $ticket, int $index) => [
             'id' => $ticket->pk_evento_funcion_boleto,
@@ -132,7 +140,7 @@ class DigitalTickets
             'courtesy' => (bool) $ticket->cortesia,
             'scanned' => (bool) $ticket->getAttribute('escaneado'),
             'qr' => Barcode::qrDataUri($ticket->pk_evento_funcion_boleto, 320),
-            'runner' => $this->runner($runners->get($ticket->pk_evento_funcion_boleto)),
+            'runner' => $this->runner($runners->get($ticket->pk_evento_funcion_boleto), (int) $event->pk_evento),
         ]);
 
         $parking = EventoEstacionamientoBoleto::query()->where('pk_evento_compra', $purchase->pk_evento_compra)->get()
@@ -302,16 +310,101 @@ class DigitalTickets
         return str_contains($ticket->asiento, '-') ? 'Mesa '.$ticket->asiento : $ticket->asiento;
     }
 
-    private function runner(?EventoBoletoCarrera $runner): ?array
+    /**
+     * Registro de corredor de cada boleto. Como en deboletox, el registro que no
+     * trae su boleto se asigna en orden a los boletos que quedaron sin uno.
+     *
+     * @param  Collection<int, EventosFuncionesBoletos>  $tickets
+     * @return Collection<int, EventoBoletoCarrera>
+     */
+    private function runners(EventosCompras $purchase, Collection $tickets): Collection
+    {
+        $registrations = EventoBoletoCarrera::query()
+            ->with('respuestas.pregunta.pregunta')
+            ->where('pk_evento_compra', $purchase->pk_evento_compra)
+            ->orderBy('pk_evento_boleto_carrera')
+            ->get();
+
+        $ticketIds = $tickets->pluck('pk_evento_funcion_boleto')->map(fn ($id) => (int) $id);
+        [$linked, $loose] = $registrations->partition(fn (EventoBoletoCarrera $runner) => $ticketIds->contains((int) $runner->pk_evento_funcion_boleto));
+        $byTicket = $linked->keyBy(fn (EventoBoletoCarrera $runner) => (int) $runner->pk_evento_funcion_boleto);
+        $loose = $loose->values();
+
+        foreach ($ticketIds->reject(fn (int $id) => $byTicket->has($id))->values() as $position => $id) {
+            if ($loose->has($position)) {
+                $byTicket->put($id, $loose->get($position));
+            }
+        }
+
+        return $byTicket;
+    }
+
+    /**
+     * @return array{name: string|null, number: int|null, phone: string|null, emergency: array{name: string|null, phone: string|null}, details: list<array{label: string, value: string}>}|null
+     */
+    private function runner(?EventoBoletoCarrera $runner, int $eventId): ?array
     {
         if ($runner === null) {
             return null;
         }
 
+        $number = (int) $runner->getAttribute('num_participante');
+
         return [
-            'name' => $runner->nombre,
-            'number' => $runner->getAttribute('num_participante'),
+            'name' => $this->text($runner->nombre),
+            'number' => $number > 0 ? $number : null,
+            'phone' => $this->text($runner->telefono),
+            'emergency' => [
+                'name' => $this->text($runner->nombre_emergencia),
+                'phone' => $this->text($runner->telefono_emergencia),
+            ],
+            'details' => $runner->respuestas->isNotEmpty() ? $this->answers($runner) : $this->legacyDetails($runner, $eventId),
         ];
+    }
+
+    /**
+     * Respuestas del cuestionario de la compra web, en el orden del cuestionario.
+     *
+     * @return list<array{label: string, value: string}>
+     */
+    private function answers(EventoBoletoCarrera $runner): array
+    {
+        return $runner->respuestas
+            ->filter(fn ($answer) => $answer->pregunta?->pregunta !== null && $this->text($answer->respuesta) !== null)
+            ->reject(fn ($answer) => in_array($this->registration->column($answer->pregunta->pregunta->pregunta), self::OWN_PLACE_COLUMNS, true))
+            ->sortBy(fn ($answer) => $answer->pregunta->orden)
+            ->map(fn ($answer) => ['label' => $answer->pregunta->pregunta->pregunta, 'value' => trim($answer->respuesta)])
+            ->values()
+            ->all();
+    }
+
+    /**
+     * Talla, tipo de sangre y género del registro de deboletox.
+     *
+     * @return list<array{label: string, value: string}>
+     */
+    private function legacyDetails(EventoBoletoCarrera $runner, int $eventId): array
+    {
+        $config = (array) config('profile.race');
+        $sizes = $config['event_sizes'][$eventId] ?? $config['sizes'] ?? [];
+        $option = fn (array $options, $position) => $position > 0 ? ($options[(int) $position - 1] ?? null) : null;
+
+        return collect([
+            'Talla playera' => is_string($sizes) ? $sizes : $option($sizes, $runner->talla),
+            'Tipo de sangre' => $option($config['blood_types'] ?? [], $runner->tipo_sangre),
+            'Género' => $option($config['genders'] ?? [], $runner->getAttribute('genero')),
+        ])
+            ->filter()
+            ->map(fn (string $value, string $label) => ['label' => $label, 'value' => $value])
+            ->values()
+            ->all();
+    }
+
+    private function text(mixed $value): ?string
+    {
+        $value = trim((string) $value);
+
+        return $value === '' ? null : $value;
     }
 
     private function imageFrom(string $html): ?string

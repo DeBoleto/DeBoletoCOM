@@ -291,6 +291,14 @@ class RaceRegistration
             ->all();
     }
 
+    /**
+     * Columna fija de evento_boleto_carrera que guarda la respuesta de una pregunta, o null.
+     */
+    public function column(string $question): ?string
+    {
+        return self::COLUMNS[$this->normalize($question)][0] ?? null;
+    }
+
     private function normalize(string $text): string
     {
         return trim(preg_replace('/\s+/', ' ', Str::lower(Str::ascii($text))));

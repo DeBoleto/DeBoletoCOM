@@ -8,73 +8,84 @@
                     v-for="(ticket, index) in tickets"
                     :key="`${ticket.kind}-${ticket.id}-${index}`"
                     class="pass"
-                    :class="{ 'is-scanned': scanned.has(ticket.id) && ticket.kind === 'ticket', 'is-courtesy': ticket.courtesy }"
+                    :class="{ 'is-scanned': scanned.has(ticket.id) && ticket.kind === 'ticket', 'is-courtesy': ticket.courtesy, 'pass--race': event.isRace }"
                     :aria-label="`Boleto ${index + 1} de ${tickets.length}`"
                 >
-                    <header class="pass-hero">
-                        <img v-if="event.image" :src="event.image" alt="" />
-                        <div class="pass-hero-text">
-                            <span v-if="ticket.courtesy" class="pass-chip">Cortesía</span>
-                            <h1 class="pass-event">{{ event.name }}</h1>
-                        </div>
-                    </header>
-
-                    <dl class="pass-when">
-                        <div>
-                            <dt>Fecha</dt>
-                            <dd>{{ event.date || "—" }}</dd>
-                        </div>
-                        <div>
-                            <dt>Hora</dt>
-                            <dd>{{ event.time ? `${event.time} h` : "—" }}</dd>
-                        </div>
-                        <div class="pass-when-wide">
-                            <dt>Lugar</dt>
-                            <dd>{{ [event.venue, event.city].filter(Boolean).join(", ") || "—" }}</dd>
-                        </div>
-                    </dl>
-
-                    <div class="pass-zone">
-                        <div>
-                            <span class="pass-caption">{{ ticket.kind === "parking" ? "Pase" : "Zona" }}</span>
-                            <strong class="pass-zone-name">{{ ticket.locality || "General" }}</strong>
-                            <span v-if="ticket.special" class="pass-special">{{ ticket.special }}</span>
-                        </div>
-                        <div v-if="ticket.seat" class="pass-seat">
-                            <span class="pass-caption">Asiento</span>
-                            <strong>{{ ticket.seat }}</strong>
-                        </div>
-                    </div>
-
-                    <div v-if="ticket.runner" class="pass-runner">
-                        <span class="pass-bib">#{{ ticket.runner.number ?? "—" }}</span>
-                        <div>
-                            <span class="pass-caption">Corredor</span>
-                            <strong>{{ ticket.runner.name }}</strong>
-                        </div>
-                    </div>
-
-                    <div class="pass-cut" aria-hidden="true" />
-
-                    <div class="pass-code">
-                        <template v-if="scanned.has(ticket.id) && ticket.kind === 'ticket'">
-                            <div class="pass-done" role="status">
-                                <svg width="56" height="56" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5" /></svg>
-                                <strong>Boleto ya ingresado</strong>
-                                <span>Este código ya se usó en la entrada.</span>
+                    <RacePass
+                        v-if="event.isRace"
+                        :event="event"
+                        :purchase="purchase"
+                        :ticket="ticket"
+                        :qr-src="qr[ticket.id]?.src ?? ticket.qr"
+                        :timer="qr[ticket.id]?.expiresAt ? remaining(ticket.id) : null"
+                        :scanned="scanned.has(ticket.id) && ticket.kind === 'ticket'"
+                    />
+                    <template v-else>
+                        <header class="pass-hero">
+                            <img v-if="event.image" :src="event.image" alt="" />
+                            <div class="pass-hero-text">
+                                <span v-if="ticket.courtesy" class="pass-chip">Cortesía</span>
+                                <h1 class="pass-event">{{ event.name }}</h1>
                             </div>
-                        </template>
-                        <template v-else-if="ticket.id">
-                            <div class="pass-qr">
-                                <img :src="qr[ticket.id]?.src ?? ticket.qr" :alt="`Código de acceso del boleto ${ticket.id}`" width="180" height="180" />
+                        </header>
+
+                        <dl class="pass-when">
+                            <div>
+                                <dt>Fecha</dt>
+                                <dd>{{ event.date || "—" }}</dd>
                             </div>
-                            <p v-if="qr[ticket.id]?.expiresAt" class="pass-timer">
-                                <span class="pass-pulse" aria-hidden="true" />
-                                Se renueva en {{ remaining(ticket.id) }}
-                            </p>
-                            <p class="pass-id">{{ ticket.id }}</p>
-                        </template>
-                    </div>
+                            <div>
+                                <dt>Hora</dt>
+                                <dd>{{ event.time ? `${event.time} h` : "—" }}</dd>
+                            </div>
+                            <div class="pass-when-wide">
+                                <dt>Lugar</dt>
+                                <dd>{{ [event.venue, event.city].filter(Boolean).join(", ") || "—" }}</dd>
+                            </div>
+                        </dl>
+
+                        <div class="pass-zone">
+                            <div>
+                                <span class="pass-caption">{{ ticket.kind === "parking" ? "Pase" : "Zona" }}</span>
+                                <strong class="pass-zone-name">{{ ticket.locality || "General" }}</strong>
+                                <span v-if="ticket.special" class="pass-special">{{ ticket.special }}</span>
+                            </div>
+                            <div v-if="ticket.seat" class="pass-seat">
+                                <span class="pass-caption">Asiento</span>
+                                <strong>{{ ticket.seat }}</strong>
+                            </div>
+                        </div>
+
+                        <div v-if="ticket.runner" class="pass-runner">
+                            <span class="pass-bib">#{{ ticket.runner.number ?? "—" }}</span>
+                            <div>
+                                <span class="pass-caption">Corredor</span>
+                                <strong>{{ ticket.runner.name }}</strong>
+                            </div>
+                        </div>
+
+                        <div class="pass-cut" aria-hidden="true" />
+
+                        <div class="pass-code">
+                            <template v-if="scanned.has(ticket.id) && ticket.kind === 'ticket'">
+                                <div class="pass-done" role="status">
+                                    <svg width="56" height="56" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5" /></svg>
+                                    <strong>Boleto ya ingresado</strong>
+                                    <span>Este código ya se usó en la entrada.</span>
+                                </div>
+                            </template>
+                            <template v-else-if="ticket.id">
+                                <div class="pass-qr">
+                                    <img :src="qr[ticket.id]?.src ?? ticket.qr" :alt="`Código de acceso del boleto ${ticket.id}`" width="180" height="180" />
+                                </div>
+                                <p v-if="qr[ticket.id]?.expiresAt" class="pass-timer">
+                                    <span class="pass-pulse" aria-hidden="true" />
+                                    Se renueva en {{ remaining(ticket.id) }}
+                                </p>
+                                <p class="pass-id">{{ ticket.id }}</p>
+                            </template>
+                        </div>
+                    </template>
 
                     <aside v-if="sponsors.length" class="pass-sponsors" aria-label="Patrocinadores">
                         <div class="pass-sponsors-logos">
@@ -128,6 +139,10 @@
                 </a>
             </div>
         </main>
+
+        <button v-if="event.isRace" type="button" class="pass-share" aria-label="Compartir boleto por WhatsApp" @click="share">
+            <svg width="26" height="26" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M17.5 14.4c-.3-.1-1.8-.9-2-1-.3-.1-.5-.1-.7.1-.2.3-.8 1-.9 1.2-.2.2-.3.2-.6.1-.3-.1-1.3-.5-2.4-1.5-.9-.8-1.5-1.8-1.7-2.1-.2-.3 0-.5.1-.6l.4-.5c.2-.2.2-.3.3-.5.1-.2 0-.4 0-.5l-.9-2.2c-.2-.6-.5-.5-.7-.5h-.6c-.2 0-.5.1-.8.4-.3.3-1 1-1 2.5s1.1 2.9 1.2 3.1c.1.2 2.1 3.2 5.1 4.5.7.3 1.3.5 1.7.6.7.2 1.4.2 1.9.1.6-.1 1.8-.7 2-1.4.2-.7.2-1.3.2-1.4-.1-.1-.3-.2-.6-.3zM12 21.8c-1.8 0-3.5-.5-5-1.4l-.4-.2-3.7 1 1-3.6-.2-.4c-1-1.6-1.5-3.4-1.5-5.2C2.2 6.6 6.6 2.2 12 2.2c2.6 0 5.1 1 6.9 2.9 1.8 1.8 2.9 4.3 2.9 6.9 0 5.4-4.4 9.8-9.8 9.8zM20.3 3.7C18.1 1.5 15.1.2 12 .2 5.5.2.2 5.5.2 12c0 2.1.5 4.1 1.6 5.9L.1 23.8l6.1-1.6c1.7.9 3.7 1.4 5.7 1.4 6.5 0 11.8-5.3 11.8-11.8 0-3.2-1.2-6.1-3.4-8.1z" /></svg>
+        </button>
     </div>
 </template>
 
@@ -135,6 +150,7 @@
 import { computed, onMounted, onUnmounted, reactive, ref } from "vue";
 import { Head } from "@inertiajs/vue3";
 import { getJson } from "@/components/checkout/api.js";
+import RacePass from "@/components/profile/RacePass.vue";
 
 const props = defineProps({
     event: { type: Object, required: true },
@@ -221,6 +237,21 @@ function goTo(index) {
 function onKey(event) {
     if (event.key === "ArrowRight") goTo(Math.min(current.value + 1, props.tickets.length - 1));
     if (event.key === "ArrowLeft") goTo(Math.max(current.value - 1, 0));
+}
+
+function share() {
+    const url = route("ticket.shared", props.purchase.code);
+    const text = `🏃 ¡Aquí está mi boleto digital para la carrera ${props.event.name}!\n\nPuedes verlo en este enlace:\n🔗 ${url}\n\n(No compartas capturas de pantalla, el código QR es dinámico).`;
+    const whatsapp = () => window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, "_blank", "noopener");
+
+    if (platform && navigator.share) {
+        navigator.share({ title: `${props.event.name} - Boleto de carrera`, text, url }).catch((error) => {
+            if (error?.name !== "AbortError") whatsapp();
+        });
+        return;
+    }
+
+    whatsapp();
 }
 
 function onVisible() {
@@ -574,6 +605,39 @@ onUnmounted(() => {
     font-size: var(--text-xs);
     font-weight: 700;
     font-variant-numeric: tabular-nums;
+}
+
+.pass--race {
+    --race-green: #25a87b;
+    border: 1px solid #e2e8f0;
+}
+
+.pass-share {
+    position: fixed;
+    right: 20px;
+    bottom: calc(24px + env(safe-area-inset-bottom));
+    z-index: 50;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 52px;
+    height: 52px;
+    border: none;
+    border-radius: 50%;
+    background: #25a87b;
+    box-shadow: 0 6px 20px rgba(37, 168, 123, 0.4);
+    color: #ffffff;
+    cursor: pointer;
+    transition: transform var(--transition-fast);
+}
+
+.pass-share:hover {
+    transform: scale(1.08);
+}
+
+.pass-share:focus-visible {
+    outline: 2px solid var(--color-brand);
+    outline-offset: 3px;
 }
 
 .pass-dots {

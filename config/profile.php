@@ -21,4 +21,18 @@ return [
         'hide_on_races' => true,
     ],
 
+    // Catálogos de las columnas fijas de evento_boleto_carrera (registro de
+    // deboletox: guarda la posición, empezando en 1). Los registros de la compra
+    // web v2 muestran sus respuestas del cuestionario en su lugar.
+    'race' => [
+        'sizes' => ['Chica', 'Mediana', 'Grande', 'Extra Grande'],
+        'blood_types' => ['A', 'B', 'AB', 'O+', 'O-'],
+        'genders' => ['Masculino', 'Femenino', 'Omitido'],
+        // Tallas propias de un evento; un texto fijo reemplaza la talla registrada.
+        'event_sizes' => [
+            723 => ['XS', 'S', 'M', 'L', 'XL'],
+            1157 => 'Unisex',
+        ],
+    ],
+
 ];
