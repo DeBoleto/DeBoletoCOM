@@ -45,10 +45,10 @@ const props = defineProps({
 const STORAGE_KEY = "deboleto:launch-intro-seen-at";
 const SCAN = [250, 1150];
 const CONVERGE = [1150, 1800];
-const TEAR_AT = 2700;
-const OPEN_AT = 2900;
+const TEAR_AT = 4700;
+const OPEN_AT = 4900;
 const OPEN_MS = 650;
-const CALM_MS = 1800;
+const CALM_MS = 3800;
 
 const title = "Bienvenido al nuevo DeBoleto";
 const subtitle = "Más rápido. Más fácil. Tu boleto en segundos.";
