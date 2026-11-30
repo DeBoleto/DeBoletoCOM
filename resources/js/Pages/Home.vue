@@ -12,6 +12,7 @@
             />
 
             <section
+                v-if="categoryCards.length"
                 class="categories-strip"
                 aria-labelledby="categories-heading"
             >
@@ -30,11 +31,11 @@
                                 Elige una categoría
                             </option>
                             <option
-                                v-for="cat in categories"
+                                v-for="cat in categoryCards"
                                 :key="cat.slug"
                                 :value="cat.slug"
                             >
-                                {{ cat.icon }} {{ cat.name }}
+                                {{ cat.name }}
                             </option>
                         </select>
                         <svg
@@ -53,22 +54,18 @@
                         </svg>
                     </label>
                     <ul role="list" class="categories-grid">
-                        <li v-for="cat in categories" :key="cat.slug">
+                        <li v-for="cat in categoryCards" :key="cat.slug">
                             <a
                                 :href="`/buscar?categoria=${cat.slug}`"
                                 class="cat-card"
                                 :class="`cat-card--${cat.color}`"
                                 :aria-label="`Ver todos los eventos de ${cat.name}`"
                             >
-                                <span class="cat-icon" aria-hidden="true">{{
-                                    cat.icon
-                                }}</span>
+                                <span class="cat-icon" aria-hidden="true">
+                                    <CategoryIcon :name="cat.icon" />
+                                </span>
                                 <span class="cat-name">{{ cat.name }}</span>
-                                <span
-                                    class="cat-count"
-                                    aria-label="eventos disponibles"
-                                    >{{ cat.count }}</span
-                                >
+                                <span class="cat-count">{{ cat.countLabel }}</span>
                             </a>
                         </li>
                     </ul>
@@ -198,6 +195,7 @@ import { computed, onMounted, ref } from "vue";
 import { usePage } from "@inertiajs/vue3";
 import SeoHead from "@/components/SeoHead.vue";
 import SiteHeader from "@/components/SiteHeader.vue";
+import CategoryIcon from "@/components/CategoryIcon.vue";
 import HeroSlider from "@/components/HeroSlider.vue";
 import EventSection from "@/components/EventSection.vue";
 import NearbySection from "@/components/NearbySection.vue";
@@ -212,6 +210,12 @@ import { useEvents } from "@/composables/useEvents.js";
 import { useStructuredData } from "@/composables/useStructuredData.js";
 
 const props = defineProps({
+    // Categorías con eventos, de Redis (CategoriesController::homeCategories): slug, name,
+    // count e icon (nombre de Lucide que pone el organizador).
+    categories: {
+        type: Array,
+        default: () => [],
+    },
     nextEvents: {
         type: Array,
         default: () => [],
@@ -347,43 +351,15 @@ function goToCategory(event) {
     window.location.assign(`/buscar?categoria=${slug}`);
 }
 
-const categories = [
-    {
-        name: "CARRERAS",
-        slug: "carreras",
-        icon: "🏃‍♀️",
-        color: "concert",
-        count: "+1,200 eventos",
-    },
-    {
-        name: "CONCIERTOS",
-        slug: "conciertos",
-        icon: "🎵",
-        color: "concert",
-        count: "+1,200 eventos",
-    },
-    {
-        name: "INFANTILES",
-        slug: "infantiles",
-        icon: "👧🧒",
-        color: "festival",
-        count: "+340 eventos",
-    },
-    {
-        name: "OLMECAS",
-        slug: "olmecas",
-        icon: "⚾",
-        color: "theater",
-        count: "+890 eventos",
-    },
-    {
-        name: "TEATRO",
-        slug: "teatro",
-        icon: "🎭",
-        color: "conference",
-        count: "+560 eventos",
-    },
-];
+const CATEGORY_COLORS = ["concert", "festival", "theater", "conference", "sports", "edm"];
+
+const categoryCards = computed(() =>
+    props.categories.map((cat, index) => ({
+        ...cat,
+        color: CATEGORY_COLORS[index % CATEGORY_COLORS.length],
+        countLabel: `${cat.count} ${cat.count === 1 ? "evento" : "eventos"}`,
+    })),
+);
 </script>
 
 <style scoped>
@@ -511,8 +487,10 @@ main {
 }
 
 .cat-icon {
-    font-size: 2rem;
-    display: block;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--color-brand);
 }
 
 .cat-name {

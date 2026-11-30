@@ -14,6 +14,10 @@ class CategoriesController extends Controller
 {
     private const REDIS_KEY = 'eventos_por_categoria';
 
+    // Catálogo de categorías agrupadas por nombre, con su ícono de Lucide (lo ponen el
+    // organizador y deboletoadmin): [{nombre, url, ids, icono}].
+    private const CATALOG_KEY = 'categorias_unicas';
+
     public function index(): JsonResponse
     {
         $categories = $this->groupedCategories();
@@ -73,6 +77,16 @@ class CategoriesController extends Controller
     }
 
     /**
+     * Categorías con eventos para el inicio, de la que tiene más eventos a la que menos.
+     *
+     * @return list<array{slug: string, name: string, image: string, count: int, icon: string}>
+     */
+    public function homeCategories(): array
+    {
+        return $this->groupedCategories();
+    }
+
+    /**
      * Slugs de las categorías con eventos, para el sitemap.
      *
      * @return list<string>
@@ -84,9 +98,11 @@ class CategoriesController extends Controller
 
     private function groupedCategories(): array
     {
+        $icons = $this->categoryIcons();
+
         return collect($this->groupedEvents())
             ->filter(fn ($group) => is_array($group) && count($group) > 0)
-            ->map(function ($group, $name) {
+            ->map(function ($group, $name) use ($icons) {
                 $representative = $group[0] ?? [];
 
                 return [
@@ -94,6 +110,7 @@ class CategoriesController extends Controller
                     'name' => $name,
                     'image' => $this->resolveImage($representative['imagen'] ?? ''),
                     'count' => count($group),
+                    'icon' => $icons[mb_strtoupper(trim((string) $name))] ?? '',
                 ];
             })
             ->values()
@@ -133,6 +150,24 @@ class CategoriesController extends Controller
             'priceMin' => (float) $events->min('desde'),
             'priceMax' => (float) $events->max('desde'),
         ];
+    }
+
+    /**
+     * Ícono de cada categoría por su nombre en mayúsculas (categorias_unicas).
+     *
+     * @return array<string, string>
+     */
+    private function categoryIcons(): array
+    {
+        $raw = Redis::get(self::CATALOG_KEY);
+        $catalog = $raw ? json_decode($raw, true) : [];
+
+        return collect(is_array($catalog) ? $catalog : [])
+            ->filter(fn ($category) => is_array($category) && trim((string) ($category['icono'] ?? '')) !== '')
+            ->mapWithKeys(fn ($category) => [
+                mb_strtoupper(trim((string) ($category['nombre'] ?? ''))) => trim((string) $category['icono']),
+            ])
+            ->all();
     }
 
     private function groupedEvents(): array

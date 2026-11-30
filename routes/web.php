@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Api\CategoriesController;
 use App\Http\Controllers\MapPreviewController;
 use App\Http\Controllers\SitemapController;
 use App\Modules\Checkout\Tracking\MetaTracker;
@@ -188,7 +189,11 @@ Route::get('/', function () use ($getData, $imageUrl) {
     $rawActivos = $activosData ? json_decode($activosData, true) : [];
     $activosEvents = array_map($mapNearbyEvent, $rawActivos);
 
+    // Categorías con eventos (eventos_por_categoria) y su ícono (categorias_unicas).
+    $categories = app(CategoriesController::class)->homeCategories();
+
     return Inertia::render('Home', [
+        'categories' => $categories,
         'nextEvents' => $nextEvents,
         'promotionEvents' => $promotionEvents,
         'popularEvents' => $popularEvents,
