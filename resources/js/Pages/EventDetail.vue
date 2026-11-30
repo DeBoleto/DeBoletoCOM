@@ -69,9 +69,15 @@
                             v-if="canBuy"
                             type="button"
                             class="btn-buy"
+                            :class="{ 'btn-buy--soon': !saleOpen }"
+                            :disabled="!saleOpen"
                             @click="buy()"
                         >
-                            COMPRAR BOLETO
+                            <template v-if="saleOpen">COMPRAR BOLETO</template>
+                            <span v-else class="btn-buy-soon">
+                                <small>Venta en línea</small>
+                                {{ saleOpening.label }}
+                            </span>
                         </button>
                     </div>
                 </div>
@@ -247,13 +253,14 @@
                                             'function-item--active':
                                                 selectedFunctionId ===
                                                 String(fn.id),
-                                            'function-item--clickable': canBuy,
+                                            'function-item--clickable':
+                                                canBuyNow,
                                         }"
                                     >
                                         <component
-                                            :is="canBuy ? 'a' : 'div'"
+                                            :is="canBuyNow ? 'a' : 'div'"
                                             :href="
-                                                canBuy
+                                                canBuyNow
                                                     ? route('checkout.map', {
                                                           evento: event.id,
                                                           function: fn.id,
@@ -282,7 +289,7 @@
                                                 >
                                             </div>
                                             <span
-                                                v-if="canBuy"
+                                                v-if="canBuyNow"
                                                 class="function-cta"
                                             >
                                                 Elegir asientos
@@ -312,9 +319,17 @@
                                     <button
                                         type="button"
                                         class="btn-buy"
+                                        :class="{ 'btn-buy--soon': !saleOpen }"
+                                        :disabled="!saleOpen"
                                         @click="buy()"
                                     >
-                                        COMPRAR BOLETO
+                                        <template v-if="saleOpen"
+                                            >COMPRAR BOLETO</template
+                                        >
+                                        <span v-else class="btn-buy-soon">
+                                            <small>Venta en línea</small>
+                                            {{ saleOpening.label }}
+                                        </span>
                                     </button>
                                     <div class="event-info-label">
                                         <span
@@ -559,8 +574,18 @@
                 </template>
                 <strong v-else class="mobile-buy-name">{{ event.name }}</strong>
             </div>
-            <button type="button" class="mobile-buy-btn" @click="buy()">
-                COMPRAR BOLETO
+            <button
+                type="button"
+                class="mobile-buy-btn"
+                :class="{ 'mobile-buy-btn--soon': !saleOpen }"
+                :disabled="!saleOpen"
+                @click="buy()"
+            >
+                <template v-if="saleOpen">COMPRAR BOLETO</template>
+                <span v-else class="btn-buy-soon">
+                    <small>Venta en línea</small>
+                    {{ saleOpening.label }}
+                </span>
             </button>
         </div>
 
@@ -596,7 +621,7 @@
 </template>
 
 <script setup>
-import { computed, ref } from "vue";
+import { computed, onBeforeUnmount, onMounted, ref } from "vue";
 import { usePage, router } from "@inertiajs/vue3";
 import SeoHead from "@/components/SeoHead.vue";
 import SiteHeader from "@/components/SiteHeader.vue";
@@ -615,6 +640,9 @@ const props = defineProps({
     kit: { type: Object, default: null },
     // URL del PDF de la convocatoria (carreras) o null.
     convocatoria: { type: String, default: null },
+    // Apertura de la venta en línea: null = ya se vende; si no,
+    // { label: "Martes 10 de junio a las 10:00 AM", secondsLeft }.
+    saleOpening: { type: Object, default: null },
     sponsors: { type: Array, default: () => [] },
     nearbyEvents: { type: Array, default: () => [] },
 });
@@ -653,6 +681,36 @@ const canBuy = computed(
     () => Boolean(props.event.ventaWeb) && props.event.functions.length > 0,
 );
 
+// Antes de la apertura los botones muestran la fecha deshabilitados; se
+// habilitan solos al llegar la hora (cuenta con los segundos que manda el
+// servidor, no con el reloj del dispositivo).
+const saleOpen = ref(!props.saleOpening);
+const canBuyNow = computed(() => canBuy.value && saleOpen.value);
+let saleTimer = null;
+
+function waitForSaleOpening(deadline) {
+    const left = deadline - Date.now();
+    if (left <= 0) {
+        saleOpen.value = true;
+        return;
+    }
+    // setTimeout no acepta más de ~24.8 días.
+    saleTimer = setTimeout(
+        () => waitForSaleOpening(deadline),
+        Math.min(left, 2147483647),
+    );
+}
+
+onMounted(() => {
+    if (props.saleOpening) {
+        waitForSaleOpening(
+            Date.now() + Number(props.saleOpening.secondsLeft || 0) * 1000,
+        );
+    }
+});
+
+onBeforeUnmount(() => clearTimeout(saleTimer));
+
 const chosenFunction = computed(() => {
     const fromUrl = props.event.functions.find(
         (f) => String(f.id) === selectedFunctionId.value,
@@ -675,6 +733,7 @@ const fromPrice = computed(() => {
 const needsDate = ref(false);
 
 function buy(fn = chosenFunction.value) {
+    if (!saleOpen.value) return;
     if (!fn) {
         needsDate.value = true;
         document
@@ -689,7 +748,7 @@ function buy(fn = chosenFunction.value) {
 }
 
 function onFunctionClick(e, fn) {
-    if (!canBuy.value) return;
+    if (!canBuyNow.value) return;
     if (e.metaKey || e.ctrlKey || e.shiftKey || e.button === 1) return;
     e.preventDefault();
     buy(fn);
@@ -1000,6 +1059,33 @@ main {
     transform: translateY(-2px);
 }
 
+/* Antes de la apertura de la venta en línea: la fecha, deshabilitado. */
+.btn-buy--soon,
+.btn-buy--soon:hover {
+    cursor: not-allowed;
+    opacity: 1;
+    transform: none;
+    color: var(--color-text-primary);
+    background: var(--color-surface-3);
+    box-shadow: inset 0 0 0 1px var(--color-border-strong);
+}
+
+.btn-buy-soon {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    line-height: 1.25;
+    text-align: center;
+}
+
+.btn-buy-soon small {
+    color: var(--color-text-secondary);
+    font-size: var(--text-xs);
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+}
+
 .event-info-label {
     display: flex;
     flex-direction: column;
@@ -1296,6 +1382,16 @@ main {
 
     .mobile-buy-btn:active {
         transform: scale(0.98);
+    }
+
+    .mobile-buy-btn--soon,
+    .mobile-buy-btn--soon:active {
+        cursor: not-allowed;
+        transform: none;
+        color: var(--color-text-primary);
+        background: var(--color-surface-3);
+        box-shadow: inset 0 0 0 1px var(--color-border-strong);
+        font-weight: 700;
     }
 
     .mobile-buy-btn:focus-visible {

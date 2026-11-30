@@ -90,6 +90,22 @@ class WebCheckoutTest extends TestCase
         $this->get('/checkoutprocess/concierto-de-prueba')->assertNotFound();
     }
 
+    public function test_checkout_waits_for_the_online_sale_opening(): void
+    {
+        Carbon::setTestNow(Carbon::parse('2026-06-10 15:00:00', 'UTC')); // 9:00 AM en México
+        DB::table('eventos')->update(['apertura_venta_web' => '2026-06-10 10:00:00']);
+
+        $this->get('/checkoutprocess/concierto-de-prueba')
+            ->assertRedirect('/evento/concierto-de-prueba')
+            ->assertSessionHas('error', 'La venta en línea abre el Miércoles 10 de junio a las 10:00 AM.');
+        $this->get('/eventos/mapa/10?function=20')->assertRedirect('/evento/concierto-de-prueba');
+
+        Carbon::setTestNow(Carbon::parse('2026-06-10 16:00:00', 'UTC'));
+        $this->get('/checkoutprocess/concierto-de-prueba')->assertOk();
+
+        Carbon::setTestNow();
+    }
+
     public function test_guests_are_asked_to_sign_in_before_continuing(): void
     {
         $this->from('/checkoutprocess/concierto-de-prueba')

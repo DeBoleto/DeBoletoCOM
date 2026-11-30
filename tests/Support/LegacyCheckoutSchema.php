@@ -56,6 +56,7 @@ trait LegacyCheckoutSchema
                 $table->float('estacionamiento_precio')->default(0);
                 $table->float('estacionamiento_comision')->default(0);
                 $table->dateTime('inicio_fecha')->nullable();
+                $table->dateTime('apertura_venta_web')->nullable();
                 $table->boolean('eliminado')->default(0);
                 $table->dateTime('creacion_fecha')->nullable();
                 $table->dateTime('modificacion_fecha')->nullable();

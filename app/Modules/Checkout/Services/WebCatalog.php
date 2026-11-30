@@ -10,8 +10,10 @@ use App\Modules\Events\Models\EventosLocalidadesEspeciales;
 use App\Modules\Events\Models\EventosLocalidadesPromos;
 use App\Modules\Events\Models\Views\EventoFuncionVista;
 use App\Modules\Events\Models\Views\EventoVista;
+use App\Modules\Events\Support\SaleOpening;
 use App\Modules\Tickets\Models\EventoEstacionamientoBoleto;
 use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Http\Exceptions\HttpResponseException;
 
 /**
  * Lo que el sitio público puede vender: eventos publicados con venta web,
@@ -29,6 +31,7 @@ class WebCatalog
         $event = EventoVista::query()->where('friendly_url', $slug)->first();
 
         abort_unless($event !== null && $this->isSellable($event), 404);
+        $this->ensureSaleOpened($event);
 
         return $event;
     }
@@ -38,6 +41,7 @@ class WebCatalog
         $event = EventoVista::query()->find($eventId);
 
         abort_unless($event !== null && $this->isSellable($event), 404);
+        $this->ensureSaleOpened($event);
 
         return $event;
     }
@@ -45,6 +49,25 @@ class WebCatalog
     public function eventRow(int $eventId): Eventos
     {
         return Eventos::query()->findOrFail($eventId);
+    }
+
+    /**
+     * Antes de la apertura de la venta en línea (eventos.apertura_venta_web) no se
+     * entra al checkout: se regresa al detalle del evento, que muestra la fecha.
+     */
+    private function ensureSaleOpened(EventoVista $event): void
+    {
+        $pending = SaleOpening::pending(SaleOpening::storedFor($event->pk_evento));
+
+        if ($pending === null) {
+            return;
+        }
+
+        $message = 'La venta en línea abre el '.$pending['label'].'.';
+
+        throw new HttpResponseException(request()->expectsJson()
+            ? response()->json(['message' => $message], 403)
+            : redirect()->route('event.detail', (string) $event->getAttribute('friendly_url'))->with('error', $message));
     }
 
     public function isSellable(EventoVista $event): bool

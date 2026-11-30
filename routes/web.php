@@ -6,6 +6,7 @@ use App\Http\Controllers\SitemapController;
 use App\Modules\Checkout\Tracking\MetaTracker;
 use App\Modules\Events\Models\Eventos;
 use App\Modules\Events\Support\EventPromotions;
+use App\Modules\Events\Support\SaleOpening;
 use App\Support\Seo\SchemaOrg;
 use App\Support\Seo\SeoMeta;
 use App\Support\VenueNameNormalizer;
@@ -329,6 +330,13 @@ Route::get('/evento/{slug}', function ($slug) use ($getData, $imageUrl) {
         $convocatoria = (string) ($race?->convocatoria ?? '');
     }
 
+    // Apertura de la venta en línea (eventos.apertura_venta_web, hora de México): viene
+    // en el detalle de Redis que escribe deboletoadmin; si el detalle no la trae (lo
+    // escribió el organizador o es anterior al campo) se lee de MySQL.
+    $saleOpening = SaleOpening::pending(array_key_exists('apertura_venta_web', $event)
+        ? $event['apertura_venta_web']
+        : SaleOpening::storedFor($currentEventId));
+
     $imagesUrl = config('app.deboleto_url').'/images/eventos/';
 
     // Patrocinadores del evento (los registra el organizador): logo en
@@ -398,6 +406,8 @@ Route::get('/evento/{slug}', function ($slug) use ($getData, $imageUrl) {
         'seo' => $seo,
         'slug' => $slug,
         'kit' => $kit && ($kit['items'] !== [] || $kit['deliveryPlace'] !== '') ? $kit : null,
+        // null = ya se vende; si no, {label: "Martes 10 de junio a las 10:00 AM", secondsLeft}.
+        'saleOpening' => $saleOpening,
         'convocatoria' => $convocatoria !== ''
             ? config('app.convocatorias_url').'/'.rawurlencode($convocatoria)
             : null,
