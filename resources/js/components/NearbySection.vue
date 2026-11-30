@@ -200,8 +200,9 @@
 </template>
 
 <script setup>
-import { computed, onMounted, ref } from "vue";
+import { computed, onMounted, ref, watch } from "vue";
 import { promotionStyle } from "./promotionTone.js";
+import { useNearbyOrder } from "@/composables/useNearbyOrder.js";
 
 const props = defineProps({
     sidebarEvents: {
@@ -214,57 +215,17 @@ const props = defineProps({
     },
 });
 
-const ESTADO_COORDS = {
-    Aguascalientes: [22.0109, -102.3491],
-    "Baja California": [30.5834, -115.4334],
-    " B.C.": [25.1445, -110.5885],
-    "Baja California Sur": [25.1445, -110.5885],
-    Campeche: [19.0, -90.5],
-    Chiapas: [16.5, -92.5],
-    Chihuahua: [28.6333, -106.0694],
-    CDMX: [19.4326, -99.1332],
-    "Ciudad de México": [19.4326, -99.1332],
-    Coahuila: [27.2, -101.3],
-    Colima: [19.2433, -103.7245],
-    Durango: [24.934, -104.8683],
-    "Estado de México": [19.35, -99.65],
-    Guanajuato: [20.9, -101.0],
-    Guerrero: [17.44, -99.75],
-    Hidalgo: [20.48, -98.8],
-    Jalisco: [20.6, -103.5],
-    Michoacán: [19.4, -101.9],
-    Morelos: [18.7, -99.1],
-    Nayarit: [21.8, -104.9],
-    "Nuevo León": [25.6, -100.0],
-    Oaxaca: [17.05, -96.6],
-    Puebla: [18.9, -97.95],
-    Querétaro: [20.59, -100.2],
-    "Quintana Roo": [19.6, -88.0],
-    "San Luis Potosí": [22.15, -100.9],
-    Sinaloa: [25.0, -107.5],
-    Sonora: [29.0, -110.0],
-    Tabasco: [17.9, -92.6],
-    Tamaulipas: [24.0, -98.7],
-    Tlaxcala: [19.3, -98.2],
-    Veracruz: [19.5, -96.8],
-    Yucatán: [20.8, -89.1],
-    Zacatecas: [22.77, -102.5],
-};
+const {
+    userState,
+    userCity,
+    locationFailed,
+    locateUser,
+    byCloseness,
+    distanceFor,
+} = useNearbyOrder();
 
-// Hasta esta distancia del escenario de un evento se toma su ciudad como la del usuario.
-const CITY_KM = 40;
-
+// Estado cuyos eventos van primero: el del usuario o el que elija en el selector.
 const selectedEstado = ref("");
-const userCity = ref(null);
-const userLocation = ref(null);
-const locationFailed = ref(false);
-
-const normalize = (text) =>
-    String(text || "")
-        .normalize("NFD")
-        .replace(/[\u0300-\u036f]/g, "")
-        .trim()
-        .toLowerCase();
 
 const estadoOptions = computed(() => {
     const estados = new Set();
@@ -276,83 +237,19 @@ const estadoOptions = computed(() => {
     return [...estados].sort((a, b) => a.localeCompare(b, "es"));
 });
 
-// Primero los eventos de la ciudad del usuario, luego los de su estado y al
-// final los demás; dentro de cada grupo, de la fecha más próxima a la más lejana.
-function closeness(event) {
-    const sameState =
-        normalize(event.estado) === normalize(selectedEstado.value);
-    if (
-        sameState &&
-        userCity.value &&
-        normalize(event.city) === userCity.value
-    ) {
-        return 0;
-    }
-    return sameState ? 1 : 2;
-}
-
-function startTime(event) {
-    const time = Date.parse(event.startsAt || "");
-    return Number.isNaN(time) ? Infinity : time;
-}
-
-function byCloseness(events) {
-    return events
-        .map((event, index) => ({
-            event,
-            index,
-            group: closeness(event),
-            time: startTime(event),
-        }))
-        .sort(
-            (a, b) => a.group - b.group || a.time - b.time || a.index - b.index,
-        )
-        .map(({ event }) => event);
-}
-
 const filteredSidebar = computed(() =>
-    byCloseness(props.sidebarEvents).slice(0, 2),
+    byCloseness(
+        props.sidebarEvents,
+        selectedEstado.value,
+        userCity.value,
+    ).slice(0, 2),
 );
 
 const filteredActivos = computed(() =>
-    byCloseness(props.activosEvents)
+    byCloseness(props.activosEvents, selectedEstado.value, userCity.value)
         .slice(0, 6)
         .map((event) => ({ ...event, distance: distanceFor(event) })),
 );
-
-function haversineKm(lat1, lon1, lat2, lon2) {
-    const R = 6371;
-    const toRad = (deg) => (deg * Math.PI) / 180;
-    const dLat = toRad(lat2 - lat1);
-    const dLon = toRad(lon2 - lon1);
-    const a =
-        Math.sin(dLat / 2) ** 2 +
-        Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLon / 2) ** 2;
-    return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
-}
-
-function hasCoords(event) {
-    return Number.isFinite(event.latitude) && Number.isFinite(event.longitude);
-}
-
-function distanceFor(event) {
-    if (!userLocation.value) {
-        return "—";
-    }
-    const coords = hasCoords(event)
-        ? [event.latitude, event.longitude]
-        : ESTADO_COORDS[event.estado];
-    if (!coords) {
-        return "—";
-    }
-    const km = haversineKm(
-        userLocation.value.latitude,
-        userLocation.value.longitude,
-        coords[0],
-        coords[1],
-    );
-    return `${Math.round(km)} km`;
-}
 
 function dateParts(date) {
     const parts = String(date || "").split(" ");
@@ -362,80 +259,19 @@ function dateParts(date) {
     };
 }
 
-function nearestEstado(latitude, longitude) {
-    let nearest = null;
-    let nearestKm = Infinity;
-
-    estadoOptions.value.forEach((estado) => {
-        const coords = ESTADO_COORDS[estado];
-        if (!coords) {
-            return;
-        }
-        const km = haversineKm(latitude, longitude, coords[0], coords[1]);
-        if (km < nearestKm) {
-            nearestKm = km;
-            nearest = estado;
-        }
-    });
-
-    return nearest;
-}
-
-// Escenario con coordenadas más cercano al usuario, si está a menos de CITY_KM:
-// su ciudad y estado son los del usuario.
-function nearestVenue(latitude, longitude) {
-    let nearest = null;
-    let nearestKm = CITY_KM;
-
-    [...props.sidebarEvents, ...props.activosEvents].forEach((event) => {
-        if (!hasCoords(event) || !event.estado) {
-            return;
-        }
-        const km = haversineKm(
-            latitude,
-            longitude,
-            event.latitude,
-            event.longitude,
-        );
-        if (km <= nearestKm) {
-            nearestKm = km;
-            nearest = event;
-        }
-    });
-
-    return nearest;
-}
+watch(
+    userState,
+    (estado) => {
+        if (estado) selectedEstado.value = estado;
+    },
+    { immediate: true },
+);
 
 onMounted(() => {
-    if (estadoOptions.value.length > 0) {
+    if (!selectedEstado.value && estadoOptions.value.length > 0) {
         selectedEstado.value = estadoOptions.value[0];
     }
-
-    if (!navigator.geolocation) {
-        locationFailed.value = true;
-        return;
-    }
-
-    navigator.geolocation.getCurrentPosition(
-        (position) => {
-            const { latitude, longitude } = position.coords;
-            userLocation.value = { latitude, longitude };
-            const venue = nearestVenue(latitude, longitude);
-            if (venue) {
-                userCity.value = normalize(venue.city);
-                selectedEstado.value = venue.estado;
-                return;
-            }
-            const nearest = nearestEstado(latitude, longitude);
-            if (nearest) {
-                selectedEstado.value = nearest;
-            }
-        },
-        () => {
-            locationFailed.value = true;
-        },
-        { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 },
-    );
+    locateUser([...props.sidebarEvents, ...props.activosEvents]);
 });
 </script>
 

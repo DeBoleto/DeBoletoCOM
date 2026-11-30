@@ -7,7 +7,7 @@
         <main id="main-content">
             <HeroSlider
                 :events="featuredEvents"
-                :banners="banners"
+                :banners="orderedBanners"
                 type="banners"
             />
 
@@ -212,6 +212,7 @@ import LoginModal from "@/components/LoginModal.vue";
 import RegisterModal from "@/components/RegisterModal.vue";
 import { useEvents } from "@/composables/useEvents.js";
 import { useStructuredData } from "@/composables/useStructuredData.js";
+import { useNearbyOrder } from "@/composables/useNearbyOrder.js";
 
 const props = defineProps({
     // Categorías con eventos, de Redis (CategoriesController::homeCategories): slug, name,
@@ -327,8 +328,18 @@ function switchRegisterToLogin() {
 const page = usePage();
 const LaunchIntro = defineAsyncComponent(() => import("@/components/LaunchIntro.vue"));
 
+// Carrusel: primero los eventos de la ciudad y el estado del usuario y luego
+// los demás, cada grupo por la fecha más próxima (useNearbyOrder).
+const { locateUser, byCloseness } = useNearbyOrder();
+const orderedBanners = computed(() => byCloseness(props.banners));
+
 onMounted(() => {
     if (page.props.flash?.auth_required) openLogin();
+    locateUser([
+        ...props.banners,
+        ...props.sidebarEvents,
+        ...props.activosEvents,
+    ]);
 });
 
 const { organizationSchema, webSiteSchema } = useStructuredData();

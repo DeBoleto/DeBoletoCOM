@@ -158,10 +158,17 @@ Route::get('/', function () use ($getData, $imageUrl) {
         fn ($b) => trim((string) ($b['imagen'] ?? '')) !== '',
     ));
 
+    // city, estado, startsAt y coordenadas: el cliente ordena el carrusel por
+    // cercanía (ciudad, estado y fecha más próxima).
     $banners = array_map(fn ($b) => [
         'url' => ! empty($b['url']) ? '/evento/'.$b['url'] : '#',
         'image' => $imageUrl($b['imagen'], true),
         'price' => ($b['desde'] ?? 0) > 0 ? '$'.number_format((float) $b['desde'], 0) : '',
+        'city' => $b['ciudad'] ?? '',
+        'estado' => trim((string) ($b['estado'] ?? '')),
+        'startsAt' => ($b['fecha_proxima'] ?? '') !== '' ? (string) $b['fecha_proxima'] : null,
+        'latitude' => is_numeric($b['latitud'] ?? null) ? (float) $b['latitud'] : null,
+        'longitude' => is_numeric($b['longitud'] ?? null) ? (float) $b['longitud'] : null,
     ], $rawBanners);
 
     // Normaliza un evento para la sección "Cerca de ti" (sidebar + activos).
