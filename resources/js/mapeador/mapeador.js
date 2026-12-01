@@ -82,7 +82,7 @@ aside.right{border-right:0;border-left:1px solid var(--line)}
 #left{grid-column:1;grid-row:2}.rail{grid-column:2;grid-row:2}.stage{grid-column:3;grid-row:2}#right{grid-column:4;grid-row:2}
 .stage{position:relative;overflow:hidden;background:#e9ecf0}
 #cv{width:100%;height:100%;display:block;touch-action:none;user-select:none}
-#cv.t-select{cursor:default}#cv.t-hand,#cv.pan{cursor:grab}#cv.t-row,#cv.t-block,#cv.t-rect,#cv.t-poly,#cv.t-object,#cv.t-calib{cursor:crosshair}#cv.t-erase{cursor:cell}
+#cv.t-select{cursor:default}#cv.t-hand,#cv.pan{cursor:grab}#cv.t-row,#cv.t-block,#cv.t-table,#cv.t-rect,#cv.t-poly,#cv.t-ring,#cv.t-object,#cv.t-calib{cursor:crosshair}#cv.t-erase{cursor:cell}
 footer{grid-column:2/5;display:flex;align-items:center;gap:12px;padding:0 14px;background:var(--panel);border-top:1px solid var(--line);font-size:12.5px;color:#374151}
 footer .hint b{color:var(--ink)}
 footer kbd,.ins kbd,.kbd{background:var(--soft);border:1px solid var(--line);border-bottom-width:2px;border-radius:5px;padding:0 5px;font:11px ui-monospace,monospace;color:#374151}
@@ -172,6 +172,12 @@ footer kbd,.ins kbd,.kbd{background:var(--soft);border:1px solid var(--line);bor
 .mid{fill:#fff;stroke:var(--accent);stroke-width:1.2;opacity:.85;cursor:copy}
 .mid:hover{fill:var(--accent);opacity:1}
 .curveh{fill:#f59e0b;stroke:#fff;stroke-width:1.5;cursor:grab}
+.thickh{fill:#fff;stroke:#16a34a;stroke-width:2;cursor:move}
+.tbl{fill:#eef0f3;stroke:#9aa1ab;stroke-width:1.3;cursor:move}
+.tbl.sel{stroke:#0f172a;stroke-width:2}
+.tblt{fill:#4b5563;font-weight:800;text-anchor:middle;dominant-baseline:central;pointer-events:none}
+.dtbl{fill:rgba(37,99,235,.08);stroke:#3b82f6;stroke-width:1.2;stroke-dasharray:4 3}
+.thickh:hover{fill:#16a34a}
 .curveh:hover{fill:#d97706}
 .dseat{fill:#fff;stroke:#3b82f6;stroke-width:2}
 .dseat.first{fill:#1d4ed8;stroke:#1d4ed8}
@@ -304,7 +310,7 @@ function mount(host, options) {
     var sel = {kind: null, ids: []};
     var tool = "select", draft = null, gest = null, guidesUI = [];
     var showNums = true, preview = false, spaceDown = false;
-    var opt = {pitch: 22, gap: 30};
+    var opt = {pitch: 22, gap: 30, chairs: 8, tshape: "round", tsale: "seat"};
     var view = {k: 0.6, tx: 30, ty: 20};
     var lastDown = {t: 0, x: 0, y: 0};
     var hot = null;
@@ -385,7 +391,7 @@ function mount(host, options) {
         if (c && c.key === key) return c.seats;
         var pts = rowPoints(r), removed = new Set(r.removed || []), order = pts.map(function (_, i) { return i; });
         var f = pts[0], l = pts[pts.length - 1];
-        var natural = (l.x - f.x) < -1 || (Math.abs(l.x - f.x) <= 1 && l.y < f.y);
+        var natural = !r.table && ((l.x - f.x) < -1 || (Math.abs(l.x - f.x) <= 1 && l.y < f.y));
         if (natural) order.reverse();
         if (r.dir === "rtl") order.reverse();
         var k = 0, nums = {};
@@ -394,9 +400,9 @@ function mount(host, options) {
             nums[i] = r.start + k * r.step; k++;
         });
         var seats = pts.map(function (p, i) {
-            if (!r.imported) return {x: p.x, y: p.y, i: i, off: removed.has(i), num: nums[i], id: r.label + nums[i]};
-            var id = r.imported[i] || r.label + "?" + (i + 1);
-            return {x: p.x, y: p.y, i: i, off: removed.has(i), num: id.indexOf(r.label) === 0 && id.length > r.label.length ? id.slice(r.label.length) : id, id: id};
+            if (!r.imported) return {x: p.x, y: p.y, i: i, off: removed.has(i), num: nums[i], id: r.label + (r.table ? "-" : "") + nums[i]};
+            var id = r.imported[i] || r.label + "?" + (i + 1), pre = r.label + (r.table ? "-" : "");
+            return {x: p.x, y: p.y, i: i, off: removed.has(i), num: id.indexOf(pre) === 0 && id.length > pre.length ? id.slice(pre.length) : id, id: id};
         });
         seatCache.set(r.id, {key: key, seats: seats});
         return seats;
@@ -532,6 +538,169 @@ function mount(host, options) {
         return ring && ring.length >= 3 ? ring : null;
     }
 
+    /* ---------- aros y U ---------- */
+    /* Sección con forma de aro (como ORO y PLATA alrededor del escenario) o de U. No se edita punto por punto: se
+       guardan sus medidas y los puntos se calculan con ringPoints().
+       ring = {cx, cy: centro; rx, ry: radios exteriores; thick: grosor; gap: abertura en grados (0 = aro completo);
+               rot: hacia dónde abre, en grados (90 = abajo, -90 = arriba); legs: largo de los brazos rectos de la U}.
+       El aro completo es un solo polígono: el contorno exterior y el interior en sentido contrario unidos por una
+       costura en la dirección "rot"; así lo pintan igual DeBoletoCOM, deboletox y el editor anterior. */
+    var RAD = Math.PI / 180, RING_GAP = 16;
+    function ringInner(g) { return {rx: Math.max(4, g.rx - g.thick), ry: Math.max(4, g.ry - g.thick)}; }
+    function ringAt(g, a, rx, ry) { return {x: g.cx + Math.cos(a) * rx, y: g.cy + Math.sin(a) * ry}; }
+    function ringPoints(g) {
+        var inr = ringInner(g), rot = (g.rot || 0) * RAD, gap = Math.max(0, Math.min(330, g.gap || 0)) * RAD;
+        var sweep = 2 * Math.PI - gap, a0 = rot + gap / 2, n = Math.max(4, Math.ceil(sweep / (5 * RAD)));
+        var out = [], inner = [];
+        for (var i = 0; i <= n; i++) { var a = a0 + sweep * i / n; out.push(ringAt(g, a, g.rx, g.ry)); inner.push(ringAt(g, a, inr.rx, inr.ry)); }
+        if (gap > 0 && g.legs > 0) {
+            var mv = function (p) { return {x: p.x + Math.cos(rot) * g.legs, y: p.y + Math.sin(rot) * g.legs}; };
+            out.unshift(mv(out[0])); out.push(mv(out[out.length - 1]));
+            inner.unshift(mv(inner[0])); inner.push(mv(inner[inner.length - 1]));
+        }
+        var pts = out.concat(inner.reverse()).map(function (p) { return {x: Math.round(p.x), y: Math.round(p.y)}; });
+        return pts.filter(function (p, i) { var q = pts[(i - 1 + pts.length) % pts.length]; return !(p.x === q.x && p.y === q.y); });
+    }
+    // Trazo del aro en el lienzo: el aro cerrado se dibuja como dos contornos para que no se vea la costura.
+    function secPath(sc) {
+        var g = sc.ring;
+        if (!g || g.gap) return polyPath(sc.points, sc.radius);
+        var loop = function (rx, ry) { var pts = []; for (var i = 0; i < 72; i++) pts.push(ringAt(g, i * 5 * RAD, rx, ry)); return polyPath(pts, 0); };
+        var inr = ringInner(g);
+        return loop(g.rx, g.ry) + loop(inr.rx, inr.ry);
+    }
+    function ringFix(g) {
+        g.rx = Math.max(12, Math.round(g.rx)); g.ry = Math.max(12, Math.round(g.ry));
+        g.thick = Math.max(4, Math.min(Math.round(g.thick), Math.min(g.rx, g.ry) - 4));
+        g.gap = Math.max(0, Math.min(330, Math.round(g.gap || 0)));
+        g.rot = Math.round(norm((g.rot || 0) * RAD) / RAD);
+        g.legs = Math.max(0, Math.round(g.legs || 0));
+        g.cx = Math.round(g.cx); g.cy = Math.round(g.cy);
+        return g;
+    }
+    function ringApply(sc) { ringFix(sc.ring); sc.points = ringPoints(sc.ring); sc.radius = 0; }
+    function ringSize(g) { return Math.round(2 * g.rx) + " × " + Math.round(2 * g.ry) + " · grosor " + g.thick + (g.gap ? " · abre " + g.gap + "°" : ""); }
+    // ¿Ese ángulo (grados) queda sobre el aro y no dentro de la abertura?
+    function ringFree(g, deg) { return Math.abs(norm((deg - (g.rot || 0)) * RAD)) / RAD > (g.gap || 0) / 2 + 6; }
+    function ringPick(g, list) { for (var i = 0; i < list.length; i++) if (ringFree(g, list[i])) return list[i]; return list[0]; }
+    // Dónde van las manijas: ancho, alto, tamaño (todo el aro), grosor, abertura y brazos.
+    function ringHandlePoints(g) {
+        var inr = ringInner(g), P = function (deg, rx, ry) { return ringAt(g, deg * RAD, rx, ry); };
+        var hw = ringPick(g, [0, 180]), hh = ringPick(g, [-90, 90]), hs = ringPick(g, [-45, -135, 45, 135]), ht = ringPick(g, [180, 0, 90, -90]);
+        var rot = (g.rot || 0) * RAD, a0 = rot + (g.gap || 0) * RAD / 2, a1 = rot - (g.gap || 0) * RAD / 2;
+        var legs = g.gap > 0 ? g.legs || 0 : 0, mid = function (a) { var o = ringAt(g, a, g.rx, g.ry), i = ringAt(g, a, inr.rx, inr.ry); return {x: (o.x + i.x) / 2 + Math.cos(rot) * legs, y: (o.y + i.y) / 2 + Math.sin(rot) * legs}; };
+        return {w: P(hw, g.rx, g.ry), h: P(hh, g.rx, g.ry), s: P(hs, g.rx, g.ry), t: P(ht, inr.rx, inr.ry), tDeg: ht, gap: mid(a0), leg: g.gap > 0 ? mid(a1) : null, a1: a1};
+    }
+    function ringHandles(sc, k) {
+        var g = sc.ring, hp = ringHandlePoints(g), r = 6.5 / k, s = "";
+        var dot = function (h, p, cls, title) { return '<circle class="' + cls + '" data-h="' + h + '" data-id="' + sc.id + '" cx="' + p.x + '" cy="' + p.y + '" r="' + r + '"><title>' + title + '</title></circle>'; };
+        s += '<rect class="gsize" data-h="rings" data-id="' + sc.id + '" x="' + (hp.s.x - r) + '" y="' + (hp.s.y - r) + '" width="' + 2 * r + '" height="' + 2 * r + '"><title>Arrastra para agrandar o achicar todo el aro (el grosor no cambia)</title></rect>';
+        s += dot("ringw", hp.w, "vtx", "Arrastra para hacerlo más ancho o más angosto");
+        s += dot("ringh", hp.h, "vtx", "Arrastra para hacerlo más alto o más bajo");
+        s += dot("ringt", hp.t, "thickh", "Arrastra para cambiar el grosor");
+        s += '<rect class="curveh" data-h="ringgap" data-id="' + sc.id + '" x="' + (hp.gap.x - r) + '" y="' + (hp.gap.y - r) + '" width="' + 2 * r + '" height="' + 2 * r + '" transform="rotate(45 ' + hp.gap.x + ' ' + hp.gap.y + ')"><title>Arrastra para abrir o cerrar el aro (forma de U)</title></rect>';
+        if (hp.leg) s += dot("ringleg", hp.leg, "endh", "Arrastra para alargar o acortar los brazos rectos de la U");
+        return s;
+    }
+    // Medidas de un aro al arrastrar desde su centro (círculo; con Shift, óvalo). null si es muy chico.
+    function draftRing(d) {
+        var dx = Math.abs(d.cur.x - d.c.x), dy = Math.abs(d.cur.y - d.c.y), rx = d.oval ? dx : dist(d.c, d.cur), ry = d.oval ? dy : rx;
+        if (Math.min(rx, ry) < 20) return null;
+        return ringFix({cx: d.c.x, cy: d.c.y, rx: rx, ry: ry, thick: Math.max(12, Math.min(rx, ry) * 0.22), gap: 0, rot: 90, legs: 0});
+    }
+    function parseRing(v) {
+        var n = String(v || "").split(",").map(Number);
+        if (n.length < 7 || !n.every(isFinite)) return null;
+        return ringFix({cx: n[0], cy: n[1], rx: n[2], ry: n[3], thick: n[4], gap: n[5], rot: n[6], legs: n[7] || 0});
+    }
+    /* Dónde va el texto de un área: en aros o formas de C el centro cae en el hueco, así que se elige, entre el centro y
+       los puntos medios de las líneas vertical y horizontal que pasan por él, el más alejado del borde (igual que
+       polygonLabel.js de DeBoletoCOM). */
+    function labelPoint(poly) {
+        var c = center(poly), cand = inPoly(c, poly) ? [c] : [];
+        [["x", "y"], ["y", "x"]].forEach(function (ax) {
+            var fx = ax[0], fr = ax[1], v = c[fx], hits = [];
+            poly.forEach(function (a, i) { var b = poly[(i + 1) % poly.length]; if ((a[fx] > v) !== (b[fx] > v)) hits.push(a[fr] + (v - a[fx]) * (b[fr] - a[fr]) / (b[fx] - a[fx])); });
+            hits.sort(function (p, q) { return p - q; });
+            for (var i = 0; i + 1 < hits.length; i += 2) { var p = {}; p[fx] = v; p[fr] = (hits[i] + hits[i + 1]) / 2; cand.push(p); }
+        });
+        var edge = function (p) {
+            var best = Infinity;
+            poly.forEach(function (a, i) { var b = poly[(i + 1) % poly.length], dx = b.x - a.x, dy = b.y - a.y, t = Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / (dx * dx + dy * dy || 1))); best = Math.min(best, Math.hypot(p.x - (a.x + t * dx), p.y - (a.y + t * dy))); });
+            return best;
+        };
+        var best = null, bd = -1;
+        cand.forEach(function (p) { var d = edge(p); if (d > bd * 1.15 + 0.5) { best = p; bd = d; } });
+        return best || c;
+    }
+
+    /* ---------- mesas ---------- */
+    /* Una mesa es una fila de asientos exacta (sus sillas, M1-1, M1-2…) con r.table = {shape: "round" | "rect",
+       sale: "seat" (por silla) | "table" (mesa completa)}. El centro y el giro de la mesa salen de sus sillas, así que
+       moverla, girarla, duplicarla o asignarle zona funciona igual que con las filas. En el XML se guarda como el
+       editor anterior: sus sillas en <row table="M1"> y la mesa en <tables>. */
+    var TABLE_DEPTH = 15, TABLE_SPACE = 18;
+    // Sillas de una mesa con centro c, n sillas a "pitch" de distancia; la rectangular, girada "ang" radianes.
+    function tableChairs(c, shape, n, pitch, ang) {
+        n = Math.max(2, Math.min(40, Math.round(n) || 2));
+        var out = [];
+        if (shape === "rect") {
+            var top = Math.ceil(n / 2), bot = n - top, off = TABLE_DEPTH + SEAT_R + 3;
+            for (var i = 0; i < top; i++) out.push({x: (i - (top - 1) / 2) * pitch, y: -off});
+            for (var j = 0; j < bot; j++) out.push({x: ((bot - 1) / 2 - j) * pitch, y: off});
+            return out.map(function (p) { var q = rot(p, {x: 0, y: 0}, ang || 0); return {x: Math.round((c.x + q.x) * 10) / 10, y: Math.round((c.y + q.y) * 10) / 10}; });
+        }
+        var R = Math.max(pitch * n / (2 * Math.PI), SEAT_R * 2 + 12);
+        for (var k = 0; k < n; k++) { var a = -Math.PI / 2 + 2 * Math.PI * k / n; out.push({x: Math.round((c.x + R * Math.cos(a)) * 10) / 10, y: Math.round((c.y + R * Math.sin(a)) * 10) / 10}); }
+        return out;
+    }
+    // Centro, giro y medidas de la mesa a partir de sus sillas.
+    function tableGeom(r) {
+        var pts = r.path, n = pts.length;
+        if (r.table.shape === "rect" && n >= 2) {
+            var top = Math.ceil(n / 2), ct = center(pts.slice(0, top)), cb = center(pts.slice(top));
+            var c = {x: (ct.x + cb.x) / 2, y: (ct.y + cb.y) / 2}, ang = Math.atan2(cb.y - ct.y, cb.x - ct.x) - Math.PI / 2;
+            return {c: c, ang: ang, shape: "rect", w: Math.max(top - 1, 1) * r.pitch + r.pitch * 0.9, h: Math.max(10, dist(ct, cb) - 2 * (SEAT_R + 3))};
+        }
+        var cc = center(pts), R = pts.reduce(function (t, p) { return t + dist(p, cc); }, 0) / (n || 1);
+        return {c: cc, ang: 0, shape: "round", r: Math.max(8, R - SEAT_R - 5)};
+    }
+    // Espacio que ocupa una mesa con las opciones actuales (para colocarlas en línea sin que se encimen).
+    function tableSpan(shape, n, pitch) {
+        var b = bbox(tableChairs({x: 0, y: 0}, shape, n, pitch, 0));
+        return {w: b.x2 - b.x1 + 2 * SEAT_R + TABLE_SPACE, h: b.y2 - b.y1 + 2 * SEAT_R + TABLE_SPACE};
+    }
+    function nextTableNum() {
+        var mx = 0;
+        doc.rows.forEach(function (r) { var m = r.table && /^M(\d+)$/i.exec(r.label); if (m) mx = Math.max(mx, +m[1]); });
+        return mx + 1;
+    }
+    function newTable(c, num, ang, extra) {
+        return newRow(tableChairs(c, opt.tshape, opt.chairs, opt.pitch, ang), Object.assign({exact: true, label: "M" + num, labels: "none", table: {shape: opt.tshape, sale: opt.tsale}}, extra || {}));
+    }
+    // Cambia las sillas o la forma de una mesa conservando su centro y giro.
+    function reshapeTable(r, n, shape) {
+        var g = tableGeom(r);
+        r.path = tableChairs(g.c, shape, n, r.pitch, g.ang);
+        r.table.shape = shape; r.removed = []; delete r.imported; delete r.fromXml;
+    }
+    // Centros de las mesas que se dibujan arrastrando: a lo largo de la línea a→b y, en la fase 2, hacia los lados.
+    function tableGrid(d) {
+        var sp = tableSpan(opt.tshape, opt.chairs, opt.pitch), L = dist(d.a, d.b), ux = 1, uy = 0;
+        if (L > 0.5) { ux = (d.b.x - d.a.x) / L; uy = (d.b.y - d.a.y) / L; }
+        var along = Math.max(1, Math.floor(L / sp.w + 0.5) + 1), across = d.phase === 2 ? d.count : 1, nx = -uy * (d.sign || 1), ny = ux * (d.sign || 1), out = [];
+        if (L < sp.w / 2) along = 1;
+        for (var j = 0; j < across; j++) for (var i = 0; i < along; i++) out.push({x: d.a.x + ux * sp.w * i + nx * sp.h * j, y: d.a.y + uy * sp.w * i + ny * sp.h * j});
+        return {centers: out, ang: L > 0.5 && opt.tshape === "rect" ? Math.atan2(uy, ux) : 0, along: along, across: across, sp: sp};
+    }
+    function tableBodySvg(g, cls, attrs) {
+        if (g.shape === "rect") {
+            var deg = g.ang * 180 / Math.PI;
+            return '<rect class="' + cls + '" x="' + (g.c.x - g.w / 2) + '" y="' + (g.c.y - g.h / 2) + '" width="' + g.w + '" height="' + g.h + '" rx="4"' + (deg ? ' transform="rotate(' + deg.toFixed(1) + ' ' + g.c.x + ' ' + g.c.y + ')"' : "") + (attrs || "") + '/>';
+        }
+        return '<circle class="' + cls + '" cx="' + g.c.x + '" cy="' + g.c.y + '" r="' + g.r + '"' + (attrs || "") + '/>';
+    }
+
     /* ---------- letras ---------- */
     function nextLabel(l) {
         if (/^\d+$/.test(l)) return String(+l + 1);
@@ -635,10 +804,11 @@ function mount(host, options) {
             // punteada para mover la sección y como respaldo.
             var shape = sectionOutline(sc);
             if (shape) s += '<path class="sec seats' + (on ? " on" : "") + (sc.hideColor ? " ghost" : "") + '" d="' + polyPath(shape, sc.radius) + '" pointer-events="none"/>';
-            if (!(preview && shape)) s += '<path class="sec' + (on ? " on" : "") + (sc.hideColor || shape ? " ghost" : "") + (sc.general ? " general" : "") + '"' + style + ' d="' + polyPath(sc.points, sc.radius) + '" data-h="sec" data-id="' + sc.id + '"/>';
+            if (!(preview && shape)) s += '<path class="sec' + (on ? " on" : "") + (sc.hideColor || shape ? " ghost" : "") + (sc.general ? " general" : "") + '"' + style + ' d="' + secPath(sc) + '" fill-rule="evenodd" data-h="sec" data-id="' + sc.id + '"/>';
             var b = bbox(sc.points);
             if (sc.general) {
-                s += '<text class="gen" x="' + (b.x1 + b.x2) / 2 + '" y="' + (b.y1 + b.y2) / 2 + '" font-size="15">' + esc(sc.name) + ' · ' + sc.capacity + '</text>';
+                var lp = sc.ring ? labelPoint(sc.points) : {x: (b.x1 + b.x2) / 2, y: (b.y1 + b.y2) / 2};
+                s += '<text class="gen" x="' + lp.x + '" y="' + lp.y + '" font-size="15">' + esc(sc.name) + ' · ' + sc.capacity + '</text>';
             }
             if (!preview && (on || (b.x2 - b.x1) * k > sc.name.length * 7 + 22)) {
                 var fs = 12 / k;
@@ -657,7 +827,12 @@ function mount(host, options) {
         var labelBoxes = [];
         doc.rows.forEach(function (r) {
             var seats = rowSeats(r), z = zone(effZone(r)), on = sel.kind === "rows" && sel.ids.indexOf(r.id) >= 0, R = seatR(r);
-            if (on && !preview && seats.length > 1) s += '<path class="rowline" d="M' + seats.map(function (p) { return p.x.toFixed(1) + " " + p.y.toFixed(1); }).join("L") + '"/>';
+            if (r.table) {
+                var tg = tableGeom(r);
+                s += tableBodySvg(tg, "tbl" + (on && !preview ? " sel" : ""), preview ? ' style="cursor:default"' : ' data-h="tbl" data-row="' + r.id + '"');
+                s += '<text class="tblt" x="' + tg.c.x + '" y="' + tg.c.y + '" font-size="' + Math.max(7, Math.min(13, (tg.r || tg.h / 2) * 0.7)) + '">' + esc(r.label) + '</text>';
+            }
+            if (on && !preview && seats.length > 1 && !r.table) s += '<path class="rowline" d="M' + seats.map(function (p) { return p.x.toFixed(1) + " " + p.y.toFixed(1); }).join("L") + '"/>';
             seats.forEach(function (st) {
                 var data = preview ? ' data-h="seat" data-row="' + r.id + '" data-i="' + st.i + '"' : ' data-h="seat" data-row="' + r.id + '" data-i="' + st.i + '"';
                 if (st.off) {
@@ -685,7 +860,7 @@ function mount(host, options) {
             }
         });
         if (!preview) s += handlesSvg(k);
-        if (gest && gest.t === "rowend" && gest.badge) s += badge(gest.badge.p, gest.badge.text, k, -24);
+        if (gest && gest.badge) s += badge(gest.badge.p, gest.badge.text, k, -24);
         s += draftSvg(k);
         guidesUI.forEach(function (l) { s += '<line class="' + l.c + '" x1="' + l.x1 + '" y1="' + l.y1 + '" x2="' + l.x2 + '" y2="' + l.y2 + '" pointer-events="none"/>'; });
         world.innerHTML = s;
@@ -697,7 +872,8 @@ function mount(host, options) {
         var s = "";
         if (sel.kind === "section" && sel.ids.length === 1) {
             var sc = section(sel.ids[0]);
-            if (sc) {
+            if (sc && sc.ring) s += ringHandles(sc, k);
+            else if (sc) {
                 var n = sc.points.length;
                 sc.points.forEach(function (p, i) {
                     var q = sc.points[(i + 1) % n];
@@ -720,6 +896,7 @@ function mount(host, options) {
         }
         if (rows.length && rows.length <= 60) {
             rows.forEach(function (r) {
+                if (r.table) return;
                 rowEnds(r).forEach(function (e) {
                     s += '<g data-h="end" data-row="' + r.id + '" data-start="' + (e.start ? 1 : 0) + '" style="cursor:grab"><title>Arrastra hacia afuera para agregar asientos o hacia adentro para quitarlos</title>' +
                         '<circle class="endh" cx="' + e.h.x.toFixed(1) + '" cy="' + e.h.y.toFixed(1) + '" r="' + 8 / k + '"/>' +
@@ -773,6 +950,20 @@ function mount(host, options) {
             var pp = draft.pts.concat([draft.cur]);
             s += '<path class="drect" d="M' + pp.map(function (p) { return p.x + " " + p.y; }).join("L") + '"/>';
             draft.pts.forEach(function (p, i) { s += '<circle class="vtx" cx="' + p.x + '" cy="' + p.y + '" r="' + (i === 0 && draft.pts.length > 2 ? 8 : 5) / k + '"/>'; });
+        } else if (draft.t === "table") {
+            var tgd = tableGrid(draft);
+            tgd.centers.forEach(function (c, ci) {
+                var chairs = tableChairs(c, opt.tshape, opt.chairs, opt.pitch, tgd.ang);
+                var bg = tableGeom({path: chairs, pitch: opt.pitch, table: {shape: opt.tshape}});
+                s += tableBodySvg(bg, "dtbl");
+                chairs.forEach(function (p, pi) { s += '<circle class="dseat' + (ci === 0 && pi === 0 ? " first" : "") + '" cx="' + p.x + '" cy="' + p.y + '" r="' + SEAT_R + '"/>'; });
+            });
+            var last = tgd.centers[tgd.centers.length - 1], mid0 = {x: (tgd.centers[0].x + last.x) / 2, y: (tgd.centers[0].y + last.y) / 2};
+            s += badge(mid0, tgd.centers.length + (tgd.centers.length === 1 ? " mesa" : " mesas") + " × " + Math.max(2, opt.chairs) + " = " + tgd.centers.length * Math.max(2, opt.chairs) + " sillas", k, 0);
+        } else if (draft.t === "ring") {
+            var rg = draftRing(draft);
+            s += '<circle class="calibp" cx="' + draft.c.x + '" cy="' + draft.c.y + '" r="' + 4 / k + '"/>';
+            if (rg) { s += '<path class="drect" d="' + polyPath(ringPoints(rg), 0) + '"/>'; s += badge({x: rg.cx, y: rg.cy - rg.ry}, ringSize(rg), k, -16); }
         } else if (draft.t === "calib") {
             var c2 = draft.pts.concat(draft.cur ? [draft.cur] : []);
             if (c2.length > 1) s += '<line class="calib" x1="' + c2[0].x + '" y1="' + c2[0].y + '" x2="' + c2[1].x + '" y2="' + c2[1].y + '"/>';
@@ -824,13 +1015,13 @@ function mount(host, options) {
     function issues() {
         var out = [];
         var noZone = doc.rows.filter(function (r) { return !effZone(r); });
-        if (noZone.length) out.push({lvl: "warn", text: noZone.length + (noZone.length === 1 ? " fila sin zona" : " filas sin zona") + " (se ven grises y no se venden)", rows: noZone.map(function (r) { return r.id; })});
+        if (noZone.length) out.push({lvl: "warn", text: countRows(noZone) + " sin zona (se ven grises y no se venden)", rows: noZone.map(function (r) { return r.id; })});
         var genNoZone = doc.sections.filter(function (s) { return s.general && !s.zoneId; });
         if (genNoZone.length) out.push({lvl: "warn", text: genNoZone.length + (genNoZone.length === 1 ? " sección general sin zona" : " secciones generales sin zona"), sections: genNoZone.map(function (s) { return s.id; })});
         var foreign = doc.sections.filter(function (s) { var z = zone(s.zoneId); return z && z.foreign; });
         if (foreign.length) out.push({lvl: "warn", text: foreign.length + (foreign.length === 1 ? " sección tiene" : " secciones tienen") + " una zona que no es de este evento", sections: foreign.map(function (s) { return s.id; })});
         var loose = doc.rows.filter(function (r) { return !r.sectionId; });
-        if (loose.length) out.push({lvl: "warn", text: loose.length + (loose.length === 1 ? " fila fuera de una sección" : " filas fuera de una sección"), rows: loose.map(function (r) { return r.id; })});
+        if (loose.length) out.push({lvl: "warn", text: countRows(loose) + " fuera de una sección", rows: loose.map(function (r) { return r.id; })});
         var empty = doc.sections.filter(function (s) { return !s.general && !doc.rows.some(function (r) { return r.sectionId === s.id && liveSeats(r).length; }); });
         if (empty.length) out.push({lvl: "err", text: (empty.length === 1 ? "La sección " + empty[0].name + " no tiene asientos" : empty.length + " secciones no tienen asientos") + " (dibuja sus filas o márcala como admisión general)", sections: empty.map(function (s) { return s.id; })});
         var dup = {}, dupRows = new Set();
@@ -857,6 +1048,13 @@ function mount(host, options) {
         if (clash.size) out.push({lvl: "err", text: "Hay asientos encimados entre filas", rows: Array.from(clash)});
         return out;
     }
+    // "3 filas", "2 mesas" o "3 filas y 2 mesas".
+    function countRows(list) {
+        var t = list.filter(function (r) { return r.table; }).length, f = list.length - t, out = [];
+        if (f) out.push(f + (f === 1 ? " fila" : " filas"));
+        if (t) out.push(t + (t === 1 ? " mesa" : " mesas"));
+        return out.join(" y ");
+    }
     function issuesHtml() {
         var list = issues();
         if (!doc.rows.length && !doc.sections.length) return '<p class="help">Aquí verás lo que falta antes de guardar.</p>';
@@ -873,7 +1071,8 @@ function mount(host, options) {
     function renderRight() {
         var active = R.activeElement && R.activeElement.dataset ? R.activeElement.dataset.f : null;
         var h = '<div class="ins">';
-        if (sel.kind === "rows" && sel.ids.length) h += rowsPanel();
+        if (sel.kind === "rows" && sel.ids.length && selRows().every(function (x) { return x.table; })) h += tablesPanel();
+        else if (sel.kind === "rows" && sel.ids.length) h += rowsPanel();
         else if (sel.kind === "section" && sel.ids.length) h += sectionPanel(section(sel.ids[0]));
         else if (sel.kind === "object" && sel.ids.length) h += objectPanel(obj(sel.ids[0]));
         else if (sel.kind === "guide") h += guidePanel();
@@ -933,6 +1132,43 @@ function mount(host, options) {
         h += '<p class="help" style="margin-top:12px">Para hacer pasillos o huecos usa la herramienta <b>Quitar asientos</b> <span class="kbd">E</span> y pasa el mouse sobre los asientos.</p>';
         return h;
     }
+    function tablesPanel() {
+        var rows = selRows(), one = rows.length === 1, r = rows[0];
+        var seats = rows.reduce(function (t, x) { return t + liveSeats(x).length; }, 0);
+        var same = function (f) { var v = f(r); return rows.every(function (x) { return f(x) === v; }) ? v : null; };
+        var chairs = same(function (x) { return x.path.length; }), shape = same(function (x) { return x.table.shape; }), sale = same(function (x) { return x.table.sale; });
+        var h = '<div class="kicker">' + (one ? "Mesa" : "Mesas seleccionadas") + '</div><h3>' + (one ? "Mesa " + esc(r.label) : rows.length + " mesas") + " · " + seats + ' sillas</h3>';
+        if (one) h += field("Nombre de la mesa", '<input type="text" data-f="label" value="' + esc(r.label) + '">', "Sus sillas se llaman " + esc(r.label) + "-1, " + esc(r.label) + "-2…");
+        else {
+            var first = orderTables(rows)[0], m = /^(.*?)(\d+)$/.exec(first.label) || ["", "M", "1"];
+            h += '<div class="row2">' + field("Prefijo", '<input type="text" data-f="tprefix" value="' + esc(m[1]) + '">') + field("Primer número", '<input type="number" min="0" data-f="tstart" value="' + esc(m[2]) + '">') + '</div>';
+            h += '<p class="help" style="margin:-6px 0 12px">Se numeran de izquierda a derecha y de arriba abajo.</p>';
+        }
+        h += '<div class="f"><label>Sillas por mesa</label><div style="display:flex;gap:6px;align-items:center">' +
+            '<button class="btn" data-act="tchairs" data-v="-1" title="Quitar una silla">−</button>' +
+            '<input type="number" min="2" max="40" data-f="tchairs" value="' + (chairs != null ? chairs : "") + '" placeholder="varias" style="text-align:center">' +
+            '<button class="btn" data-act="tchairs" data-v="1" title="Agregar una silla">+</button></div></div>';
+        h += field("Forma", '<div class="seg"><button data-act="tshape" data-v="round" class="' + (shape === "round" ? "on" : "") + '">◯ Redonda</button><button data-act="tshape" data-v="rect" class="' + (shape === "rect" ? "on" : "") + '">▭ Rectangular</button></div>');
+        h += field("Venta", '<div class="seg"><button data-act="tsale" data-v="seat" class="' + (sale === "seat" ? "on" : "") + '">Por silla</button><button data-act="tsale" data-v="table" class="' + (sale === "table" ? "on" : "") + '">Mesa completa</button></div>',
+            sale === "table" ? "El cliente aparta todas las sillas de la mesa juntas." : "Cada silla se vende por separado.");
+        if (one) { var ls = liveSeats(r).map(function (x) { return x.id; }); h += '<div class="card"><b>Sillas:</b> <span class="ids">' + (ls.length > 8 ? ls.slice(0, 4).join(", ") + " … " + ls.slice(-2).join(", ") : ls.join(", ")) + '</span></div>'; }
+        h += '<div class="divider"></div><div class="flabel" style="margin-bottom:10px">Zona y sección</div>';
+        var zs = same(function (x) { return x.zoneId; }), sc = section(same(function (x) { return x.sectionId; }));
+        h += field(opts.showPrices ? "Zona (precio)" : "Zona", zoneSelect(zs, sc && sc.zoneId ? "La de la sección (" + (zone(sc.zoneId) || {}).name + ")" : (zs === null ? "Varias / sin zona" : "Sin zona")));
+        var so = '<select data-f="sectionId"><option value="">Sin sección</option>';
+        doc.sections.filter(function (x) { return !x.general; }).forEach(function (x) { so += '<option value="' + x.id + '"' + (sc && sc.id === x.id ? " selected" : "") + '>' + esc(x.name) + '</option>'; });
+        h += field("Sección", so + '</select>');
+        h += field("Girar", '<div class="seg"><button data-act="rot" data-v="-15">↺ 15°</button><button data-act="rot" data-v="-1">↺ 1°</button><button data-act="rot" data-v="1">↻ 1°</button><button data-act="rot" data-v="15">↻ 15°</button></div>');
+        h += '<div class="divider"></div><div class="actions"><button class="btn sm" data-act="wrap">▭ Crear sección alrededor</button><button class="btn sm" data-act="dup">Duplicar <span class="kbd">Ctrl D</span></button><button class="btn sm danger" data-act="del">Eliminar</button></div>';
+        h += '<p class="help" style="margin-top:12px">Arrastra una mesa para moverla. Doble clic en una mesa selecciona todas las que dibujaste juntas.</p>';
+        return h;
+    }
+    // Mesas en orden de lectura: por renglones (de arriba abajo) y de izquierda a derecha.
+    function orderTables(rows) {
+        var cs = rows.map(function (r) { return {r: r, c: tableGeom(r).c}; }), tol = Math.max(20, opt.pitch * 1.5);
+        cs.sort(function (a, b) { return Math.abs(a.c.y - b.c.y) > tol ? a.c.y - b.c.y : a.c.x - b.c.x; });
+        return cs.map(function (x) { return x.r; });
+    }
     function sectionPanel(sc) {
         var rows = doc.rows.filter(function (r) { return r.sectionId === sc.id; });
         var seats = rows.reduce(function (t, r) { return t + liveSeats(r).length; }, 0);
@@ -943,6 +1179,7 @@ function mount(host, options) {
         h += '<label class="check f"><input type="checkbox" data-f="web"' + (sc.web !== false ? " checked" : "") + '> Se vende en la web (si no, solo en taquilla)</label>';
         if (sc.general) h += field("Capacidad", '<input type="number" min="1" data-f="capacity" value="' + sc.capacity + '">');
         h += '<label class="check f"><input type="checkbox" data-f="hideColor"' + (sc.hideColor ? " checked" : "") + '> Ocultar el área en el mapa de venta (solo se ven los asientos)</label>';
+        if (sc.ring) return h + ringPanel(sc, rows, seats);
         if (!sc.general) h += '<label class="check f"><input type="checkbox" data-f="outline"' + (sc.outline ? " checked" : "") + '> El área sigue a los asientos (contorno de las filas con un asiento de margen)</label>';
         if (sc.outline && !sc.general) h += '<p class="help f">En la venta se dibuja el contorno de los asientos. La forma punteada no se borra: sirve para mover la sección y vuelve si quitas esta opción.</p>';
         h += '<div class="f"><label>Esquinas redondeadas <span class="rangev">' + sc.radius + '</span></label><input type="range" min="0" max="80" data-f="radius" value="' + sc.radius + '"></div>';
@@ -950,6 +1187,22 @@ function mount(host, options) {
         h += '<div class="card"><b>Cambiar la forma</b><ul><li>Arrastra un punto <b>azul</b> para moverlo.</li><li>Arrastra un punto <b>pequeño</b> de un lado para agregar una esquina.</li><li>Doble clic en un punto para quitarlo.</li><li>Arrastra el área para moverla con sus asientos.</li></ul></div>';
         h += '<div class="actions">' + (rows.length ? '<button class="btn sm" data-act="fit-section">Ajustar a sus asientos</button><button class="btn sm" data-act="section-rows">Seleccionar sus filas</button>' : "") +
             '<button class="btn sm" data-act="dup">Duplicar</button><button class="btn sm danger" data-act="del">Eliminar</button></div>';
+        return h;
+    }
+    function ringPanel(sc, rows, seats) {
+        var g = sc.ring, num = function (f, label, v, min) { return field(label, '<input type="number" data-f="' + f + '" min="' + min + '" step="1" value="' + Math.round(v) + '">'); };
+        var h = '<div class="divider"></div><div class="flabel" style="margin-bottom:10px">Forma de aro</div>';
+        h += '<div class="row2">' + num("rg_w", "Ancho (px)", 2 * g.rx, 24) + num("rg_h", "Alto (px)", 2 * g.ry, 24) + '</div>';
+        h += '<div class="row2">' + num("rg_t", "Grosor (px)", g.thick, 4) + num("rg_legs", "Brazos rectos (px)", g.legs || 0, 0) + '</div>';
+        h += '<div class="f"><label>Abertura <span class="rangev">' + (g.gap ? g.gap + "°" : "cerrado") + '</span></label><input type="range" min="0" max="330" step="5" data-f="rg_gap" value="' + g.gap + '">' +
+            '<p class="help">0 = aro completo. Ábrelo para hacer una U o un arco; los brazos rectos alargan sus puntas.</p></div>';
+        var dirs = [[-90, "↑ Arriba"], [90, "↓ Abajo"], [180, "← Izq."], [0, "→ Der."]];
+        h += '<div class="f"><label>Hacia dónde abre <span class="rangev">' + g.rot + '°</span></label><div class="seg">' + dirs.map(function (d) { return '<button data-act="ring-dir" data-v="' + d[0] + '" class="' + (g.rot === d[0] ? "on" : "") + '">' + d[1] + '</button>'; }).join("") + '</div>' +
+            '<input type="range" min="-180" max="180" step="5" data-f="rg_rot" value="' + g.rot + '" style="margin-top:8px"></div>';
+        if (!sc.general) h += '<div class="stats f"><div class="stat"><b>' + rows.length + '</b><span>filas</span></div><div class="stat"><b>' + seats + '</b><span>asientos</span></div></div>';
+        h += '<div class="card"><b>Ajustar el aro</b><ul><li>El <b>cuadro azul</b> agranda o achica todo el aro sin cambiar el grosor.</li><li>Los puntos <b>blancos</b> cambian el ancho y el alto.</li><li>El punto <b>verde</b> cambia el grosor.</li><li>El <b>rombo naranja</b> abre el aro para hacer una U; el punto verde de la punta alarga los brazos.</li></ul></div>';
+        h += '<div class="actions"><button class="btn sm" data-act="ring-around" title="Otro aro alrededor de este, con el mismo grosor">＋ Aro alrededor</button><button class="btn sm" data-act="ring-inside" title="Otro aro dentro de este, con el mismo grosor">＋ Aro adentro</button></div>';
+        h += '<div class="actions"><button class="btn sm" data-act="ring-free" title="Deja de ser aro: sus puntos se mueven uno por uno">Convertir en forma libre</button><button class="btn sm" data-act="dup">Duplicar</button><button class="btn sm danger" data-act="del">Eliminar</button></div>';
         return h;
     }
     function objectPanel(o) {
@@ -980,8 +1233,8 @@ function mount(host, options) {
         h += '<div class="stats f"><div class="stat"><b>' + doc.sections.length + '</b><span>secciones</span></div><div class="stat"><b>' + seats + '</b><span>lugares</span></div></div>';
         h += '<div class="divider"></div><div class="flabel" style="margin-bottom:10px">Plano de fondo</div>' + guideControls();
         h += '<div class="divider"></div><div class="card"><b>Atajos</b><ul>' +
-            '<li><span class="kbd">B</span> bloque de filas · <span class="kbd">F</span> una fila</li>' +
-            '<li><span class="kbd">R</span> sección rectangular · <span class="kbd">P</span> libre</li>' +
+            '<li><span class="kbd">B</span> bloque de filas · <span class="kbd">F</span> una fila · <span class="kbd">M</span> mesas</li>' +
+            '<li><span class="kbd">R</span> sección rectangular · <span class="kbd">P</span> libre · <span class="kbd">A</span> aro o U</li>' +
             '<li>Fila seleccionada: arrastra <b>↔</b> en un extremo para alargarla o acortarla</li>' +
             '<li><span class="kbd">E</span> quitar asientos · <span class="kbd">O</span> escenario/objeto</li>' +
             '<li><span class="kbd">Espacio</span> + arrastrar para moverte · rueda para zoom</li>' +
@@ -997,8 +1250,10 @@ function mount(host, options) {
         "-",
         ["rect", "R", "Sección rectangular", '<rect x="3.5" y="5.5" width="17" height="13" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.8"/>'],
         ["poly", "P", "Sección libre (clic en cada esquina)", '<path d="M4 7l7-3 9 5-3 10H6z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><circle cx="4" cy="7" r="1.8" fill="currentColor"/><circle cx="11" cy="4" r="1.8" fill="currentColor"/><circle cx="20" cy="9" r="1.8" fill="currentColor"/>'],
+        ["ring", "A", "Aro o U (arrastra desde el centro)", '<circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="12" cy="12" r="4.5" fill="none" stroke="currentColor" stroke-width="1.8"/>'],
         "-",
         ["block", "B", "Bloque de filas (arrastra y luego abre)", '<g fill="currentColor"><circle cx="5" cy="6" r="2"/><circle cx="10" cy="6" r="2"/><circle cx="15" cy="6" r="2"/><circle cx="20" cy="6" r="2"/><circle cx="5" cy="12" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="15" cy="12" r="2"/><circle cx="20" cy="12" r="2"/><circle cx="5" cy="18" r="2"/><circle cx="10" cy="18" r="2"/><circle cx="15" cy="18" r="2"/><circle cx="20" cy="18" r="2"/></g>'],
+        ["table", "M", "Mesas (clic para una, arrastra para varias)", '<circle cx="12" cy="12" r="4.2" fill="currentColor"/><g fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="12" cy="4" r="1.9"/><circle cx="12" cy="20" r="1.9"/><circle cx="4" cy="12" r="1.9"/><circle cx="20" cy="12" r="1.9"/><circle cx="6.3" cy="6.3" r="1.9"/><circle cx="17.7" cy="17.7" r="1.9"/><circle cx="17.7" cy="6.3" r="1.9"/><circle cx="6.3" cy="17.7" r="1.9"/></g>'],
         ["row", "F", "Una fila (arrastra o haz clic en cada quiebre)", '<g fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="4" cy="5" r="2"/><circle cx="7.5" cy="9" r="2"/><circle cx="11" cy="13" r="2"/><circle cx="15.5" cy="13" r="2"/><circle cx="20" cy="13" r="2"/></g>'],
         ["erase", "E", "Quitar / devolver asientos (pasillos)", '<g fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="5" cy="12" r="2.2"/><circle cx="19" cy="12" r="2.2"/><circle cx="12" cy="12" r="2.2" stroke-dasharray="2 1.5"/></g><path d="M9 19l6-14" stroke="currentColor" stroke-width="1.7"/>'],
         "-",
@@ -1034,13 +1289,22 @@ function mount(host, options) {
             t = !draft ? "<b>Arrastra</b> para dibujar la primera fila del bloque."
                 : draft.phase === 2 ? "Mueve el mouse para <b>agregar filas</b> y haz <b>clic</b> para terminar. <kbd>Esc</kbd> cancela." : "Suelta para fijar la primera fila.";
             o = pitchOpts + ' · Filas cada <input type="number" min="14" max="90" data-opt="gap" value="' + opt.gap + '"> px';
+        } else if (tool === "table") {
+            t = !draft ? "<b>Clic</b> para poner una mesa o <b>arrastra</b> para poner varias en línea."
+                : draft.phase === 2 ? "Mueve el mouse para <b>agregar más renglones de mesas</b> y haz <b>clic</b> para terminar. <kbd>Esc</kbd> cancela." : "Suelta para fijar la línea de mesas.";
+            o = 'Sillas por mesa <input type="number" min="2" max="40" data-opt="chairs" value="' + opt.chairs + '"> · ' +
+                '<select data-topt="tshape" style="border:1px solid var(--line);border-radius:6px;padding:2px 4px"><option value="round"' + (opt.tshape === "round" ? " selected" : "") + '>Redonda</option><option value="rect"' + (opt.tshape === "rect" ? " selected" : "") + '>Rectangular</option></select> · ' +
+                '<select data-topt="tsale" style="border:1px solid var(--line);border-radius:6px;padding:2px 4px"><option value="seat"' + (opt.tsale === "seat" ? " selected" : "") + '>Venta por silla</option><option value="table"' + (opt.tsale === "table" ? " selected" : "") + '>Mesa completa</option></select>';
         } else if (tool === "rect") t = "<b>Arrastra</b> para dibujar una sección rectangular. Luego puedes mover sus puntos o agregar más.";
         else if (tool === "poly") t = !draft ? "Haz <b>clic</b> en cada esquina de la sección." : "Clic en el primer punto, <b>doble clic</b> o <kbd>Enter</kbd> para cerrar · <kbd>Retroceso</kbd> quita el último punto · <kbd>Esc</kbd> cancela";
+        else if (tool === "ring") t = !draft ? "<b>Arrastra desde el centro</b> para dibujar un aro (como ORO o PLATA alrededor del escenario). <kbd>Shift</kbd> para hacerlo ovalado." : "Suelta para crear el aro · <kbd>Shift</kbd> ovalado · <kbd>Esc</kbd> cancela";
         else if (tool === "erase") t = "<b>Clic o arrastra</b> sobre los asientos para quitarlos (pasillos, columnas). Pasa otra vez para devolverlos.";
         else if (tool === "object") t = "<b>Arrastra</b> para dibujar el escenario u otro objeto que no se vende.";
         else if (tool === "calib") t = !draft || !draft.pts.length ? "Haz clic en el <b>centro de un asiento</b> del plano." : "Ahora haz clic en el centro del <b>asiento vecino</b>.";
         else if (tool === "hand") t = "Arrastra para moverte por el mapa. Rueda del mouse para acercar o alejar.";
+        else if (sel.kind === "rows" && selRows().every(function (x) { return x.table; })) t = "Arrastra la mesa para moverla · cambia sus sillas, forma y venta a la derecha · <kbd>Supr</kbd> elimina";
         else if (sel.kind === "rows") t = "Arrastra los asientos para mover las filas · <b>↔ en los extremos</b> para agregar o quitar asientos · rombo naranja para curvar · <kbd>Supr</kbd> elimina";
+        else if (sel.kind === "section" && sel.ids.length === 1 && section(sel.ids[0]) && section(sel.ids[0]).ring) t = "Cuadro azul: agrandar todo · puntos blancos: ancho y alto · punto verde: grosor · rombo naranja: abrir en U · arrastra el área para moverla";
         else if (sel.kind === "section") t = "Arrastra los puntos para cambiar la forma · los puntos pequeños agregan esquinas · arrastra el área para moverla con sus asientos";
         else t = "Clic para seleccionar · arrastra en un espacio vacío para seleccionar varias filas · <kbd>Espacio</kbd> + arrastrar para moverte";
         $("#hint").innerHTML = t;
@@ -1088,7 +1352,7 @@ function mount(host, options) {
         o.forEach(function (r, j) { var delta = base + j * gap - pr(r); r.path = r.path.map(function (p) { return {x: p.x + nx * delta, y: p.y + ny * delta}; }); });
     }
     function setPitch(rows, p) {
-        rows.forEach(function (r) { var f = p / r.pitch, c = center(r.path); r.path = r.path.map(function (q) { return {x: c.x + (q.x - c.x) * f, y: c.y + (q.y - c.y) * f}; }); r.curve *= f; r.pitch = p; });
+        rows.forEach(function (r) { if (r.table) return; var f = p / r.pitch, c = center(r.path); r.path = r.path.map(function (q) { return {x: c.x + (q.x - c.x) * f, y: c.y + (q.y - c.y) * f}; }); r.curve *= f; r.pitch = p; });
     }
     var resizeSide = "last";
     function rowLen(r) {
@@ -1155,6 +1419,7 @@ function mount(host, options) {
     function resizeRows(rows, target, side, absolute) {
         var changed = 0;
         rows.forEach(function (r) {
+            if (r.table) return;
             var delta = absolute ? target - rowPoints(r).length : target;
             if (r.fromXml && !r.imported) { var ids = {}; rowSeats(r).forEach(function (s) { if (!s.off) ids[s.i] = s.id; }); r.imported = ids; }
             if (resizeRow(r, delta, (side === "first") === firstIsStart(r))) { placeRow(r); changed++; }
@@ -1199,12 +1464,14 @@ function mount(host, options) {
         var off = 40;
         if (sel.kind === "rows") {
             var rows = selRows().map(clone), blk = uid("b");
-            rows.forEach(function (r) { r.id = uid("r"); r.blockId = blk; r.path = r.path.map(function (p) { return {x: p.x + off, y: p.y + off}; }); placeRow(r); doc.rows.push(r); });
+            var tn = nextTableNum();
+            rows.forEach(function (r) { r.id = uid("r"); r.blockId = blk; if (r.table) { r.label = "M" + tn++; delete r.imported; delete r.fromXml; } r.path = r.path.map(function (p) { return {x: p.x + off, y: p.y + off}; }); placeRow(r); doc.rows.push(r); });
             sel = {kind: "rows", ids: rows.map(function (r) { return r.id; })};
         } else if (sel.kind === "section") {
             var s0 = section(sel.ids[0]), s = clone(s0); s.id = uid("s"); s.name = s0.name + " (copia)";
-            s.points = s.points.map(function (p) { return {x: p.x + off, y: p.y + off}; }); doc.sections.push(s);
-            doc.rows.filter(function (r) { return r.sectionId === s0.id; }).forEach(function (r0) { var r = clone(r0); r.id = uid("r"); r.sectionId = s.id; r.path = r.path.map(function (p) { return {x: p.x + off, y: p.y + off}; }); doc.rows.push(r); });
+            s.points = s.points.map(function (p) { return {x: p.x + off, y: p.y + off}; }); if (s.ring) { s.ring.cx += off; s.ring.cy += off; } doc.sections.push(s);
+            var stn = nextTableNum();
+            doc.rows.filter(function (r) { return r.sectionId === s0.id; }).forEach(function (r0) { var r = clone(r0); r.id = uid("r"); if (r.table) { r.label = "M" + stn++; delete r.imported; delete r.fromXml; } r.sectionId = s.id; r.path = r.path.map(function (p) { return {x: p.x + off, y: p.y + off}; }); doc.rows.push(r); });
             sel = {kind: "section", ids: [s.id]};
         } else if (sel.kind === "object") {
             var o = clone(obj(sel.ids[0])); o.id = uid("o"); o.x += off; o.y += off; doc.objects.push(o); sel = {kind: "object", ids: [o.id]};
@@ -1213,7 +1480,7 @@ function mount(host, options) {
     }
     function nudge(dx, dy) {
         if (sel.kind === "rows") selRows().forEach(function (r) { r.path = r.path.map(function (p) { return {x: p.x + dx, y: p.y + dy}; }); });
-        else if (sel.kind === "section") { var s = section(sel.ids[0]); s.points = s.points.map(function (p) { return {x: p.x + dx, y: p.y + dy}; }); doc.rows.forEach(function (r) { if (r.sectionId === s.id) r.path = r.path.map(function (p) { return {x: p.x + dx, y: p.y + dy}; }); }); }
+        else if (sel.kind === "section") { var s = section(sel.ids[0]); s.points = s.points.map(function (p) { return {x: p.x + dx, y: p.y + dy}; }); if (s.ring) { s.ring.cx += dx; s.ring.cy += dy; } doc.rows.forEach(function (r) { if (r.sectionId === s.id) r.path = r.path.map(function (p) { return {x: p.x + dx, y: p.y + dy}; }); }); }
         else if (sel.kind === "object") { var o = obj(sel.ids[0]); o.x += dx; o.y += dy; }
         else return;
         commit();
@@ -1260,8 +1527,10 @@ function mount(host, options) {
         if (tool === "select") return downSelect(e, w, H, dbl);
         if (tool === "row") return downRow(e, w, dbl);
         if (tool === "block") return downBlock(e, w);
+        if (tool === "table") return downTable(e, w);
         if (tool === "rect" || tool === "object") { var a = snapXY(w, cands()); draft = {t: tool, a: {x: a.x, y: a.y}, b: {x: a.x, y: a.y}}; gest = {t: "box", c: cands()}; renderCanvas(); return; }
         if (tool === "poly") return downPoly(w, dbl, e);
+        if (tool === "ring") { var rc = snapXY(w, cands()); draft = {t: "ring", c: {x: Math.round(rc.x), y: Math.round(rc.y)}, cur: {x: rc.x, y: rc.y}, oval: e.shiftKey}; gest = {t: "ringdraw"}; renderCanvas(); renderHint(); return; }
         if (tool === "erase") return downErase(H);
         if (tool === "calib") return downCalib(w);
     });
@@ -1272,6 +1541,7 @@ function mount(host, options) {
         if (H.h === "vtx") { gest = {t: "vtx", id: H.id, i: +H.i, c: cands({section: H.id})}; return; }
         if (H.h === "mid") { var sm = section(H.id); sm.points.splice(+H.i + 1, 0, {x: w.x, y: w.y}); gest = {t: "vtx", id: H.id, i: +H.i + 1, c: cands({section: H.id})}; renderCanvas(); return; }
         if (H.h === "curve") { gest = {t: "curve", row: H.row}; return; }
+        if (/^ring/.test(H.h || "")) { var rs = section(H.id); gest = {t: H.h, id: H.id, orig: clone(rs.ring), hp: ringHandlePoints(rs.ring)}; return; }
         if (H.h === "end") {
             var er = row(H.row), atS = H.start === "1", end = rowEnds(er)[atS ? 0 : 1], n0 = rowPoints(er).length;
             var orig = {}; selRows().forEach(function (x) { orig[x.id] = clone(x); });
@@ -1281,6 +1551,7 @@ function mount(host, options) {
         if (H.h === "guidesize") { gest = {t: "guidesize", g: clone(doc.guide)}; return; }
         if (H.h === "objsize") { gest = {t: "objsize", id: H.id}; return; }
         if (H.h === "guide") { if (sel.kind !== "guide") select("guide"); gest = {t: "move", kind: "guide", start: w, orig: clone(doc.guide), moved: false}; return; }
+        if (H.h === "tbl") H = {h: "seat", row: H.row, i: "0"};
         if (H.h === "seat") {
             var r = row(H.row);
             if (dbl && r.blockId) { select("rows", doc.rows.filter(function (x) { return x.blockId === r.blockId; }).map(function (x) { return x.id; })); return; }
@@ -1297,7 +1568,7 @@ function mount(host, options) {
         if (H.h === "sec") {
             var sc = section(H.id);
             if (!(sel.kind === "section" && sel.ids[0] === sc.id)) select("section", [sc.id]);
-            gest = {t: "move", kind: "section", start: w, grab: sc.points[0], orig: {pts: clone(sc.points), rows: doc.rows.filter(function (x) { return x.sectionId === sc.id; }).map(function (x) { return {id: x.id, path: clone(x.path)}; })}, c: cands({section: sc.id}), moved: false};
+            gest = {t: "move", kind: "section", start: w, grab: sc.points[0], orig: {pts: clone(sc.points), ring: sc.ring ? clone(sc.ring) : null, rows: doc.rows.filter(function (x) { return x.sectionId === sc.id; }).map(function (x) { return {id: x.id, path: clone(x.path)}; })}, c: cands({section: sc.id}), moved: false};
             return;
         }
         if (H.h === "obj") {
@@ -1329,6 +1600,28 @@ function mount(host, options) {
         doc.rows.push(r);
         sel = {kind: "rows", ids: [r.id]};
         commit();
+    }
+    function downTable(e, w) {
+        if (!draft) {
+            var a = snapXY(w, cands());
+            draft = {t: "table", phase: 1, a: {x: a.x, y: a.y}, b: {x: a.x, y: a.y}, count: 1, sign: 1, c: cands()};
+            guidesUI = alignLines(a);
+            gest = {t: "table1"}; renderCanvas(); renderHint(); return;
+        }
+        if (draft.phase === 2) finishTables();
+    }
+    function finishTables() {
+        var d = draft; draft = null; guidesUI = [];
+        var grid = tableGrid(d), num = nextTableNum(), blk = uid("b"), made = [];
+        grid.centers.forEach(function (c) {
+            var r = newTable(c, num++, grid.ang, {blockId: blk});
+            placeRow(r); doc.rows.push(r); made.push(r.id);
+        });
+        sel = {kind: "rows", ids: made};
+        commit();
+        var first = row(made[0]), last = row(made[made.length - 1]);
+        toast(made.length === 1 ? "Mesa " + first.label + " creada con " + first.path.length + " sillas. Cambia sillas, forma o zona a la derecha." :
+            made.length + " mesas creadas (" + first.label + "–" + last.label + "). Elige la zona a la derecha.");
     }
     function downBlock(e, w) {
         if (!draft) {
@@ -1366,13 +1659,13 @@ function mount(host, options) {
         if (pts.length < 3) { render(); return; }
         addSection(pts.map(function (p) { return {x: Math.round(p.x), y: Math.round(p.y)}; }));
     }
-    function addSection(points) {
-        var sc = newSection(points);
+    function addSection(points, extra, msg) {
+        var sc = newSection(points, extra);
         doc.sections.push(sc);
         doc.rows.forEach(function (r) { if (!r.sectionId && inPoly(center(rowPoints(r)), points)) r.sectionId = sc.id; });
         sel = {kind: "section", ids: [sc.id]}; tool = "select";
         commit();
-        toast("Sección creada. Mueve sus puntos para darle forma o dibuja sus filas con B.");
+        toast(msg || "Sección creada. Mueve sus puntos para darle forma o dibuja sus filas con B.");
     }
     function downErase(H) {
         if (H.h !== "seat") { gest = {t: "erase", mode: null, done: {}}; return; }
@@ -1381,6 +1674,7 @@ function mount(host, options) {
         applyErase(r, i);
     }
     function applyErase(r, i) {
+        if (r.table) { if (!gest.warned) { gest.warned = true; toast("Para quitar sillas de una mesa cambia sus sillas en el panel de la derecha."); } return; }
         var key = r.id + ":" + i; if (gest.done[key]) return; gest.done[key] = 1;
         var has = r.removed.indexOf(i) >= 0;
         if (gest.mode === "off" && !has) r.removed.push(i);
@@ -1403,7 +1697,7 @@ function mount(host, options) {
     on(window, "pointermove", function (e) {
         var w = toWorld(e);
         if (!gest) {
-            if (draft && (draft.t === "row" || draft.t === "poly" || draft.t === "calib" || (draft.t === "block" && draft.phase === 2))) { updateDraft(w, e); return; }
+            if (draft && (draft.t === "row" || draft.t === "poly" || draft.t === "calib" || ((draft.t === "block" || draft.t === "table") && draft.phase === 2))) { updateDraft(w, e); return; }
             var mt = evTarget(e);
             if ((tool === "select" || preview) && mt && mt.closest && mt.closest("#cv")) hoverSeat(e);
             return;
@@ -1411,6 +1705,8 @@ function mount(host, options) {
         var g = gest;
         if (g.t === "pan") { view.tx = g.tx + e.clientX - g.sx; view.ty = g.ty + e.clientY - g.sy; renderCanvas(); return; }
         if (g.t === "vtx") { var p = snapXY(w, g.c); section(g.id).points[g.i] = {x: Math.round(p.x), y: Math.round(p.y)}; guidesUI = alignLines(p); renderCanvas(); return; }
+        if (g.t === "ringdraw") { draft.cur = w; draft.oval = e.shiftKey; renderCanvas(); return; }
+        if (/^ring/.test(g.t)) { ringDrag(g, w, e); return; }
         if (g.t === "curve") {
             var r = row(g.row), a = r.path[0], b = r.path[1], d = rowDir(r);
             var h = (w.x - (a.x + b.x) / 2) * -d.uy + (w.y - (a.y + b.y) / 2) * d.ux;
@@ -1438,13 +1734,14 @@ function mount(host, options) {
             if (g.grab && g.c) { var q = snapXY({x: g.grab.x + dx, y: g.grab.y + dy}, g.c); dx = q.x - g.grab.x; dy = q.y - g.grab.y; guidesUI = alignLines(q); }
             var mv = function (p) { return {x: p.x + dx, y: p.y + dy}; };
             if (g.kind === "rows") g.orig.forEach(function (o2) { row(o2.id).path = o2.path.map(mv); });
-            if (g.kind === "section") { var sc = section(sel.ids[0]); sc.points = g.orig.pts.map(mv); g.orig.rows.forEach(function (o2) { row(o2.id).path = o2.path.map(mv); }); }
+            if (g.kind === "section") { var sc = section(sel.ids[0]); sc.points = g.orig.pts.map(mv); if (sc.ring && g.orig.ring) { sc.ring.cx = g.orig.ring.cx + dx; sc.ring.cy = g.orig.ring.cy + dy; } g.orig.rows.forEach(function (o2) { row(o2.id).path = o2.path.map(mv); }); }
             if (g.kind === "object") { var ob = obj(sel.ids[0]); ob.x = Math.round(g.orig.x + dx); ob.y = Math.round(g.orig.y + dy); }
             if (g.kind === "guide") { doc.guide.x = g.orig.x + dx; doc.guide.y = g.orig.y + dy; }
             renderCanvas(); return;
         }
         if (g.t === "marquee") { g.b = w; renderCanvas(); return; }
         if (g.t === "box") { var bp = snapXY(w, g.c); draft.b = {x: bp.x, y: bp.y}; guidesUI = alignLines(bp); renderCanvas(); return; }
+        if (g.t === "table1") { var tq = snapDir(draft.a, w, e.shiftKey, opt.pitch, draft.c); draft.b = {x: tq.x, y: tq.y}; guidesUI = tq.lines; renderCanvas(); return; }
         if (g.t === "rowfirst" || g.t === "block1") {
             if (Math.hypot(e.clientX - (g.sx || e.clientX), e.clientY - (g.sy || e.clientY)) > 6) g.moved = true;
             updateDraft(w, e); return;
@@ -1458,6 +1755,28 @@ function mount(host, options) {
             }
         }
     });
+    // Arrastre de las manijas de un aro: cambia sus medidas y se recalcula la forma.
+    function ringDrag(g, w, e) {
+        var sc = section(g.id), o = g.orig, r = clone(o), c = {x: o.cx, y: o.cy};
+        if (g.t === "ringw") r.rx = Math.max(o.thick + 6, Math.abs(w.x - c.x));
+        else if (g.t === "ringh") r.ry = Math.max(o.thick + 6, Math.abs(w.y - c.y));
+        else if (g.t === "rings") {
+            var f = dist(w, c) / (dist(g.hp.s, c) || 1);
+            r.rx = Math.max(o.thick + 6, o.rx * f); r.ry = Math.max(o.thick + 6, o.ry * f);
+        } else if (g.t === "ringt") {
+            var u = {x: Math.cos(g.hp.tDeg * RAD), y: Math.sin(g.hp.tDeg * RAD)}, along = Math.abs((w.x - c.x) * u.x + (w.y - c.y) * u.y);
+            r.thick = (Math.abs(u.x) > 0.5 ? o.rx : o.ry) - along;
+        } else if (g.t === "ringgap") {
+            var a = Math.atan2((w.y - c.y) / o.ry, (w.x - c.x) / o.rx), half = Math.abs(norm(a - o.rot * RAD)) / RAD;
+            r.gap = half * 2 < 10 ? 0 : Math.round(half * 2 / 5) * 5;
+        } else if (g.t === "ringleg") {
+            var rot = o.rot * RAD, base = {x: g.hp.leg.x - Math.cos(rot) * (o.legs || 0), y: g.hp.leg.y - Math.sin(rot) * (o.legs || 0)};
+            r.legs = Math.max(0, (w.x - base.x) * Math.cos(rot) + (w.y - base.y) * Math.sin(rot));
+        }
+        sc.ring = r; ringApply(sc);
+        g.badge = {p: w, text: ringSize(sc.ring) + (sc.ring.legs && sc.ring.gap ? " · brazos " + sc.ring.legs : "")};
+        renderCanvas();
+    }
     function updateDraft(w, e) {
         if (draft.t === "row") {
             var last = draft.pts[draft.pts.length - 1], q = snapDir(last, w, e.shiftKey, opt.pitch, draft.c);
@@ -1470,6 +1789,11 @@ function mount(host, options) {
                 draft.sign = dn < 0 ? -1 : 1; draft.count = Math.max(1, Math.round(Math.abs(dn) / opt.gap) + 1);
                 guidesUI = [];
             }
+        } else if (draft.t === "table") {
+            var sp = tableSpan(opt.tshape, opt.chairs, opt.pitch), TL = dist(draft.a, draft.b), tux = 1, tuy = 0;
+            if (TL > 0.5) { tux = (draft.b.x - draft.a.x) / TL; tuy = (draft.b.y - draft.a.y) / TL; }
+            var tdn = (w.x - draft.a.x) * -tuy + (w.y - draft.a.y) * tux;
+            draft.sign = tdn < 0 ? -1 : 1; draft.count = Math.max(1, Math.round(Math.abs(tdn) / sp.h) + 1);
         } else if (draft.t === "poly") {
             var last2 = draft.pts[draft.pts.length - 1], p;
             if (e.shiftKey) { var q3 = snapDir(last2, w, false, 1); p = {x: q3.x, y: q3.y}; guidesUI = q3.lines; }
@@ -1488,12 +1812,25 @@ function mount(host, options) {
             else renderCanvas();
             return;
         }
+        if (g.t === "table1") {
+            guidesUI = [];
+            // Clic sin arrastrar: una sola mesa.
+            if (dist(draft.a, draft.b) < tableSpan(opt.tshape, opt.chairs, opt.pitch).w / 2) { finishTables(); return; }
+            draft.phase = 2; renderCanvas(); renderHint(); return;
+        }
         if (g.t === "block1") {
             guidesUI = [];
             if (dist(draft.a, draft.b) < 1) { draft = null; render(); return; }
             draft.phase = 2; renderCanvas(); renderHint(); return;
         }
         guidesUI = [];
+        if (g.t === "ringdraw") {
+            var rg = draft && draftRing(draft); draft = null;
+            if (!rg) { render(); return; }
+            var n = doc.sections.filter(function (x) { return x.ring; }).length + 1;
+            addSection(ringPoints(rg), {name: "Aro " + n, ring: rg}, "Aro creado. Agrándalo con el cuadro azul, cambia el grosor con el punto verde o ábrelo en U con el rombo naranja.");
+            return;
+        }
         if (g.t === "box") {
             var r = normRect(draft.a, draft.b), t = draft.t; draft = null;
             if (r.w < 12 || r.h < 12) { render(); return; }
@@ -1549,7 +1886,7 @@ function mount(host, options) {
         if (st.off) { hideTip(); return; }
         var z = zone(effZone(r)), sc = section(r.sectionId);
         if (!hot || hot.row !== r.id || hot.i !== i) { hot = {row: r.id, i: i}; renderCanvas(); }
-        tip.innerHTML = '<div class="a">' + esc(sc ? sc.name : "Sin sección") + '</div><div class="b" style="background:' + (z ? z.color : "#9ca3af") + '"><span>' + esc(z ? z.name : "Sin zona") + '</span><span>' + (z && opts.showPrices && z.price ? "$" + esc(z.price) + " MXN" : "") + '</span></div><div class="c" style="padding-top:8px">Fila ' + esc(r.label) + ' · Asiento ' + esc(st.num) + '</div>';
+        tip.innerHTML = '<div class="a">' + esc(sc ? sc.name : "Sin sección") + '</div><div class="b" style="background:' + (z ? z.color : "#9ca3af") + '"><span>' + esc(z ? z.name : "Sin zona") + '</span><span>' + (z && opts.showPrices && z.price ? "$" + esc(z.price) + " MXN" : "") + '</span></div><div class="c" style="padding-top:8px">' + (r.table ? "Mesa " + esc(r.label) + " · Silla " : "Fila " + esc(r.label) + " · Asiento ") + esc(st.num) + '</div>';
         tip.style.display = "block";
         tip.style.left = Math.min(window.innerWidth - 220, e.clientX + 16) + "px"; tip.style.top = (e.clientY + 16) + "px";
     }
@@ -1580,6 +1917,7 @@ function mount(host, options) {
             if (draft.t === "row") { if (dist(draft.cur, draft.pts[draft.pts.length - 1]) > 1) draft.pts.push(draft.cur); finishRow(); }
             if (draft.t === "poly") finishPoly();
             if (draft.t === "block" && draft.phase === 2) finishBlock();
+            if (draft.t === "table" && draft.phase === 2) finishTables();
             return;
         }
         if (e.key === "Backspace" || e.key === "Delete") {
@@ -1595,7 +1933,7 @@ function mount(host, options) {
         if (e.key === "+" || e.key === "=") { var r = svg.getBoundingClientRect(); zoomAt(r.left + r.width / 2, r.top + r.height / 2, 1.25); return; }
         if (e.key === "-") { var r2 = svg.getBoundingClientRect(); zoomAt(r2.left + r2.width / 2, r2.top + r2.height / 2, 0.8); return; }
         if (e.key === "0") { fit(); return; }
-        var map = {v: "select", h: "hand", r: "rect", p: "poly", f: "row", b: "block", e: "erase", o: "object", i: "guide"};
+        var map = {v: "select", h: "hand", r: "rect", p: "poly", a: "ring", m: "table", f: "row", b: "block", e: "erase", o: "object", i: "guide"};
         if (map[key] && !preview) setTool(map[key]);
     });
     on(window, "keyup", function (e) { if (e.code === "Space") { spaceDown = false; renderCanvas(); } });
@@ -1628,6 +1966,9 @@ function mount(host, options) {
         } else if (act === "pick-section") { select("section", [a.dataset.id]); }
         else if (act === "pick-loose") { select("rows", doc.rows.filter(function (r) { return !r.sectionId; }).map(function (r) { return r.id; })); }
         else if (act === "issue") { var it = issues()[+a.dataset.i]; if (it && it.rows) select("rows", it.rows); else if (it && it.sections) select("section", [it.sections[0]]); }
+        else if (act === "tchairs") { selRows().forEach(function (r) { reshapeTable(r, r.path.length + (+a.dataset.v), r.table.shape); }); commit(); }
+        else if (act === "tshape") { selRows().forEach(function (r) { reshapeTable(r, r.path.length, a.dataset.v); }); opt.tshape = a.dataset.v; commit(); }
+        else if (act === "tsale") { selRows().forEach(function (r) { r.table.sale = a.dataset.v; }); opt.tsale = a.dataset.v; commit(); }
         else if (act === "seats") { if (resizeRows(selRows(), +a.dataset.v, resizeSide, false)) commit(); }
         else if (act === "side") { resizeSide = a.dataset.v; renderRight(); }
         else if (act === "rot") { rotateRows(selRows(), +a.dataset.v); selRows().forEach(placeRow); commit(); }
@@ -1636,7 +1977,19 @@ function mount(host, options) {
         else if (act === "del") del();
         else if (act === "fit-section") {
             var sc2 = section(sel.ids[0]), rows = doc.rows.filter(function (r) { return r.sectionId === sc2.id; });
-            if (rows.length) { sc2.points = frameAround(rows); commit(); }
+            if (rows.length) { sc2.points = frameAround(rows); delete sc2.ring; commit(); }
+        } else if (act === "ring-dir") { var sr = section(sel.ids[0]); sr.ring.rot = +a.dataset.v; ringApply(sr); commit(); }
+        else if (act === "ring-around" || act === "ring-inside") {
+            var s0 = section(sel.ids[0]), g0 = s0.ring, g1 = clone(g0), grow = act === "ring-around" ? g0.thick + RING_GAP : -(g0.thick + RING_GAP);
+            g1.rx = g0.rx + grow; g1.ry = g0.ry + grow;
+            if (Math.min(g1.rx, g1.ry) - g1.thick < 10) { toast("No cabe otro aro adentro: achica el grosor o agranda este aro."); return; }
+            var nr = doc.sections.filter(function (x) { return x.ring; }).length + 1;
+            var s1 = newSection(ringPoints(ringFix(g1)), {name: "Aro " + nr, ring: g1, general: s0.general, capacity: s0.capacity, web: s0.web});
+            doc.sections.push(s1); sel = {kind: "section", ids: [s1.id]}; commit();
+            toast("Aro agregado " + (act === "ring-around" ? "alrededor" : "adentro") + ". Ponle nombre y zona a la derecha.");
+        } else if (act === "ring-free") {
+            delete section(sel.ids[0]).ring; commit();
+            toast("Ahora es una forma libre: mueve sus puntos uno por uno.", "Deshacer", undo);
         } else if (act === "section-rows") select("rows", doc.rows.filter(function (r) { return r.sectionId === sel.ids[0]; }).map(function (r) { return r.id; }));
         else if (act === "guide-upload") $("#file").click();
         else if (act === "guide-venue") loadGuide(opts.venueImage, 1, true);
@@ -1650,6 +2003,7 @@ function mount(host, options) {
     R.addEventListener("input", function (e) {
         var t = e.target;
         if (t.dataset.opt) { var v = +t.value; if (v > 0) opt[t.dataset.opt] = v; renderCanvas(); return; }
+        if (t.dataset.topt) { opt[t.dataset.topt] = t.value; renderCanvas(); return; }
         if (t.dataset.gf) { doc.guide[t.dataset.gf] = t.type === "checkbox" ? t.checked : +t.value; renderCanvas(); if (t.type === "range") t.previousElementSibling.querySelector(".rangev").textContent = Math.round(+t.value * 100) + "%"; return; }
         if (t.dataset.zf) {
             var z = zone(t.closest("[data-zone]").dataset.zone), f = t.dataset.zf;
@@ -1678,9 +2032,16 @@ function mount(host, options) {
     function applyField(t, final) {
         var f = t.dataset.f, v = t.type === "checkbox" ? t.checked : t.value;
         if (sel.kind === "rows") {
-            var rows = selRows(), renum = {label: 1, labelStart: 1, labelOrder: 1, start: 1, step: 1, gapsCount: 1}[f];
+            var rows = selRows(), renum = {label: 1, labelStart: 1, labelOrder: 1, start: 1, step: 1, gapsCount: 1, tprefix: 1, tstart: 1}[f];
             if (renum && opts.soldTickets > 0) { toast("Este evento ya vendió boletos: la numeración está bloqueada."); renderRight(); return; }
-            if (f === "seatCount") { if (!final || !(+v >= 1)) return; resizeRows(rows, Math.min(400, Math.round(+v)), resizeSide, true); }
+            if (f === "tchairs") { if (!final || !(+v >= 2)) return; rows.forEach(function (r) { if (r.table) reshapeTable(r, Math.min(40, Math.round(+v)), r.table.shape); }); }
+            else if (f === "tprefix" || f === "tstart") {
+                if (!final) return;
+                var pre = $("#right [data-f='tprefix']").value.trim().toUpperCase(), n0 = parseInt($("#right [data-f='tstart']").value, 10);
+                if (!isFinite(n0)) return;
+                orderTables(rows).forEach(function (r, i) { r.label = pre + (n0 + i); delete r.imported; });
+            }
+            else if (f === "seatCount") { if (!final || !(+v >= 1)) return; resizeRows(rows, Math.min(400, Math.round(+v)), resizeSide, true); }
             else if (f === "pitch") { setPitch(rows, +v); }
             else if (f === "gap") { setGap(rows, +v); }
             else if (f === "curve") { rows.forEach(function (r) { if (r.path.length === 2 && !r.exact) r.curve = +v; }); }
@@ -1702,6 +2063,17 @@ function mount(host, options) {
             var sc = section(sel.ids[0]);
             if (f === "name") { if (!final) return; sc.name = v || sc.name; }
             else if (f === "zoneId") sc.zoneId = v || null;
+            else if (/^rg_/.test(f)) {
+                if (!sc.ring || t.type === "number" && !(+v >= 0) || v === "") return;
+                var g = sc.ring, n = +v;
+                if (f === "rg_w") { if (n < 24) return; g.rx = n / 2; }
+                else if (f === "rg_h") { if (n < 24) return; g.ry = n / 2; }
+                else if (f === "rg_t") { if (n < 4) return; g.thick = n; }
+                else if (f === "rg_legs") g.legs = n;
+                else if (f === "rg_gap") { g.gap = n; t.previousElementSibling.querySelector(".rangev").textContent = n ? n + "°" : "cerrado"; }
+                else if (f === "rg_rot") { g.rot = n; t.parentNode.querySelector(".rangev").textContent = n + "°"; }
+                ringApply(sc);
+            }
             else if (f === "radius") { sc.radius = +v; t.previousElementSibling.querySelector(".rangev").textContent = v; }
             else if (f === "capacity") sc.capacity = Math.max(1, +v || 1);
             else sc[f] = v;
@@ -1782,8 +2154,8 @@ function mount(host, options) {
         var numx = Math.floor(Math.min.apply(null, all.map(function (s) { return s.x; })) / GRID) - 2;
         var num = Math.floor(Math.min.apply(null, all.map(function (s) { return s.y; })) / GRID) - 2;
         if (!numx && !num) numx = -1;
-        var used = {}, out = [];
-        rows.slice().sort(function (a, b) { var ca = center(liveSeats(a)), cb = center(liveSeats(b)); return ca.y - cb.y || ca.x - cb.x; }).forEach(function (r) {
+        var used = {}, out = [], tables = [];
+        rows.filter(function (r) { return !r.table; }).sort(function (a, b) { var ca = center(liveSeats(a)), cb = center(liveSeats(b)); return ca.y - cb.y || ca.x - cb.x; }).forEach(function (r) {
             var seats = leftToRight(r, liveSeats(r));
             var xs = seats.map(function (s) { return Math.round(s.x / GRID) - numx; });
             if (!xs.every(function (x, i) { return i === 0 || x > xs[i - 1]; })) xs = seats.map(function (s) { return xs[0] + Math.abs(s.i - seats[0].i); });
@@ -1792,7 +2164,27 @@ function mount(host, options) {
             xs.forEach(function (x) { used[y + ":" + x] = 1; });
             out.push({r: r, y: y, seats: seats, xs: xs});
         });
-        return {numx: numx, num: num, rows: out};
+        // Sillas de las mesas: cada una en la celda más cercana que esté libre, y una <row> por renglón (como el editor anterior).
+        orderTables(rows.filter(function (r) { return r.table; })).forEach(function (r) {
+            var byY = {};
+            liveSeats(r).forEach(function (s) {
+                var cx = Math.round(s.x / GRID) - numx, cy = Math.round(s.y / GRID) - num, best = null;
+                for (var d = 0; d < 30 && !best; d++) for (var dy = -d; dy <= d && !best; dy++) for (var dx = -d; dx <= d && !best; dx++) {
+                    if (Math.max(Math.abs(dx), Math.abs(dy)) !== d || used[(cy + dy) + ":" + (cx + dx)]) continue;
+                    best = {x: cx + dx, y: cy + dy};
+                }
+                best = best || {x: cx, y: cy};
+                used[best.y + ":" + best.x] = 1;
+                (byY[best.y] = byY[best.y] || []).push({s: s, x: best.x});
+            });
+            Object.keys(byY).map(Number).sort(function (a, b) { return a - b; }).forEach(function (y) {
+                var cells = byY[y].sort(function (a, b) { return a.x - b.x; });
+                out.push({r: r, y: y, seats: cells.map(function (c) { return c.s; }), xs: cells.map(function (c) { return c.x; }), table: true});
+            });
+            var c = tableGeom(r).c;
+            tables.push({r: r, x: Math.round(c.x / GRID) - numx, y: Math.round(c.y / GRID) - num});
+        });
+        return {numx: numx, num: num, rows: out, tables: tables};
     }
     function toXml() {
         var f1 = function (n) { return String(Math.round(n * 10) / 10); };
@@ -1803,6 +2195,13 @@ function mount(host, options) {
         var g = doc.guide;
         if (g && g.src) L.push(t + '<guide src="' + esc(g.src) + '" x="' + Math.round(g.x) + '" y="' + Math.round(g.y) + '" width="' + Math.round(g.w) + '" height="' + Math.round(g.h) + '" opacity="' + Math.round(g.opacity * 100) / 100 + '" />');
         var others = doc.objects.filter(function (o) { return o !== main; });
+        // El cuerpo de cada mesa va como objeto "mesa" para que DeBoletoCOM lo dibuje bajo sus sillas.
+        doc.rows.forEach(function (r) {
+            if (!r.table || !liveSeats(r).length) return;
+            var tg = tableGeom(r);
+            others.push(tg.shape === "rect" ? {kind: "mesa", shape: "rect", x: tg.c.x - tg.w / 2, y: tg.c.y - tg.h / 2, w: tg.w, h: tg.h, rotation: Math.round(tg.ang * 1800 / Math.PI) / 10, label: r.label, color: "#9aa1ab"}
+                : {kind: "mesa", shape: "ellipse", x: tg.c.x - tg.r, y: tg.c.y - tg.r, w: 2 * tg.r, h: 2 * tg.r, label: r.label, color: "#9aa1ab"});
+        });
         if (others.length) {
             L.push(t + '<objects hasManyChildren="1">');
             others.forEach(function (o) {
@@ -1864,12 +2263,19 @@ function mount(host, options) {
                 L.push(t3 + "</labels>");
                 L.push(t3 + "<rows>");
                 cells.rows.forEach(function (cr) {
-                    var r = cr.r, shaped = r.exact || r.curve || r.path.length > 2;
-                    L.push(t4 + '<row y="' + cr.y + '" fila="' + esc(r.label) + '" orientation="horizontal"' + (shaped ? ' shape="arc"' : "") + (r.labels === "none" ? ' labels="false"' : "") + '>');
+                    var r = cr.r, shaped = !cr.table && (r.exact || r.curve || r.path.length > 2);
+                    L.push(t4 + '<row y="' + cr.y + '" fila="' + esc(r.label) + '" orientation="horizontal"' + (shaped ? ' shape="arc"' : "") + (cr.table ? ' table="' + esc(r.label) + '"' : "") + (r.labels === "none" ? ' labels="false"' : "") + '>');
                     cr.seats.forEach(function (st, i) { L.push(t5 + '<seat seat_id="' + esc(st.id) + '" x="' + cr.xs[i] + '" px="' + f1(st.x) + '" py="' + f1(st.y) + '" />'); });
                     L.push(t4 + "</row>");
                 });
                 L.push(t3 + "</rows>");
+                if (cells.tables.length) {
+                    L.push(t3 + "<tables>");
+                    cells.tables.forEach(function (ct) {
+                        L.push(t4 + '<table table_id="' + esc(ct.r.label) + '" shape="' + (ct.r.table.shape === "rect" ? "rect" : "round") + '" x="' + ct.x + '" y="' + ct.y + '" chairs="' + liveSeats(ct.r).length + '" sale="' + (ct.r.table.sale === "table" ? "table" : "seat") + '" />');
+                    });
+                    L.push(t3 + "</tables>");
+                }
             }
             L.push(t2 + "</section>");
         });
@@ -1877,12 +2283,13 @@ function mount(host, options) {
 
         L.push(t + '<mapper version="1">');
         doc.sections.forEach(function (s) {
-            L.push(t2 + '<msection section_id="' + esc(idOf[s.id]) + '" points="' + s.points.map(function (q) { return f1(q.x) + "," + f1(q.y); }).join(" ") + '" radius="' + (s.radius || 0) + '" />');
+            L.push(t2 + '<msection section_id="' + esc(idOf[s.id]) + '" points="' + s.points.map(function (q) { return f1(q.x) + "," + f1(q.y); }).join(" ") + '" radius="' + (s.radius || 0) + '"' +
+                (s.ring ? ' ring="' + [s.ring.cx, s.ring.cy, s.ring.rx, s.ring.ry, s.ring.thick, s.ring.gap, s.ring.rot, s.ring.legs || 0].join(",") + '"' : "") + ' />');
         });
         doc.rows.forEach(function (r) {
             L.push(t2 + '<mrow section_id="' + esc(idOf[r.sectionId || "_loose"]) + '" fila="' + esc(r.label) + '" points="' + r.path.map(function (q) { return f1(q.x) + "," + f1(q.y); }).join(" ") +
                 '" curve="' + f1(r.curve || 0) + '" pitch="' + f1(r.pitch) + '" start="' + r.start + '" step="' + r.step + '" dir="' + r.dir + '" gaps="' + (r.gapsCount ? 1 : 0) + '" removed="' + r.removed.join(",") +
-                '" labels="' + r.labels + '" exact="' + (r.exact ? 1 : 0) + '" block="' + esc(r.blockId || "") + '"' + (r.imported ? ' ids="' + esc(JSON.stringify(r.imported)) + '"' : "") + ' />');
+                '" labels="' + r.labels + '" exact="' + (r.exact ? 1 : 0) + '" block="' + esc(r.blockId || "") + '"' + (r.table ? ' table="' + r.table.shape + "," + r.table.sale + '"' : "") + (r.imported ? ' ids="' + esc(JSON.stringify(r.imported)) + '"' : "") + ' />');
         });
         L.push(t + "</mapper>");
         L.push("</stage>");
@@ -1913,11 +2320,13 @@ function mount(host, options) {
         var secsEl = kid(root, "sections");
         if (!secsEl || !kids(secsEl, "section").length) throw new Error("El mapa no tiene secciones (<sections>).");
         var withTables = kids(secsEl, "section").filter(function (s) { return kid(s, "tables") || kids(kid(s, "rows"), "row").some(function (r) { return r.hasAttribute("table"); }); });
-        if (withTables.length) throw new Error("Este mapa tiene mesas (sección " + attr(withTables[0], "name") + "), que el nuevo mapeador todavía no edita. Ábrelo con el editor anterior para no perderlas.");
+        // Las mesas que hizo este mapeador traen su forma en <mapper>; las del editor anterior todavía no se editan aquí.
+        var ownTables = kids(kid(root, "mapper"), "mrow").some(function (m) { return m.hasAttribute("table"); });
+        if (withTables.length && !ownTables) throw new Error("Este mapa tiene mesas (sección " + attr(withTables[0], "name") + "), que el nuevo mapeador todavía no edita. Ábrelo con el editor anterior para no perderlas.");
         var sections = kids(secsEl, "section").map(function (s, idx) {
             var rows = kids(kid(s, "rows"), "row").map(function (r) {
                 return {
-                    y: toInt(attr(r, "y")), fila: attr(r, "fila"), orientation: attr(r, "orientation") === "vertical" ? "vertical" : "horizontal", hideLabels: attr(r, "labels") === "false",
+                    y: toInt(attr(r, "y")), fila: attr(r, "fila"), table: attr(r, "table"), orientation: attr(r, "orientation") === "vertical" ? "vertical" : "horizontal", hideLabels: attr(r, "labels") === "false",
                     seats: kids(r, "seat").map(function (st) {
                         var o = {id: attr(st, "seat_id"), x: toInt(attr(st, "x"))}, e = exactOf(st);
                         if (e) { o.px = e.px; o.py = e.py; }
@@ -1936,6 +2345,7 @@ function mount(host, options) {
                 polygon: kids(area, "vertex").map(function (v) { return {x: toInt(attr(v, "x")), y: toInt(attr(v, "y"))}; }),
                 stage: sl ? {x1: toInt(attr(sl, "x1")), y1: toInt(attr(sl, "y1")), x2: toInt(attr(sl, "x2")), y2: toInt(attr(sl, "y2"))} : null,
                 rows: rows, capacity: s.hasAttribute("capacity") ? toInt(attr(s, "capacity")) : null,
+                tables: kids(kid(s, "tables"), "table").reduce(function (m, t) { m[attr(t, "table_id")] = {shape: attr(t, "shape") === "rect" ? "rect" : "round", sale: attr(t, "sale") === "table" ? "table" : "seat"}; return m; }, {}),
                 web: attr(s, "web").trim().toLowerCase() !== "false",
                 offset: {x: toInt(attr(s, "numx")), y: toInt(attr(s, "num"))},
                 rotation: parseFloat(attr(s, "rotation")) || 0,
@@ -1965,14 +2375,15 @@ function mount(host, options) {
         var mp = kid(root, "mapper"), mapper = null;
         if (mp) {
             mapper = {
-                sections: kids(mp, "msection").map(function (m) { return {sectionId: attr(m, "section_id"), points: parsePoints(attr(m, "points")), radius: +attr(m, "radius") || 0}; }),
+                sections: kids(mp, "msection").map(function (m) { return {sectionId: attr(m, "section_id"), points: parsePoints(attr(m, "points")), radius: +attr(m, "radius") || 0, ring: parseRing(attr(m, "ring"))}; }),
                 rows: kids(mp, "mrow").map(function (m) {
                     var ids = null;
                     try { ids = attr(m, "ids") ? JSON.parse(attr(m, "ids")) : null; } catch (e) { ids = null; }
                     return {
                         sectionId: attr(m, "section_id"), label: attr(m, "fila"), points: parsePoints(attr(m, "points")), curve: +attr(m, "curve") || 0, pitch: +attr(m, "pitch") || 22,
                         start: numeric(attr(m, "start")) ? +attr(m, "start") : 1, step: +attr(m, "step") || 1, dir: attr(m, "dir") === "rtl" ? "rtl" : "ltr", gaps: attr(m, "gaps") === "1",
-                        removed: attr(m, "removed").split(",").filter(function (x) { return x !== ""; }).map(Number), labels: attr(m, "labels") || "both", exact: attr(m, "exact") === "1", block: attr(m, "block"), ids: ids
+                        removed: attr(m, "removed").split(",").filter(function (x) { return x !== ""; }).map(Number), labels: attr(m, "labels") || "both", exact: attr(m, "exact") === "1", block: attr(m, "block"), ids: ids,
+                        table: m.hasAttribute("table") ? {shape: attr(m, "table").split(",")[0] === "rect" ? "rect" : "round", sale: attr(m, "table").split(",")[1] === "table" ? "table" : "seat"} : null
                     };
                 })
             };
@@ -2132,6 +2543,9 @@ function mount(host, options) {
         var bySection = {};
         vp.seats.forEach(function (p) { ((bySection[p.section] = bySection[p.section] || {})[p.row] = bySection[p.section][p.row] || []).push(p); });
         var pending = [], areaOf = {}, bySid = {};
+        // Las áreas se toman tal cual si los asientos ya están colocados o si el mapa solo tiene áreas (aros, generales):
+        // en los dos casos sus vértices ya son coordenadas del mapa.
+        var absolute = vp.placed || !vlSeated(st.sections).length;
         var prev = doc; doc = nd;
         st.sections.forEach(function (s, i) {
             var zid = s.localityId && zoneById[s.localityId] ? s.localityId : null;
@@ -2139,9 +2553,12 @@ function mount(host, options) {
             var sc = parent || newSection([], {name: s.name || s.sectionId || "Sección " + (i + 1), sectionId: s.sectionId, zoneId: zid, hideColor: s.areaHidden, outline: s.areaOutline, general: s.capacity !== null, capacity: s.capacity || 0, web: s.web});
             var rows = [];
             if (s.capacity === null) {
+                var tableGroups = {}, tableOrder = [];
                 s.rows.forEach(function (xr, ri) {
                     var pts = (bySection[s.key] || {})[ri];
                     if (!pts || !pts.length) return;
+                    // Las sillas de una mesa vienen en varias <row table="M1">: se juntan en una sola mesa.
+                    if (xr.table) { if (!tableGroups[xr.table]) { tableGroups[xr.table] = []; tableOrder.push(xr.table); } tableGroups[xr.table] = tableGroups[xr.table].concat(pts); return; }
                     var r = rowFromSeats(pts, xr.fila, GRID * (pts[0].size || 1));
                     r.sectionId = sc.id; r.blockId = "x" + s.key; r.fromXml = true;
                     if (parent && zid !== parent.zoneId) r.zoneId = zid;
@@ -2152,17 +2569,26 @@ function mount(host, options) {
                     rep.seats += pts.length; rep.rows++;
                     rows.push(r);
                 });
+                tableOrder.forEach(function (name) {
+                    var pts = tableGroups[name], r = rowFromSeats(pts, name, GRID * (pts[0].size || 1));
+                    if (!r.exact) { r.path = rowPoints(r); r.exact = true; }
+                    r.table = s.tables[name] || {shape: "round", sale: "seat"}; r.labels = "none";
+                    r.sectionId = sc.id; r.blockId = "x" + s.key; r.fromXml = true;
+                    if (parent && zid !== parent.zoneId) r.zoneId = zid;
+                    rep.seats += pts.length; rep.rows++;
+                    rows.push(r);
+                });
             } else if (s.rows.length) rep.ignored.push("asientos de la sección general «" + s.name + "» (DeBoletoCOM tampoco los dibuja)");
             nd.rows = nd.rows.concat(rows);
             if (parent) return;
             bySid[s.sectionId] = sc;
-            var poly = vp.placed ? vlPoly(s) : null;
+            var poly = absolute ? vlPoly(s) : null;
             if (poly) { sc.points = poly.map(function (p) { return {x: p.x, y: p.y}; }); areaOf[sc.id] = sc.points; }
             else if (rows.length) sc.points = frameAround(rows);
             else pending.push(sc);
             nd.sections.push(sc);
         });
-        if (st.mapper && vp.placed) {
+        if (st.mapper && absolute) {
             var taken = new Set();
             st.mapper.sections.forEach(function (ms) {
                 var sc = bySid[ms.sectionId], area = sc && areaOf[sc.id];
@@ -2170,13 +2596,14 @@ function mount(host, options) {
                 var exp = roundedPoints(ms.points, ms.radius);
                 // Con el área siguiendo a los asientos los vértices son el contorno, no la forma dibujada: se recupera tal cual.
                 var same = exp.length === area.length && exp.every(function (p, i) { return Math.abs(p.x - area[i].x) <= 1 && Math.abs(p.y - area[i].y) <= 1; });
-                if (same || sc.outline) { sc.points = ms.points; sc.radius = ms.radius; }
+                if (same || sc.outline) { sc.points = ms.points; sc.radius = ms.radius; if (ms.ring && !sc.outline) sc.ring = ms.ring; }
             });
             st.mapper.rows.forEach(function (mr) {
                 var sc = bySid[mr.sectionId];
                 if (!sc || mr.points.length < 2) return;
                 var cand = newRow(mr.points, {sectionId: sc.id, label: mr.label, curve: mr.curve, pitch: mr.pitch, start: mr.start, step: mr.step, dir: mr.dir, gapsCount: mr.gaps, removed: mr.removed, labels: mr.labels, blockId: mr.block || null, fromXml: true});
                 if (mr.exact) cand.exact = true;
+                if (mr.table) { cand.table = mr.table; cand.labels = "none"; }
                 if (mr.ids) cand.imported = mr.ids;
                 var cs = liveSeats(cand);
                 if (!cs.length) return;
@@ -2196,7 +2623,7 @@ function mount(host, options) {
         }
         if (vp.placed) {
             if (st.mainStage) nd.objects.push({id: uid("o"), kind: "escenario", x: st.mainStage.x, y: st.mainStage.y, w: st.mainStage.width, h: st.mainStage.height, label: st.mainStage.label, color: "#111827"});
-            st.objects.forEach(function (o) { nd.objects.push({id: uid("o"), kind: o.kind, shape: o.shape, rotation: o.rotation, x: o.x, y: o.y, w: o.width, h: o.height, label: o.label, color: o.color}); });
+            st.objects.forEach(function (o) { if (o.kind === "mesa") return; nd.objects.push({id: uid("o"), kind: o.kind, shape: o.shape, rotation: o.rotation, x: o.x, y: o.y, w: o.width, h: o.height, label: o.label, color: o.color}); });
         } else {
             if (st.mainStage || st.objects.length) rep.ignored.push("escenario y objetos (sin desplazamientos DeBoletoCOM no los dibuja)");
             var seated = vlSeated(st.sections);
