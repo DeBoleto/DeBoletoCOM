@@ -250,16 +250,17 @@ function longDate(iso) {
 
 <style scoped>
 .purchases {
-    --paper: #ffffff;
-    --paper-soft: #f9fafb;
-    --paper-line: #e5e7eb;
-    --ink: #111827;
-    --ink-2: #374151;
-    --ink-3: #4b5563;
-    --ink-4: #6b7280;
-    --ink-5: #9ca3af;
-    --green: #008f72;
-    --green-dark: #00735c;
+    --paper: #15151f;
+    --paper-soft: #1c1c29;
+    --paper-line: rgba(255, 255, 255, 0.1);
+    --ink: #f0f0f8;
+    --ink-2: #d2d2e4;
+    --ink-3: #ababc6;
+    --ink-4: #8c8caa;
+    --ink-5: #7d7d9d;
+    --green: var(--color-brand);
+    --green-dark: #6fdcb6;
+    --on-green: #06291d;
 }
 
 .filters {
@@ -318,11 +319,9 @@ function longDate(iso) {
     padding: 20px;
     border: 1px solid var(--paper-line);
     border-radius: 12px;
-    background: var(--paper);
+    background: linear-gradient(180deg, #191925 0%, var(--paper) 100%);
     color: var(--ink);
-    box-shadow:
-        0 4px 6px -1px rgba(0, 0, 0, 0.05),
-        0 2px 4px -1px rgba(0, 0, 0, 0.03);
+    box-shadow: 0 8px 24px -12px rgba(0, 0, 0, 0.6);
     transition:
         transform 0.2s ease,
         box-shadow 0.2s ease;
@@ -330,9 +329,10 @@ function longDate(iso) {
 
 .card:hover {
     transform: translateY(-2px);
+    border-color: rgba(78, 203, 160, 0.45);
     box-shadow:
-        0 14px 24px -6px rgba(0, 0, 0, 0.35),
-        0 0 0 1px rgba(78, 203, 160, 0.35);
+        0 16px 30px -12px rgba(0, 0, 0, 0.7),
+        0 0 0 1px rgba(78, 203, 160, 0.25);
 }
 
 .card-tag {
@@ -418,7 +418,7 @@ function longDate(iso) {
     align-items: center;
     gap: 16px;
     padding-top: 12px;
-    border-top: 1px solid #f3f4f6;
+    border-top: 1px dashed var(--paper-line);
 }
 
 .card-meta {
@@ -483,7 +483,7 @@ function longDate(iso) {
     border-radius: 16px;
     background: var(--paper);
     color: var(--ink);
-    box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.05);
+    box-shadow: 0 8px 24px -12px rgba(0, 0, 0, 0.6);
 }
 
 .ticket-main {
@@ -513,7 +513,7 @@ function longDate(iso) {
     flex-shrink: 0;
     width: 22px;
     background:
-        repeating-linear-gradient(to bottom, #d1d5db 0 5px, transparent 5px 9px) center / 1px 100% no-repeat,
+        repeating-linear-gradient(to bottom, rgba(255, 255, 255, 0.2) 0 5px, transparent 5px 9px) center / 1px 100% no-repeat,
         var(--paper);
 }
 
@@ -634,14 +634,14 @@ function longDate(iso) {
 
 .ticket-btn--secondary {
     border: 1px solid var(--paper-line);
-    background: #f3f4f6;
-    color: var(--ink-3);
+    background: var(--paper-soft);
+    color: var(--ink-2);
 }
 
 .ticket-btn--primary {
     border: none;
     background: var(--green);
-    color: #ffffff;
+    color: var(--on-green);
 }
 
 .ticket-btn--primary:active {
@@ -650,8 +650,8 @@ function longDate(iso) {
 
 .ticket-btn--disabled {
     border: 1px solid var(--paper-line);
-    background: var(--paper-soft);
-    color: var(--ink-5);
+    background: transparent;
+    color: var(--ink-4);
     cursor: default;
 }
 
@@ -668,7 +668,7 @@ function longDate(iso) {
     display: grid;
     gap: 6px;
     padding: 12px 15px;
-    border-top: 1px solid #f3f4f6;
+    border-top: 1px dashed var(--paper-line);
     background: var(--paper-soft);
     color: var(--ink-3);
     font-size: 12px;
