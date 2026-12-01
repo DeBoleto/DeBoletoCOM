@@ -10,10 +10,12 @@ use App\Modules\Payments\Contracts\PaymentGateway;
 use App\Modules\Payments\Data\ChargeStatus;
 use App\Modules\Tickets\Enums\TicketStatus;
 use App\Modules\Tickets\Models\EventosFuncionesBoletos;
+use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Schema;
 use Inertia\Testing\AssertableInertia as Assert;
 use Tests\Support\FakePaymentGateway;
 use Tests\Support\LegacyCheckoutSchema;
@@ -213,7 +215,23 @@ class WebCheckoutTest extends TestCase
                 ->where('quote.service', 80)
                 ->where('quote.payment', 50.11)
                 ->where('quote.delivery', 15)
-                ->where('quote.total', 1145.11));
+                ->where('quote.total', 1145.11)
+                ->where('whatsappAvailable', true));
+    }
+
+    public function test_olmecas_payment_page_does_not_offer_whatsapp(): void
+    {
+        Schema::create('eventos_categorias', function (Blueprint $table) {
+            $table->integer('pk_evento_categoria')->primary();
+            $table->boolean('carrera')->default(0);
+        });
+        DB::table('eventos_categorias')->insert(['pk_evento_categoria' => 1, 'carrera' => 0]);
+        DB::table('view_eventos')->where('pk_evento', 10)->update(['pk_evento_categoria' => 1, 'bono' => 0]);
+
+        $this->actingAs($this->createCustomer(), 'customer')->post('/compra/10/seleccion', $this->selection())->assertRedirect('/compra/10/pago');
+
+        $this->get('/compra/10/pago')
+            ->assertInertia(fn (Assert $page) => $page->component('Checkout/Payment')->where('whatsappAvailable', false));
     }
 
     public function test_seats_held_by_another_session_cannot_be_taken(): void

@@ -268,12 +268,12 @@
                                 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="4" width="20" height="16" rx="2" /><path d="m22 7-10 6L2 7" /></svg>
                                 Llegan a tu correo en cuanto se confirme el pago.
                             </p>
-                            <label class="switch">
+                            <label v-if="whatsappAvailable" class="switch">
                                 <input v-model="sendWhatsapp" type="checkbox" role="switch" />
                                 <span class="switch-track" aria-hidden="true"><span class="switch-thumb" /></span>
                                 Recibirlos también por WhatsApp
                             </label>
-                            <div v-if="sendWhatsapp" class="field whatsapp-field" :class="{ 'has-error': showWhatsappError }">
+                            <div v-if="whatsappAvailable && sendWhatsapp" class="field whatsapp-field" :class="{ 'has-error': showWhatsappError }">
                                 <label for="whatsapp">Número de WhatsApp (10 dígitos)</label>
                                 <input
                                     id="whatsapp"
@@ -404,6 +404,7 @@ const props = defineProps({
     heldUntil: { type: Number, required: true },
     transferHours: { type: Number, default: 6 },
     whatsapp: { type: String, default: "" },
+    whatsappAvailable: { type: Boolean, default: true },
     blocked: { type: String, default: null },
     legal: { type: Object, default: () => ({}) },
     seatsUrl: { type: String, required: true },
@@ -494,7 +495,7 @@ const cardReady = computed(() => {
 });
 
 const cardDone = computed(() => cardReady.value);
-const deliveryDone = computed(() => !sendWhatsapp.value || whatsappPhone.value.length === 10);
+const deliveryDone = computed(() => !props.whatsappAvailable || !sendWhatsapp.value || whatsappPhone.value.length === 10);
 const showWhatsappError = computed(() => touched.whatsapp && !deliveryDone.value);
 
 const canPay = computed(() => !props.blocked && accepted.value && cardReady.value && deliveryDone.value && !paying.value && !quoting.value);
@@ -626,7 +627,7 @@ async function pay() {
         meses: method.value === "card" ? installments.value : null,
         defender: defender.value,
         cupon: couponCode.value,
-        whatsapp: sendWhatsapp.value ? whatsappPhone.value : null,
+        whatsapp: props.whatsappAvailable && sendWhatsapp.value ? whatsappPhone.value : null,
         acepto: accepted.value,
     };
 

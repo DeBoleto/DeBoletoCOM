@@ -115,6 +115,10 @@ return [
     |--------------------------------------------------------------------------
     */
 
+    // Categorías que no reciben sus boletos por WhatsApp (salvo eventos de
+    // bonos), igual que en deboletox: 1 = Olmecas.
+    'whatsapp_skip_categories' => [1],
+
     'ligamx' => [
         'category' => 1,
         'home_team' => 'Olmecas',

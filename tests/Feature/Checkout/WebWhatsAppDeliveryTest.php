@@ -5,6 +5,7 @@ namespace Tests\Feature\Checkout;
 use App\Modules\Checkout\Events\WebPurchasePaid;
 use App\Modules\Checkout\Listeners\DeliverPurchaseTickets;
 use App\Modules\Checkout\Mail\PurchaseTicketsMail;
+use App\Modules\Tickets\Enums\TicketStatus;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request;
@@ -48,6 +49,13 @@ class WebWhatsAppDeliveryTest extends TestCase
             'pk_usuario' => $customer->pk_usuario, 'pk_evento' => 10, 'pk_evento_funcion' => 20, 'pk_evento_compra_tipo' => 3,
             'codigo' => 'WEB123', 'estatus' => 1, 'total_compra' => 500,
         ]);
+
+        foreach (['A1' => TicketStatus::Issued, 'A2' => TicketStatus::Issued, 'A3' => TicketStatus::Replaced] as $seat => $status) {
+            DB::table('eventos_funciones_boletos')->insert([
+                'pk_evento' => 10, 'pk_evento_funcion' => 20, 'pk_evento_localidad' => 30, 'asiento' => $seat,
+                'pk_evento_funcion_boleto_status' => $status->value, 'pk_evento_compra' => $this->purchaseId, 'impresion' => 0,
+            ]);
+        }
     }
 
     public function test_a_paid_web_purchase_sends_the_ticket_link_by_whatsapp(): void
@@ -64,6 +72,7 @@ class WebWhatsAppDeliveryTest extends TestCase
 
         $this->assertDatabaseHas('compras_whatsapp', ['pk_evento_compra' => 'WEB123', 'telefono' => '9931112233', 'sid_twilio' => '987', 'enviado' => 1]);
         Mail::assertSent(PurchaseTicketsMail::class);
+        $this->assertSame(['A1' => 1, 'A2' => 1, 'A3' => 0], $this->printed());
     }
 
     public function test_a_rejected_whatsapp_is_logged_and_the_email_still_goes_out(): void
@@ -74,6 +83,7 @@ class WebWhatsAppDeliveryTest extends TestCase
 
         $this->assertDatabaseHas('compras_whatsapp', ['pk_evento_compra' => 'WEB123', 'sid_twilio' => '0', 'enviado' => 0]);
         Mail::assertSent(PurchaseTicketsMail::class);
+        $this->assertSame(['A1' => 0, 'A2' => 0, 'A3' => 0], $this->printed());
     }
 
     public function test_nothing_is_sent_by_whatsapp_when_the_customer_did_not_ask(): void
@@ -84,6 +94,37 @@ class WebWhatsAppDeliveryTest extends TestCase
 
         Http::assertNothingSent();
         Mail::assertSent(PurchaseTicketsMail::class);
+        $this->assertSame(['A1' => 0, 'A2' => 0, 'A3' => 0], $this->printed());
+    }
+
+    public function test_olmecas_events_are_not_sent_by_whatsapp(): void
+    {
+        Http::fake();
+        DB::table('eventos')->where('pk_evento', 10)->update(['pk_evento_categoria' => 1, 'bono' => 0]);
+
+        $this->deliver('9931112233');
+
+        Http::assertNothingSent();
+        Mail::assertSent(PurchaseTicketsMail::class);
+        $this->assertDatabaseCount('compras_whatsapp', 0);
+        $this->assertSame(['A1' => 0, 'A2' => 0, 'A3' => 0], $this->printed());
+    }
+
+    public function test_olmecas_bond_events_are_still_sent_by_whatsapp(): void
+    {
+        Http::fake(['api.ultramsg.com/*' => Http::response(['sent' => 'true', 'id' => 55])]);
+        DB::table('eventos')->where('pk_evento', 10)->update(['pk_evento_categoria' => 1, 'bono' => 1]);
+        DB::table('view_eventos')->where('pk_evento', 10)->update(['pk_evento_categoria' => 1, 'bono' => 1]);
+
+        $this->deliver('9931112233');
+
+        Http::assertSent(fn (Request $request) => str_contains($request['caption'], 'registro de tu(s) bono(s)'));
+        $this->assertDatabaseHas('compras_whatsapp', ['pk_evento_compra' => 'WEB123', 'enviado' => 1]);
+    }
+
+    private function printed(): array
+    {
+        return DB::table('eventos_funciones_boletos')->orderBy('asiento')->pluck('impresion', 'asiento')->map(fn ($value) => (int) $value)->all();
     }
 
     private function deliver(?string $phone): void

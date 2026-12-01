@@ -17,6 +17,7 @@ use App\Modules\Checkout\Services\WebCatalog;
 use App\Modules\Checkout\Support\TestCharge;
 use App\Modules\Checkout\Support\WebCart;
 use App\Modules\Checkout\Support\WebCartStore;
+use App\Modules\Checkout\Support\WhatsAppDelivery;
 use App\Modules\Checkout\Tracking\MetaTracker;
 use App\Modules\Events\Models\Views\EventoVista;
 use App\Modules\Orders\Enums\PaymentType;
@@ -85,6 +86,7 @@ class PaymentController extends Controller
             'heldUntil' => $cart->heldUntil,
             'transferHours' => (int) config('checkout.transfer_hours'),
             'whatsapp' => $customer->telefono,
+            'whatsappAvailable' => WhatsAppDelivery::allowed($event),
             'blocked' => $blocked,
             'legal' => ['terms' => config('checkout.terms_url'), 'privacy' => config('checkout.privacy_url')],
             'seatsUrl' => route('checkout.map', ['evento' => $event->pk_evento, 'function' => $cart->selection->functionId]),
