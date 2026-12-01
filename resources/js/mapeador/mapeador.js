@@ -8,6 +8,8 @@
  *
  *   var editor = Mapeador.mount(elemento, {xml, title, zones, onSave, ...});
  *
+ * allowDownload: true muestra "Descargar XML" (solo lo usa deboletoadmin).
+ *
  * Los asientos se guardan con su posición exacta (seat@px/py); DeBoletoCOM los
  * dibuja tal cual y deboletox usa las celdas (seat@x, row@y, num/numx).
  */
@@ -231,7 +233,7 @@ var HTML = `<div class="app">
     <button class="btn" id="nums">Números</button>
     <button class="btn" id="open" title="Abrir el XML de un mapa">Abrir XML</button>
         <button class="btn" id="xml">Ver XML</button>
-    <button class="btn" id="xmldl" title="Descargar el XML del mapa" aria-label="Descargar el XML del mapa">⬇ XML</button>
+    <button class="btn" id="xmldl" hidden title="Descargar el XML del mapa" aria-label="Descargar el XML del mapa">⬇ XML</button>
     <button class="btn" id="pv" title="Así lo verá quien compra">👁 Vista previa</button>
     <button class="btn" id="web" hidden>Ver en DeBoleto</button>
     <div class="sep"></div>
@@ -262,7 +264,7 @@ var HTML = `<div class="app">
 
 <div id="tipbox"></div>
 <div id="toast"><span id="toastmsg"></span><button id="toastbtn"></button></div>
-<div class="modal" id="modal"><div class="box"><div class="hd"><h3>XML del mapa (formato v2 del admin)</h3><button class="btn sm" id="xmlcopy">Copiar</button><button class="btn sm" id="xmldl2">Descargar</button><button class="btn sm" id="xmlclose">Cerrar</button></div><textarea id="xmlta" readonly></textarea></div></div>
+<div class="modal" id="modal"><div class="box"><div class="hd"><h3>XML del mapa (formato v2 del admin)</h3><button class="btn sm" id="xmlcopy">Copiar</button><button class="btn sm" id="xmldl2" hidden>Descargar</button><button class="btn sm" id="xmlclose">Cerrar</button></div><textarea id="xmlta" readonly></textarea></div></div>
 <div class="modal" id="openmodal"><div class="box"><div class="hd"><h3>Abrir un mapa existente</h3><button class="btn sm" id="openclose">Cerrar</button></div><div class="bd">
 <p>Sube el XML de un formato de escenario (el que guarda el editor anterior o el campo <code>escenario_xml</code>). Los asientos se colocan con la misma cuenta que usa DeBoletoCOM en el mapa completo.</p>
 <div class="drop" id="drop">Arrastra aquí el archivo .xml o <button class="btn sm" id="openpick">Elegir archivo</button></div>
@@ -286,7 +288,7 @@ function mount(host, options) {
     var opts = Object.assign({
         xml: "", title: "", subtitle: "", zones: null, showPrices: false, soldTickets: 0, objectKinds: null,
         onSave: null, onPreview: null, previewLabel: "", allowCopy: false, copyLabel: "", copyConfirm: "",
-        exitUrl: "", legacyUrl: "", venueImage: "", uploadGuide: null
+        exitUrl: "", legacyUrl: "", venueImage: "", uploadGuide: null, allowDownload: false
     }, options || {});
     var R = host.shadowRoot || host.attachShadow({mode: "open"});
     R.innerHTML = "<style>" + CSS + "</style>" + HTML;
@@ -2858,6 +2860,8 @@ function mount(host, options) {
     $("#exit").hidden = !opts.exitUrl;
     if (opts.exitUrl) $("#exit").setAttribute("href", opts.exitUrl);
     if (!opts.onSave) $("#save").hidden = true;
+    // Descargar el XML: solo en el mapeador de deboletoadmin (allowDownload), no en DeBoletoCOM.
+    $("#xmldl").hidden = $("#xmldl2").hidden = !opts.allowDownload;
     on(window, "beforeunload", function (e) { if (isDirty()) { e.preventDefault(); e.returnValue = ""; } });
     on(window, "resize", function () { renderCanvas(); });
 
