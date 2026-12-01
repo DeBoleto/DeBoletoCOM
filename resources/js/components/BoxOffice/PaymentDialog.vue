@@ -133,7 +133,7 @@
             <form v-else class="space-y-5" novalidate @submit.prevent="confirm">
                 <section class="rounded-xl border border-bo-line bg-bo-card p-5" aria-labelledby="customer-step-title">
                     <h3 id="customer-step-title" class="text-lg font-semibold">Datos del cliente</h3>
-                    <p class="text-sm text-bo-slate">La compra quedará a nombre del cliente. Si el teléfono o el correo ya tienen cuenta, se usa la existente.</p>
+                    <p class="text-sm text-bo-slate">Solo el teléfono es obligatorio. Si el teléfono o el correo ya tienen cuenta, se usa la existente.</p>
 
                     <div class="mt-4 grid gap-3 sm:grid-cols-2">
                         <label
@@ -155,7 +155,7 @@
                                 class="rounded-lg border-bo-line py-2 text-sm font-normal focus:border-bo-green focus:ring-bo-green"
                                 :class="field.key === 'telefono' ? 'tabular' : ''"
                                 :aria-invalid="!!form.errors[field.key]"
-                                required
+                                :required="field.required"
                             />
                             <span v-if="form.errors[field.key]" class="text-xs font-normal text-bo-sold">{{ form.errors[field.key] }}</span>
                         </label>
@@ -203,14 +203,14 @@ const step = ref("payment");
 const form = useForm({ acepto: false, token: "", nombre: "", apellido: "", telefono: "", correo: "" });
 
 const customerFields = [
-    { key: "nombre", label: "Nombre", type: "text", maxlength: 100 },
-    { key: "apellido", label: "Apellido", type: "text", maxlength: 100 },
-    { key: "telefono", label: "Teléfono", type: "tel", inputmode: "numeric", maxlength: 10, placeholder: "10 dígitos" },
-    { key: "correo", label: "Correo", type: "email", maxlength: 150, wide: true },
+    { key: "telefono", label: "Teléfono", type: "tel", inputmode: "numeric", maxlength: 10, placeholder: "10 dígitos", required: true, wide: true },
+    { key: "nombre", label: "Nombre (opcional)", type: "text", maxlength: 100 },
+    { key: "apellido", label: "Apellido (opcional)", type: "text", maxlength: 100 },
+    { key: "correo", label: "Correo (opcional)", type: "email", maxlength: 150, wide: true },
 ];
 
 const customerReady = computed(
-    () => form.nombre.trim() && form.apellido.trim() && form.telefono.replace(/\D/g, "").length === 10 && form.correo.includes("@"),
+    () => form.telefono.replace(/\D/g, "").length === 10 && (!form.correo.trim() || form.correo.includes("@")),
 );
 
 const totals = computed(() => props.payment?.totals ?? {});

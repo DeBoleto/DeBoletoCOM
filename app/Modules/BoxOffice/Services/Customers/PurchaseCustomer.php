@@ -14,7 +14,7 @@ use Illuminate\Support\Facades\DB;
 class PurchaseCustomer
 {
     /**
-     * @param  array{nombre: string, apellido: string, telefono: string, correo: string}  $data
+     * @param  array{nombre: string, apellido: string, telefono: string, correo: ?string}  $data
      * @return array{customer: Usuarios, created: bool}
      */
     public function assign(EventosCompras $purchase, array $data): array
@@ -43,10 +43,15 @@ class PurchaseCustomer
         });
     }
 
-    private function find(string $phone, string $email): ?Usuarios
+    private function find(string $phone, ?string $email): ?Usuarios
     {
-        return Usuarios::query()->activos()->conTelefono($phone)->orderBy('pk_usuario')->first()
-            ?? Usuarios::query()->activos()->where('correo', $email)->orderBy('pk_usuario')->first();
+        $customer = Usuarios::query()->activos()->conTelefono($phone)->orderBy('pk_usuario')->first();
+
+        if ($customer || blank($email)) {
+            return $customer;
+        }
+
+        return Usuarios::query()->activos()->where('correo', $email)->orderBy('pk_usuario')->first();
     }
 
     /**
@@ -61,7 +66,7 @@ class PurchaseCustomer
             $missing['telefono'] = $data['telefono'];
         }
 
-        if (blank($customer->correo) && ! Usuarios::query()->activos()->where('correo', $data['correo'])->exists()) {
+        if (filled($data['correo']) && blank($customer->correo) && ! Usuarios::query()->activos()->where('correo', $data['correo'])->exists()) {
             $missing['correo'] = $data['correo'];
         }
 

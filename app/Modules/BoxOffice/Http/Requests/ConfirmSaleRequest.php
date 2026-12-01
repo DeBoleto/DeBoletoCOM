@@ -22,7 +22,7 @@ class ConfirmSaleRequest extends AssignCustomerRequest
     }
 
     /**
-     * @return array{nombre: string, apellido: string, telefono: string, correo: string}
+     * @return array{nombre: string, apellido: string, telefono: string, correo: ?string}
      */
     public function customer(): array
     {

@@ -165,7 +165,7 @@
                 <div class="flex items-start justify-between gap-3">
                     <div>
                         <h2 id="customer-title" class="text-lg font-semibold">Datos del cliente</h2>
-                        <p class="text-sm text-bo-slate">La compra quedará a nombre del cliente. Si ya tiene cuenta se usa la existente.</p>
+                        <p class="text-sm text-bo-slate">Solo el teléfono es obligatorio. Si ya tiene cuenta se usa la existente.</p>
                     </div>
                     <button type="button" class="rounded-md p-1 text-bo-slate hover:text-bo-ink" aria-label="Cerrar" @click="customerDialog?.close()">
                         <BoIcon name="close" :size="18" />
@@ -186,7 +186,7 @@
                             class="rounded-lg border-bo-line py-2 text-sm font-normal focus:border-bo-green focus:ring-bo-green"
                             :class="field.key === 'telefono' ? 'tabular' : ''"
                             :aria-invalid="!!customerForm.errors[field.key]"
-                            required
+                            :required="field.required"
                         />
                         <span v-if="customerForm.errors[field.key]" class="text-xs font-normal text-bo-sold" role="alert">{{ customerForm.errors[field.key] }}</span>
                     </label>
@@ -236,10 +236,10 @@ const customerForm = reactive({ data: { nombre: "", apellido: "", telefono: prop
 let customerAsked = false;
 
 const customerFields = [
-    { key: "nombre", label: "Nombre", type: "text", autocomplete: "off", maxlength: 100 },
-    { key: "apellido", label: "Apellido", type: "text", autocomplete: "off", maxlength: 100 },
-    { key: "telefono", label: "Teléfono", type: "tel", inputmode: "numeric", autocomplete: "off", maxlength: 10, placeholder: "10 dígitos" },
-    { key: "correo", label: "Correo", type: "email", autocomplete: "off", maxlength: 150, wide: true },
+    { key: "telefono", label: "Teléfono", type: "tel", inputmode: "numeric", autocomplete: "off", maxlength: 10, placeholder: "10 dígitos", required: true, wide: true },
+    { key: "nombre", label: "Nombre (opcional)", type: "text", autocomplete: "off", maxlength: 100 },
+    { key: "apellido", label: "Apellido (opcional)", type: "text", autocomplete: "off", maxlength: 100 },
+    { key: "correo", label: "Correo (opcional)", type: "email", autocomplete: "off", maxlength: 150, wide: true },
 ];
 
 const phoneDigits = computed(() => phone.value.replace(/\D/g, ""));
