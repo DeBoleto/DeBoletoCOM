@@ -19,7 +19,6 @@
                         <div class="done-actions">
                             <a v-if="order.bondUrl" :href="order.bondUrl" class="btn btn--primary" target="_blank" rel="noopener">Registrar mis bonos</a>
                             <a v-if="order.digitalUrl" :href="order.digitalUrl" class="btn" :class="order.bondUrl ? 'btn--ghost' : 'btn--primary'" target="_blank" rel="noopener">Ver boleto digital</a>
-                            <a v-if="order.downloadUrl" :href="order.downloadUrl" class="btn btn--ghost">Descargar PDF</a>
                         </div>
                         <p v-if="order.bondUrl" class="done-hint">Completa el registro con tus datos para generar tu bono personalizado.</p>
                     </template>

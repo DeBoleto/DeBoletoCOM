@@ -300,7 +300,7 @@ class WebCheckoutTest extends TestCase
         Event::assertDispatchedTimes(WebPurchasePaid::class, 1);
 
         $this->get('/compra/'.$purchase->codigo)
-            ->assertInertia(fn (Assert $page) => $page->component('Checkout/Complete')->where('order.status', 'paid'));
+            ->assertInertia(fn (Assert $page) => $page->component('Checkout/Complete')->where('order.status', 'paid')->missing('order.downloadUrl'));
     }
 
     public function test_declined_payment_releases_the_seats(): void
@@ -370,7 +370,7 @@ class WebCheckoutTest extends TestCase
             ->assertInertia(fn (Assert $page) => $page
                 ->where('order.status', 'awaiting_transfer')
                 ->where('order.transfer.clabe', '646180111812345678')
-                ->where('order.downloadUrl', null));
+                ->missing('order.downloadUrl'));
     }
 
     public function test_coupon_and_options_are_quoted_on_the_server(): void
