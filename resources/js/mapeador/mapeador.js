@@ -310,7 +310,7 @@ function mount(host, options) {
     var sel = {kind: null, ids: []};
     var tool = "select", draft = null, gest = null, guidesUI = [];
     var showNums = true, preview = false, spaceDown = false;
-    var opt = {pitch: 22, gap: 30, chairs: 8, tshape: "round", tsale: "seat"};
+    var opt = {pitch: 22, gap: 30, chairs: 4, tshape: "round", tsale: "seat"};
     var view = {k: 0.6, tx: 30, ty: 20};
     var lastDown = {t: 0, x: 0, y: 0};
     var hot = null;
