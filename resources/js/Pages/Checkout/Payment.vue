@@ -60,7 +60,7 @@
                         </div>
 
                         <p v-if="blocked" class="notice notice--error" role="alert">{{ blocked }}</p>
-                        <p v-else-if="errorMessage" class="notice notice--error" role="alert">{{ errorMessage }}</p>
+                        <p v-else-if="errorMessage" class="notice notice--error">{{ errorMessage }}</p>
                         <p v-if="promotionText" class="notice notice--promo">Promoción {{ promotionText }} aplicada.</p>
 
                         <section class="block" aria-labelledby="step-method">
@@ -339,6 +339,16 @@
 
                         <div class="action-bar" :class="{ 'is-hidden': typing }">
                             <div class="action-bar-inner">
+                                <Transition name="pay-alert">
+                                    <div v-if="barError" :key="errorKey" class="pay-alert" role="alert">
+                                        <svg class="pay-alert-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10" /><path d="M12 7v6M12 17h.01" /></svg>
+                                        <p class="pay-alert-text">{{ barError }}</p>
+                                        <button type="button" class="pay-alert-close" aria-label="Cerrar aviso" @click="dismissedError = barError">
+                                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12" /></svg>
+                                        </button>
+                                    </div>
+                                </Transition>
+
                                 <label class="check terms">
                                     <input v-model="accepted" type="checkbox" />
                                     <span>
@@ -429,6 +439,17 @@ const typing = computed(() => textFocused.value && keyboardOpen.value);
 const form = useForm({});
 
 const errorMessage = computed(() => clientError.value || page.props.flash?.error || Object.values(form.errors)[0] || "");
+const dismissedError = ref("");
+const errorKey = ref(0);
+const barError = computed(() =>
+    !props.blocked && errorMessage.value && errorMessage.value !== dismissedError.value && errorMessage.value !== form.errors.acepto ? errorMessage.value : "",
+);
+
+watch(errorMessage, (message) => {
+    if (!message) return;
+    dismissedError.value = "";
+    errorKey.value++;
+});
 
 const ticketCountLabel = computed(() => {
     const count = quote.value.lines?.length ?? 0;
@@ -597,6 +618,7 @@ async function pay() {
     }
 
     clientError.value = "";
+    dismissedError.value = "";
     paying.value = true;
 
     const payload = {
@@ -1471,6 +1493,74 @@ main {
     cursor: not-allowed;
 }
 
+.pay-alert {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: start;
+    gap: 10px;
+    padding: 12px 8px 12px 14px;
+    border: 1px solid rgba(239, 68, 68, 0.55);
+    border-left: 4px solid #ef4444;
+    border-radius: var(--radius-md);
+    background: #2a1215;
+    box-shadow: 0 6px 20px rgba(239, 68, 68, 0.18);
+    color: #fecaca;
+    animation: pay-alert-shake 0.45s ease 0.15s 1;
+}
+
+.pay-alert-icon {
+    margin-top: 1px;
+    color: #f87171;
+}
+
+.pay-alert-text {
+    font-size: var(--text-sm);
+    font-weight: 600;
+    line-height: 1.4;
+    overflow-wrap: anywhere;
+}
+
+.pay-alert-close {
+    display: grid;
+    place-items: center;
+    width: 32px;
+    height: 32px;
+    margin: -6px 0 -6px;
+    border-radius: var(--radius-sm);
+    color: #fca5a5;
+}
+
+.pay-alert-close:hover,
+.pay-alert-close:focus-visible {
+    background: rgba(239, 68, 68, 0.18);
+    color: #ffffff;
+    outline: none;
+}
+
+.pay-alert-enter-active,
+.pay-alert-leave-active {
+    transition:
+        opacity var(--transition-fast),
+        transform var(--transition-fast);
+}
+
+.pay-alert-enter-from,
+.pay-alert-leave-to {
+    opacity: 0;
+    transform: translateY(8px);
+}
+
+@keyframes pay-alert-shake {
+    20%,
+    60% {
+        transform: translateX(-5px);
+    }
+    40%,
+    80% {
+        transform: translateX(5px);
+    }
+}
+
 .pay-reason {
     color: var(--color-text-secondary);
     font-size: var(--text-xs);
@@ -1589,6 +1679,10 @@ main {
 }
 
 @media (prefers-reduced-motion: reduce) {
+    .pay-alert {
+        animation: none;
+    }
+
     .method,
     .saved-card,
     .plan,
