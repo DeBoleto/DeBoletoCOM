@@ -301,6 +301,10 @@ function longDate(iso) {
     font-variant-numeric: tabular-nums;
 }
 
+.purchases-item {
+    min-width: 0;
+}
+
 .purchases {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr));
@@ -609,13 +613,15 @@ function longDate(iso) {
 
 .ticket-actions {
     display: grid;
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 8px;
     padding: 0 12px 12px;
 }
 
 .ticket-btn {
     display: inline-flex;
+    min-width: 0;
+    overflow-wrap: anywhere;
     align-items: center;
     justify-content: center;
     gap: 6px;
@@ -700,7 +706,7 @@ function longDate(iso) {
 
 @media (max-width: 767px) {
     .purchases {
-        grid-template-columns: 1fr;
+        grid-template-columns: minmax(0, 1fr);
         gap: 18px;
     }
 
