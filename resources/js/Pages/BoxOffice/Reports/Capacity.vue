@@ -20,7 +20,7 @@
                     readonly
                     @zone="focusKey = $event"
                 />
-                <ZoneCanvas v-else :sections="coloredSections" :canvas-size="data.stage.canvas" :main-stage="data.stage.mainStage" />
+                <ZoneCanvas v-else :sections="coloredSections" :canvas-size="data.stage.canvas" :main-stage="data.stage.mainStage" :objects="data.stage.objects ?? []" />
                 <ul class="mt-3 flex flex-wrap gap-4 text-sm text-bo-slate">
                     <li v-for="item in scale" :key="item.label" class="flex items-center gap-2">
                         <span class="size-3 rounded-sm" :style="{ background: item.color }" />

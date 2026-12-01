@@ -44,7 +44,7 @@
                         readonly
                         @zone="preview.focus = $event"
                     />
-                    <ZoneCanvas v-else :sections="preview.stage.sections" :canvas-size="preview.stage.canvas" :main-stage="preview.stage.mainStage" />
+                    <ZoneCanvas v-else :sections="preview.stage.sections" :canvas-size="preview.stage.canvas" :main-stage="preview.stage.mainStage" :objects="preview.stage.objects ?? []" />
                 </div>
             </div>
         </div>

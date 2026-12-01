@@ -9,6 +9,15 @@
                 <v-rect v-if="frame.stageBar && !frame.stageBar.points" :config="stageBarConfig" />
                 <v-line v-if="frame.stageBar?.points" :config="stageShapeConfig" />
                 <v-text v-if="frame.stageBar" :config="stageBarTextConfig" />
+                <template v-for="(object, index) in shownObjects" :key="`object-${index}`">
+                    <v-line v-if="object.points" :config="objectShapeConfig(object)" />
+                    <v-group v-else :config="objectGroupConfig(object)">
+                        <v-ellipse v-if="object.kind !== 'texto' && object.shape === 'ellipse'" :config="objectEllipseConfig(object)" />
+                        <v-rect v-else-if="object.kind !== 'texto'" :config="objectRectConfig(object)" />
+                        <v-text v-if="object.label" :config="objectBoxTextConfig(object)" />
+                    </v-group>
+                    <v-text v-if="object.points && object.label" :config="objectShapeTextConfig(object)" />
+                </template>
                 <v-line
                     v-for="section in drawable"
                     :key="section.key"
@@ -58,6 +67,7 @@ const props = defineProps({
     zoom: { type: Number, default: 1 },
     canvasSize: { type: Number, default: 2000 },
     mainStage: { type: Object, default: null },
+    objects: { type: Array, default: () => [] },
     hoverKey: { type: String, default: null },
     disabledKeys: { type: Array, default: () => [] },
     badges: { type: Object, default: () => ({}) },
@@ -73,6 +83,14 @@ let observer;
 
 const drawable = computed(() =>
     props.sections.filter((section) => section.polygon.length >= 3),
+);
+
+// Objetos del recinto (barras, baños, entradas, textos, escenarios extra…) como
+// se guardaron en el mapa. Las mesas van dentro de su zona y no se dibujan aquí.
+const shownObjects = computed(() =>
+    (props.objects ?? [])
+        .filter((object) => object.kind !== "mesa" && object.width > 0 && object.height > 0)
+        .map((object) => ({ ...object, points: object.points?.length >= 3 && object.kind !== "texto" ? object.points : null })),
 );
 
 const frame = computed(() => {
@@ -103,9 +121,10 @@ const frame = computed(() => {
 
     const span = Math.max(maxX - minX, 200);
     const pad = span * 0.045;
+    let bar;
 
     if (props.mainStage) {
-        const bar = {
+        bar = {
             x: props.mainStage.x,
             y: props.mainStage.y,
             width: props.mainStage.width,
@@ -113,35 +132,31 @@ const frame = computed(() => {
             label: props.mainStage.label || "ESCENARIO",
             points: props.mainStage.points?.length >= 3 ? props.mainStage.points : null,
         };
-        const frameMinX = Math.min(minX, bar.x) - pad;
-        const frameMinY = Math.min(minY, bar.y) - pad;
-        const frameMaxX = Math.max(maxX, bar.x + bar.width) + pad;
-        const frameMaxY = Math.max(maxY, bar.y + bar.height) + pad;
-
-        return {
-            minX: frameMinX,
-            minY: frameMinY,
-            width: frameMaxX - frameMinX,
-            height: frameMaxY - frameMinY,
-            stageBar: bar,
+    } else {
+        const barWidth = Math.min(span * 0.46, 640);
+        const barHeight = Math.max(80, span * 0.09);
+        bar = {
+            x: (minX + maxX) / 2 - barWidth / 2,
+            y: minY - barHeight - span * 0.05,
+            width: barWidth,
+            height: barHeight,
+            label: "ESCENARIO",
         };
     }
 
-    const barWidth = Math.min(span * 0.46, 640);
-    const barHeight = Math.max(80, span * 0.09);
-    const barX = (minX + maxX) / 2 - barWidth / 2;
-    const barY = minY - barHeight - span * 0.05;
-    const frameMinX = Math.min(minX, barX) - pad;
-    const frameMinY = barY - pad;
-    const frameMaxX = Math.max(maxX, barX + barWidth) + pad;
-    const frameMaxY = maxY + pad;
+    for (const box of [bar, ...shownObjects.value]) {
+        minX = Math.min(minX, box.x);
+        minY = Math.min(minY, box.y);
+        maxX = Math.max(maxX, box.x + box.width);
+        maxY = Math.max(maxY, box.y + box.height);
+    }
 
     return {
-        minX: frameMinX,
-        minY: frameMinY,
-        width: frameMaxX - frameMinX,
-        height: frameMaxY - frameMinY,
-        stageBar: { x: barX, y: barY, width: barWidth, height: barHeight, label: "ESCENARIO" },
+        minX: minX - pad,
+        minY: minY - pad,
+        width: maxX - minX + 2 * pad,
+        height: maxY - minY + 2 * pad,
+        stageBar: bar,
     };
 });
 
@@ -225,6 +240,81 @@ const stageBarTextConfig = computed(() => {
         ...text,
     };
 });
+
+// Mismo tamaño de letra que en el mapa de asientos (VenueCanvas).
+function objectFontSize(object, width, height) {
+    return Math.max(8, Math.min(height * 0.5, (width / Math.max(object.label.length, 3)) * 1.25, 48)) * scale.value;
+}
+
+function objectShapeConfig(object) {
+    return {
+        points: object.points.flatMap((point) => [px(point.x), py(point.y)]),
+        closed: true,
+        lineJoin: "round",
+        fill: object.color,
+        opacity: 0.85,
+        listening: false,
+    };
+}
+
+function objectShapeTextConfig(object) {
+    const spot = labelPoint(object.points);
+    const width = Math.min(object.width, spot.size * 1.8);
+    const fontSize = objectFontSize(object, width, spot.size);
+    return {
+        x: px(spot.x) - (width * scale.value) / 2,
+        y: py(spot.y) - fontSize / 2,
+        width: width * scale.value,
+        text: object.label,
+        align: "center",
+        fontSize,
+        fontStyle: "bold",
+        fill: "#ffffff",
+        listening: false,
+    };
+}
+
+// Rectángulos, elipses y textos giran alrededor de su centro, como en el mapeador.
+function objectGroupConfig(object) {
+    return {
+        x: px(object.x + object.width / 2),
+        y: py(object.y + object.height / 2),
+        rotation: object.rotation ?? 0,
+        listening: false,
+    };
+}
+
+function objectRectConfig(object) {
+    const width = object.width * scale.value;
+    const height = object.height * scale.value;
+    return { x: -width / 2, y: -height / 2, width, height, cornerRadius: 4 * scale.value, fill: object.color, opacity: 0.85, listening: false };
+}
+
+function objectEllipseConfig(object) {
+    return {
+        radiusX: (object.width * scale.value) / 2,
+        radiusY: (object.height * scale.value) / 2,
+        fill: object.color,
+        opacity: 0.85,
+        listening: false,
+    };
+}
+
+function objectBoxTextConfig(object) {
+    const fontSize = objectFontSize(object, object.width, object.height);
+    const width = object.width * scale.value;
+    return {
+        x: -width / 2,
+        y: -fontSize / 2,
+        width,
+        text: object.label,
+        align: "center",
+        fontSize,
+        fontStyle: "bold",
+        fill: object.kind === "texto" ? object.color : "#ffffff",
+        listening: false,
+    };
+}
 
 function px(x) {
     return (x - frame.value.minX) * scale.value + offsetX.value;

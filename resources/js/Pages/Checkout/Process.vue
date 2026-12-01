@@ -84,6 +84,7 @@
                                         :zoom="zoneZoom"
                                         :canvas-size="stage.canvas"
                                         :main-stage="stage.mainStage"
+                                        :objects="stage.objects ?? []"
                                         :auto-height="false"
                                         @select="focusZone"
                                         @hover="hoverKey = $event"
@@ -160,6 +161,7 @@
                                                 :disabled-keys="disabledKeys"
                                                 :canvas-size="stage.canvas"
                                                 :main-stage="stage.mainStage"
+                                                :objects="stage.objects ?? []"
                                                 :auto-height="false"
                                             />
                                         </span>

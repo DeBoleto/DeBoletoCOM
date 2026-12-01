@@ -548,7 +548,7 @@ function addObject(group, object) {
         if (object.label) {
             const spot = labelPoint(object.points);
             const width = Math.min(object.width, spot.size * 1.8);
-            const fontSize = Math.max(8, Math.min(spot.size * 0.5, (width / Math.max(object.label.length, 3)) * 1.5, 48));
+            const fontSize = Math.max(8, Math.min(spot.size * 0.5, (width / Math.max(object.label.length, 3)) * 1.25, 48));
             group.add(
                 new Konva.Text({
                     x: spot.x - width / 2,
@@ -584,7 +584,7 @@ function addObject(group, object) {
     }
 
     if (object.label) {
-        const fontSize = Math.max(8, Math.min(object.height * 0.5, (object.width / Math.max(object.label.length, 3)) * 1.5, 48));
+        const fontSize = Math.max(8, Math.min(object.height * 0.5, (object.width / Math.max(object.label.length, 3)) * 1.25, 48));
         box.add(
             new Konva.Text({
                 x: -object.width / 2,

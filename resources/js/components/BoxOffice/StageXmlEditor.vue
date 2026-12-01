@@ -28,7 +28,7 @@
                     readonly
                     @zone="focusKey = $event"
                 />
-                <ZoneCanvas v-else-if="stage?.sections.length" :sections="stage.sections" :canvas-size="stage.canvas" :main-stage="stage.mainStage" />
+                <ZoneCanvas v-else-if="stage?.sections.length" :sections="stage.sections" :canvas-size="stage.canvas" :main-stage="stage.mainStage" :objects="stage.objects ?? []" />
                 <p v-else class="p-6 text-center text-sm text-bo-slate">{{ previewError || "Pega el XML y pulsa Actualizar para ver las zonas." }}</p>
             </div>
             <p v-if="stage" class="tabular mt-2 text-xs text-bo-slate">
