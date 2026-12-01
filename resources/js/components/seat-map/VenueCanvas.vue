@@ -8,15 +8,19 @@
             </template>
             <template v-else>
                 <button
-                    v-for="seat in activeSeats"
-                    :key="seat.id"
+                    v-for="seat in activeUnits"
+                    :key="seat.table ?? seat.id"
                     type="button"
                     :disabled="readonly || seat.status !== 'disponible'"
                     :aria-pressed="seat.status === 'disponible' ? isSelected(seat) : undefined"
-                    :aria-label="`Fila ${seat.fila}, asiento ${seat.id}, ${statusLabel(seat.status)}`"
+                    :aria-label="
+                        seat.table
+                            ? `Mesa ${seat.table}, ${seat.chairs} sillas, ${statusLabel(seat.status)}`
+                            : `Fila ${seat.fila}, asiento ${seat.id}, ${statusLabel(seat.status)}`
+                    "
                     @click="emit('toggle', seat)"
                 >
-                    {{ seat.id }}
+                    {{ seat.table ?? seat.id }}
                 </button>
             </template>
         </div>
@@ -40,6 +44,7 @@ import {
 } from "./mapTheme.js";
 import { labelPoint } from "./polygonLabel.js";
 import { withoutOverlaps } from "./venueLayout.js";
+import { splitTables, tableBody, tableUnit } from "./tableSale.js";
 
 const GRID = 20;
 const RADIUS_MAP = 6;
@@ -91,11 +96,17 @@ let pinch = null;
 let lastMapTap = { at: 0, x: 0, y: 0 };
 let seatedPills = [];
 const nodes = new Map();
+// Mesas que se venden completas: se eligen tocando la mesa, no sus sillas.
+const tableNodes = new Map();
 
 const reduceMotion = typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
 
 const activeSeats = computed(() => props.seats.filter((seat) => seat.key === props.activeKey));
 const visibleSeats = computed(() => (props.activeKey === null ? props.seats : activeSeats.value));
+const activeUnits = computed(() => {
+    const { loose, tables } = splitTables(activeSeats.value);
+    return [...loose, ...tables.map(unitOf)];
+});
 // Una zona con filas curvas o en V se ve con su forma real, no en cuadrícula.
 const exactZone = computed(() => activeSeats.value.length > 0 && activeSeats.value.every((seat) => seat.exact));
 const visibleLabels = computed(() =>
@@ -153,6 +164,8 @@ function shapeOf(seat) {
 
 // La marca se centra en el asiento con el tamaño que tiene en su estado.
 function markStyle(seat, center, base) {
+    if (seat.table) return { visible: false };
+
     const shape = shapeOf(seat);
     const radius = base * shape.scale;
     const placed = (fontSize) => ({ x: center.x - radius, y: center.y - fontSize * 0.48, width: radius * 2, fontSize });
@@ -202,6 +215,7 @@ function build() {
     entrance?.stop();
     layer.destroyChildren();
     nodes.clear();
+    tableNodes.clear();
 
     const zoneMode = props.activeKey !== null;
 
@@ -249,9 +263,13 @@ function build() {
             ...markStyle(seat, { x, y }, radius),
         });
 
-        circle.on("click tap", (event) => onSeat(event, seat));
-        circle.on("mouseenter", (event) => enter(event, seat, circle));
-        circle.on("mouseleave", () => leave(seat, circle));
+        if (seat.table) {
+            circle.listening(false);
+        } else {
+            circle.on("click tap", (event) => onSeat(event, seat));
+            circle.on("mouseenter", (event) => enter(event, seat, circle));
+            circle.on("mouseleave", () => leave(seat, circle));
+        }
 
         dots.add(circle, mark);
         nodes.set(`${seat.key}:${seat.id}`, { circle, mark, seat, base: radius, size, center: { x, y } });
@@ -262,8 +280,11 @@ function build() {
 
     for (const label of withoutOverlaps(visibleLabels.value, (label) => labelBox(label, zoneMode))) addRowLabel(areas, label, zoneMode);
 
+    const tables = new Konva.Group();
+    for (const table of splitTables(visibleSeats.value).tables) addTable(tables, table, zoneMode);
+
     rings = new Konva.Group({ listening: false });
-    layer.add(areas, dots, pills, rings);
+    layer.add(areas, tables, dots, pills, rings);
     fit();
     animateEntrance();
 }
@@ -523,6 +544,126 @@ function addObject(group, object) {
     group.add(box);
 }
 
+// La mesa se dibuja entre sus sillas y recibe el toque en toda su huella:
+// tocar cualquiera de sus sillas también elige la mesa.
+function addTable(group, table, zoneMode) {
+    const size = zoneMode ? 1 : (table.chairs[0].size ?? 1);
+    const chairRadius = zoneMode ? RADIUS_ZONE : RADIUS_MAP * size;
+    const body = tableBody(table.chairs.map(position), chairRadius, table.chairs[0].tableShape);
+    const reachAround = (cx, cy) =>
+        function hitFunc(context, node) {
+            context.beginPath();
+            context.arc(cx, cy, body.reach, 0, Math.PI * 2);
+            context.closePath();
+            context.fillStrokeShape(node);
+        };
+    const common = { x: body.x, y: body.y, name: "seat", perfectDrawEnabled: false, shadowForStrokeEnabled: false };
+    const shape =
+        body.shape === "rect"
+            ? new Konva.Rect({
+                  ...common,
+                  width: body.width,
+                  height: body.height,
+                  offsetX: body.width / 2,
+                  offsetY: body.height / 2,
+                  rotation: body.rotation,
+                  cornerRadius: Math.min(body.width, body.height) * 0.2,
+                  hitFunc: reachAround(body.width / 2, body.height / 2),
+              })
+            : new Konva.Circle({ ...common, radius: body.radius, hitFunc: reachAround(0, 0) });
+    const inner = body.shape === "rect" ? Math.min(body.width, body.height) : body.radius * 2;
+    const fontSize = Math.max(3, Math.min(inner * 0.42, (inner * 1.5) / Math.max(2, String(table.id).length)));
+    const label = new Konva.Text({
+        x: body.x - inner,
+        y: body.y - fontSize * 0.5,
+        width: inner * 2,
+        text: String(table.id),
+        align: "center",
+        fontSize,
+        fontStyle: "bold",
+        listening: false,
+    });
+
+    shape.setAttrs(tableAttrs(table, size));
+    label.setAttrs(tableLabelAttrs(table));
+    shape.on("click tap", (event) => onTable(event, table));
+    shape.on("mouseenter", (event) => enterTable(event, table, shape));
+    shape.on("mouseleave", () => leave(null, shape));
+
+    group.add(shape, label);
+    tableNodes.set(`${table.key}:${table.id}`, { shape, label, table, size });
+}
+
+function unitOf(table) {
+    return tableUnit(table, (seat) => latest(seat).status);
+}
+
+function tableAttrs(table, size) {
+    const unit = unitOf(table);
+    const colors = colorsFor(unit);
+    const chosen = isSelected(unit);
+    const status = SEAT_STATUS[unit.status] ?? SEAT_STATUS.no_disponible;
+    const available = unit.status === "disponible";
+
+    return {
+        fill: chosen ? colors.selected : available ? colors.available : status.fill,
+        stroke: chosen ? colors.glow : available ? "#ffffff" : (status.stroke ?? "#94a3b8"),
+        strokeWidth: 1.5 * Math.sqrt(size),
+        dash: unit.status === "en_proceso" ? [3, 2] : [],
+        shadowEnabled: chosen,
+        shadowColor: colors.selected,
+        shadowBlur: 12 * Math.sqrt(size),
+        shadowOpacity: 0.65,
+    };
+}
+
+function tableLabelAttrs(table) {
+    const unit = unitOf(table);
+    const colors = colorsFor(unit);
+    const chosen = isSelected(unit);
+
+    return {
+        fill: chosen ? colors.selectedText : unit.status === "disponible" ? colors.availableText : (SEAT_STATUS[unit.status] ?? SEAT_STATUS.no_disponible).text,
+        visible: seatMode(),
+    };
+}
+
+function onTable(event, table) {
+    event.cancelBubble = true;
+
+    if (!seatMode()) {
+        mapTap();
+        return;
+    }
+
+    const id = `${table.key}:${table.id}`;
+    const now = Date.now();
+    if (lastTap.id === id && now - lastTap.at < 400) return;
+    lastTap = { id, at: now };
+
+    const unit = unitOf(table);
+    if (props.readonly || unit.status !== "disponible" || !props.zones[table.key]?.available) return;
+
+    emit("toggle", unit);
+
+    const shape = tableNodes.get(id)?.shape;
+    if (shape && !isSelected(unit) && !reduceMotion) {
+        shape.scale({ x: 1.2, y: 1.2 });
+        shape.to({ scaleX: 1, scaleY: 1, duration: 0.5, easing: Konva.Easings.ElasticEaseOut });
+    }
+}
+
+function enterTable(event, table, shape) {
+    const unit = unitOf(table);
+    const picking = seatMode();
+    const clickable = picking && !props.readonly && props.zones[table.key]?.available && unit.status === "disponible";
+    stage.container().style.cursor = clickable ? "pointer" : picking ? "default" : "zoom-in";
+
+    if (clickable && !reduceMotion) shape.to({ scaleX: 1.08, scaleY: 1.08, duration: 0.15 });
+
+    emit("hover", { seat: unit, zoneMode: picking, clientX: event.evt?.clientX ?? 0, clientY: event.evt?.clientY ?? 0 });
+}
+
 function latest(seat) {
     return index.value.get(`${seat.key}:${seat.id}`) ?? seat;
 }
@@ -533,6 +674,11 @@ function paint() {
         const current = latest(seat);
         circle.setAttrs(seatAttrs(current, base, zoneMode, size));
         mark.setAttrs(markStyle(current, center, base));
+    }
+
+    for (const { shape, label, table, size } of tableNodes.values()) {
+        shape.setAttrs(tableAttrs(table, size));
+        label.setAttrs(tableLabelAttrs(table));
     }
 
     showSeatedPills();

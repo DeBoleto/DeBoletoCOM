@@ -16,6 +16,25 @@
                     :key="`label-text-${label.x}-${label.y}-${label.name}`"
                     :config="labelTextConfig(label)"
                 />
+                <template v-for="item in tableItems" :key="`table-${item.id}`">
+                    <v-rect
+                        v-if="item.body.shape === 'rect'"
+                        :config="tableConfig(item)"
+                        @click="onSeat(item.unit)"
+                        @tap="onSeat(item.unit)"
+                        @mouseenter="(event) => enter(event, item.unit)"
+                        @mouseleave="leave"
+                    />
+                    <v-circle
+                        v-else
+                        :config="tableConfig(item)"
+                        @click="onSeat(item.unit)"
+                        @tap="onSeat(item.unit)"
+                        @mouseenter="(event) => enter(event, item.unit)"
+                        @mouseleave="leave"
+                    />
+                    <v-text :config="tableTextConfig(item)" />
+                </template>
                 <template v-if="dots">
                     <v-circle
                         v-for="seat in seats"
@@ -54,15 +73,15 @@
         </v-stage>
         <div class="visually-hidden">
             <button
-                v-for="seat in seats"
-                :key="seat.id"
+                v-for="seat in units"
+                :key="seat.table ?? seat.id"
                 type="button"
                 :disabled="seat.status !== 'disponible'"
                 :aria-pressed="seat.status === 'disponible' ? isSelected(seat) : undefined"
-                :aria-label="`${seat.id}, ${statusLabel(seat.status)}`"
+                :aria-label="seat.table ? `Mesa ${seat.table}, ${seat.chairs} sillas, ${statusLabel(seat.status)}` : `${seat.id}, ${statusLabel(seat.status)}`"
                 @click="onSeat(seat)"
             >
-                {{ seat.id }}
+                {{ seat.table ?? seat.id }}
             </button>
         </div>
     </div>
@@ -72,6 +91,7 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { registerKonva } from "./registerKonva.js";
 import { SEAT_GAP, SEAT_STATUS, seatShape, stageBarStyle, stageTextStyle, zoneSeatColors } from "./mapTheme.js";
+import { splitTables, tableBody, tableUnit } from "./tableSale.js";
 
 registerKonva();
 
@@ -261,6 +281,25 @@ const stageBarTextConfig = computed(() => {
 
 const showSeatText = computed(() => !dots.value || dotRadius.value * 2 >= 13);
 
+// Mesas que se venden completas: se dibuja la mesa entre sus sillas y es lo
+// que se toca (en toda su huella); las sillas quedan solo de dibujo.
+const tableItems = computed(() => {
+    const chairRadius = dots.value ? dotRadius.value : (SEAT_H * props.zoom) / 2;
+    const shapes = Object.fromEntries((props.section.tables ?? []).map((table) => [String(table.id), table.shape]));
+
+    return splitTables(seats.value).tables.map((table) => ({
+        id: table.id,
+        unit: tableUnit(table),
+        body: tableBody(
+            table.chairs.map((seat) => ({ x: toX(seat.x), y: toY(seat.y) })),
+            chairRadius,
+            shapes[String(table.id)] ?? "round",
+        ),
+    }));
+});
+
+const units = computed(() => [...splitTables(seats.value).loose, ...tableItems.value.map((item) => item.unit)]);
+
 function toX(x) {
     return (x - bounds.value.minX) * scale.value + margin.value;
 }
@@ -348,9 +387,69 @@ function labelTextConfig(label) {
     };
 }
 
+function tableConfig({ unit, body }) {
+    const chosen = isSelected(unit);
+    const available = unit.status === "disponible";
+    const hovered = hoveredId.value === unit.table && available;
+    const status = SEAT_STATUS[unit.status] ?? SEAT_STATUS.no_disponible;
+    const grow = hovered ? 1.06 : 1;
+    const rect = body.shape === "rect";
+    const hitX = rect ? body.width / 2 : 0;
+    const hitY = rect ? body.height / 2 : 0;
+
+    return {
+        x: body.x,
+        y: body.y,
+        ...(rect
+            ? {
+                  width: body.width,
+                  height: body.height,
+                  offsetX: body.width / 2,
+                  offsetY: body.height / 2,
+                  rotation: body.rotation,
+                  cornerRadius: Math.min(body.width, body.height) * 0.2,
+              }
+            : { radius: body.radius }),
+        scaleX: grow,
+        scaleY: grow,
+        fill: chosen ? palette.value.selected : available ? palette.value.available : status.fill,
+        stroke: chosen ? palette.value.glow : hovered ? palette.value.hover : available ? "#ffffff" : (status.stroke ?? "#94a3b8"),
+        strokeWidth: chosen ? Math.max(2, dotRadius.value * 0.2) : 1.5,
+        dash: unit.status === "en_proceso" ? [3, 2] : undefined,
+        shadowColor: chosen ? palette.value.glow : "#0f172a",
+        shadowBlur: chosen ? dotRadius.value * 1.6 : hovered ? 8 : 0,
+        shadowOpacity: chosen ? 0.75 : 0.25,
+        hitFunc(context, shape) {
+            context.beginPath();
+            context.arc(hitX, hitY, body.reach, 0, Math.PI * 2);
+            context.closePath();
+            context.fillStrokeShape(shape);
+        },
+    };
+}
+
+function tableTextConfig({ id, unit, body }) {
+    const inner = body.shape === "rect" ? Math.min(body.width, body.height) : body.radius * 2;
+    const fontSize = Math.max(8, Math.min(inner * 0.42, (inner * 1.5) / Math.max(2, String(id).length)));
+    const chosen = isSelected(unit);
+
+    return {
+        x: body.x - inner,
+        y: body.y - fontSize * 0.5,
+        width: inner * 2,
+        text: String(id),
+        align: "center",
+        fontSize,
+        fontStyle: "bold",
+        fill: chosen ? palette.value.selectedText : unit.status === "disponible" ? palette.value.availableText : (SEAT_STATUS[unit.status] ?? SEAT_STATUS.no_disponible).text,
+        listening: false,
+    };
+}
+
 function seatConfig(seat) {
     const selected = isSelected(seat);
     return {
+        listening: !seat.table,
         x: toX(seat.x) - (SEAT_W * props.zoom) / 2,
         y: toY(seat.y) - (SEAT_H * props.zoom) / 2,
         width: SEAT_W * props.zoom,
@@ -372,6 +471,7 @@ function dotConfig(seat) {
     const outline = !selected && !available ? SEAT_STATUS[seat.status]?.stroke : null;
 
     return {
+        listening: !seat.table,
         x: toX(seat.x),
         y: toY(seat.y),
         radius: dotRadius.value * grow,
@@ -387,7 +487,7 @@ function dotConfig(seat) {
 }
 
 function seatTextConfig(seat) {
-    if (isGap(seat)) return { visible: false, listening: false };
+    if (isGap(seat) || seat.table) return { visible: false, listening: false };
 
     if (!dots.value) {
         const fontSize = 9 * props.zoom;
@@ -457,7 +557,7 @@ function resetCursor(event) {
 
 function enter(event, seat) {
     setCursor(event, seat);
-    hoveredId.value = seat.id;
+    hoveredId.value = seat.table ?? seat.id;
     emit("hover", { seat, clientX: event.evt?.clientX ?? 0, clientY: event.evt?.clientY ?? 0 });
 }
 

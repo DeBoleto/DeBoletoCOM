@@ -231,6 +231,7 @@ export function venueSeats(sections, statusFor) {
 
     return seatedSections(sections).flatMap((section) => {
         const place = sectionPlacer(section, offsets[section.key] ?? { x: 0, y: 0 }, placed);
+        const shapes = Object.fromEntries((section.tables ?? []).map((table) => [String(table.id), table.shape]));
 
         return section.rows.flatMap((row) =>
             row.seats.map((seat) => {
@@ -242,6 +243,7 @@ export function venueSeats(sections, statusFor) {
                     fila: row.fila,
                     // Silla de una mesa que se vende completa (tableSale.js).
                     table: seat.table ?? null,
+                    tableShape: seat.table ? (shapes[String(seat.table)] ?? "round") : null,
                     x: point.x,
                     y: point.y,
                     size: point.size,
