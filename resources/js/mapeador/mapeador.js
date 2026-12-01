@@ -231,6 +231,7 @@ var HTML = `<div class="app">
     <button class="btn" id="nums">Números</button>
     <button class="btn" id="open" title="Abrir el XML de un mapa">Abrir XML</button>
         <button class="btn" id="xml">Ver XML</button>
+    <button class="btn" id="xmldl" title="Descargar el XML del mapa" aria-label="Descargar el XML del mapa">⬇ XML</button>
     <button class="btn" id="pv" title="Así lo verá quien compra">👁 Vista previa</button>
     <button class="btn" id="web" hidden>Ver en DeBoleto</button>
     <div class="sep"></div>
@@ -261,7 +262,7 @@ var HTML = `<div class="app">
 
 <div id="tipbox"></div>
 <div id="toast"><span id="toastmsg"></span><button id="toastbtn"></button></div>
-<div class="modal" id="modal"><div class="box"><div class="hd"><h3>XML del mapa (formato v2 del admin)</h3><button class="btn sm" id="xmlcopy">Copiar</button><button class="btn sm" id="xmlclose">Cerrar</button></div><textarea id="xmlta" readonly></textarea></div></div>
+<div class="modal" id="modal"><div class="box"><div class="hd"><h3>XML del mapa (formato v2 del admin)</h3><button class="btn sm" id="xmlcopy">Copiar</button><button class="btn sm" id="xmldl2">Descargar</button><button class="btn sm" id="xmlclose">Cerrar</button></div><textarea id="xmlta" readonly></textarea></div></div>
 <div class="modal" id="openmodal"><div class="box"><div class="hd"><h3>Abrir un mapa existente</h3><button class="btn sm" id="openclose">Cerrar</button></div><div class="bd">
 <p>Sube el XML de un formato de escenario (el que guarda el editor anterior o el campo <code>escenario_xml</code>). Los asientos se colocan con la misma cuenta que usa DeBoletoCOM en el mapa completo.</p>
 <div class="drop" id="drop">Arrastra aquí el archivo .xml o <button class="btn sm" id="openpick">Elegir archivo</button></div>
@@ -2182,6 +2183,19 @@ function mount(host, options) {
     $("#exit").onclick = function (e) { e.preventDefault(); goTo(opts.exitUrl); };
     $("#xml").onclick = function () { $("#xmlta").value = toXml(); $("#modal").classList.add("show"); };
     $("#xmlclose").onclick = function () { $("#modal").classList.remove("show"); };
+    // Descarga el XML tal como se guardaría (el mismo de "Ver XML"), con el nombre del mapa.
+    function downloadXml() {
+        var name = String(opts.title || doc.name || "mapa").normalize("NFD").replace(/[\u0300-\u036f]/g, "")
+            .replace(/[^A-Za-z0-9]+/g, "-").replace(/^-+|-+$/g, "").toLowerCase() || "mapa";
+        var url = URL.createObjectURL(new Blob([toXml()], {type: "application/xml;charset=utf-8"}));
+        var a = document.createElement("a");
+        a.href = url; a.download = name + ".xml"; a.style.display = "none";
+        document.body.appendChild(a); a.click(); a.remove();
+        setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+        toast("XML descargado: " + name + ".xml");
+    }
+    $("#xmldl").onclick = downloadXml;
+    $("#xmldl2").onclick = downloadXml;
     $("#xmlcopy").onclick = function () {
         var ta = $("#xmlta");
         var done = function () { toast("XML copiado."); };
