@@ -4,6 +4,7 @@ namespace Tests\Feature\Checkout;
 
 use App\Modules\Checkout\Events\WebPurchasePaid;
 use App\Modules\Events\Models\EventoReservaBoleto;
+use App\Modules\Orders\Enums\PaymentType;
 use App\Modules\Orders\Enums\PurchaseStatus;
 use App\Modules\Orders\Models\EventosCompras;
 use App\Modules\Payments\Contracts\PaymentGateway;
@@ -458,6 +459,93 @@ class WebCheckoutTest extends TestCase
         $this->artisan('checkout:reconcile')->assertSuccessful();
         $this->assertSame(PurchaseStatus::Rejected, $purchase->fresh()->status());
         $this->assertSame(0, EventosFuncionesBoletos::query()->count());
+    }
+
+    public function test_whole_tables_are_chosen_as_a_table_and_issued_per_chair(): void
+    {
+        $this->addTableZone();
+        $customer = $this->createCustomer();
+        $this->actingAs($customer, 'customer');
+
+        // Las sillas de una mesa completa no se eligen sueltas; las de una mesa por silla sí.
+        $this->postJson('/compra/10/asientos', ['funcion' => 20, 'seccion' => 'mesas', 'asiento' => 'M1-1', 'accion' => 'apartar'])->assertStatus(422);
+        $this->post('/compra/10/seleccion', $this->tableSelection(['M1-1']))->assertSessionHasErrors('asientos');
+
+        $this->postJson('/compra/10/asientos', ['funcion' => 20, 'seccion' => 'mesas', 'asiento' => 'M1', 'accion' => 'apartar'])
+            ->assertOk()
+            ->assertJsonPath('status', 'held');
+        $this->getJson('/compra/10/funciones/20/secciones/mesas')
+            ->assertJsonPath('statuses.M1', 'mio')
+            ->assertJsonPath('statuses.M1-3', 'mio');
+
+        $this->post('/compra/10/seleccion', $this->tableSelection(['M1', 'M2-1']))->assertRedirect('/compra/10/pago');
+        $this->post('/compra/10/pago', $this->cardPayment(), ['X-Inertia' => 'true'])->assertStatus(409);
+
+        $purchase = EventosCompras::query()->where('pk_evento_compra_tipo', PaymentType::Web->value)->sole();
+        $tickets = EventosFuncionesBoletos::query()->where('pk_evento_compra', $purchase->pk_evento_compra)->orderBy('asiento')->get();
+
+        // Como deboletox: la mesa se reparte en un boleto por silla con su parte del precio…
+        $this->assertSame(['M1-1', 'M1-2', 'M1-3', 'M1-4', 'M2-1'], $tickets->pluck('asiento')->all());
+        $this->assertEquals([400, 400, 400, 400, 1600], $tickets->pluck('precio')->map(fn ($price) => (float) $price)->all());
+        // …y queda ocupada con un boleto marcador de cortesía en otra orden.
+        $marker = EventosFuncionesBoletos::query()->where('asiento', 'M1')->sole();
+        $this->assertNotSame($purchase->pk_evento_compra, $marker->pk_evento_compra);
+        $this->assertSame(0.0, (float) $marker->precio);
+
+        $this->actingAs($this->createCustomer(['correo' => 'otra@deboleto.test']), 'customer');
+        $this->getJson('/compra/10/funciones/20/secciones/mesas')
+            ->assertJsonPath('statuses.M1', 'vendido')
+            ->assertJsonPath('statuses.M1-2', 'vendido')
+            ->assertJsonPath('statuses.M2-1', 'vendido')
+            ->assertJsonMissingPath('statuses.M2-2');
+        $this->post('/compra/10/seleccion', $this->tableSelection(['M1']))->assertSessionHas('error');
+    }
+
+    public function test_whole_tables_need_their_seats_per_table_setup(): void
+    {
+        $this->addTableZone(configured: false);
+
+        $this->actingAs($this->createCustomer(), 'customer')
+            ->post('/compra/10/seleccion', $this->tableSelection(['M1']))
+            ->assertSessionHasErrors(['asientos' => 'La mesa M1 se vende completa, pero su zona aún no tiene configurados los asientos por mesa. Intenta más tarde.']);
+    }
+
+    private function tableSelection(array $units): array
+    {
+        return ['funcion' => 20, 'secciones' => [['localidad' => 32, 'seccion' => 'mesas', 'asientos' => $units]]];
+    }
+
+    /**
+     * Zona "Mesas" del mapeador: la mesa M1 (4 sillas) se vende completa y la
+     * M2 por silla. El precio de la zona es el de la mesa completa.
+     */
+    private function addTableZone(bool $configured = true): void
+    {
+        DB::table('eventos_localidades')->insert([
+            'pk_evento_localidad' => 32, 'pk_evento' => 10, 'evento_localidad' => 'Mesas',
+            'precio' => 1600, 'comision' => 0, 'comisionWeb' => 0,
+        ]);
+
+        if ($configured) {
+            DB::table('eventos_localidades_asientos')->insert(['pk_evento_localidad' => 32, 'cantidad_asientos' => 4, 'es_numero' => 1]);
+        }
+
+        $tables = <<<'XML'
+        <section name="Mesas" section_id="mesas" locality_id="32" color="#7c3aed">
+            <rows>
+                <row y="30" fila="M1" table="M1" labels="false"><seat seat_id="M1-1" x="10"/><seat seat_id="M1-2" x="11"/></row>
+                <row y="32" fila="M1" table="M1" labels="false"><seat seat_id="M1-3" x="10"/><seat seat_id="M1-4" x="11"/></row>
+                <row y="30" fila="M2" table="M2" labels="false"><seat seat_id="M2-1" x="20"/><seat seat_id="M2-2" x="21"/></row>
+            </rows>
+            <tables>
+                <table table_id="M1" shape="round" x="10" y="31" chairs="4" sale="table" />
+                <table table_id="M2" shape="rect" x="20" y="31" chairs="2" sale="seat" />
+            </tables>
+        </section>
+    </sections>
+XML;
+
+        DB::table('view_eventos')->update(['escenario_xml' => str_replace('</sections>', $tables, $this->stageXml())]);
     }
 
     private function selection(): array

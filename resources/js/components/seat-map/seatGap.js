@@ -8,6 +8,9 @@ function seatLines(rows) {
     const vertical = new Map();
 
     for (const row of rows) {
+        // Las sillas de una mesa no son una fila: no aplica lo de no dejar huecos.
+        if (row.table) continue;
+
         if (row.orientation !== "vertical") {
             lines.push({ fila: row.fila, axis: "x", seats: row.seats });
             continue;

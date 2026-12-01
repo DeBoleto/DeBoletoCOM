@@ -267,6 +267,7 @@ import VenueCanvas from "@/components/seat-map/VenueCanvas.vue";
 import SeatTooltip from "@/components/seat-map/SeatTooltip.vue";
 import { venueAreas, venueLabels, venueMainStage, venueObjects, venueSeats } from "@/components/seat-map/venueLayout.js";
 import { seatGapMessage, seatGaps as findSeatGaps } from "@/components/seat-map/seatGap.js";
+import { asSaleUnit, selectionKeys, unitLabel, wholeTables } from "@/components/seat-map/tableSale.js";
 import { freeTickets } from "@/components/seat-map/ticketPromotion.js";
 import { zoneSeatColors } from "@/components/seat-map/seatColors.js";
 import SiteHeader from "@/components/SiteHeader.vue";
@@ -387,7 +388,7 @@ const zoneList = computed(() =>
 );
 
 const selectedKeys = computed(() =>
-    Object.entries(picks).flatMap(([key, pick]) => (isGeneral(key) ? [] : pick.seats.map((seat) => `${key}:${seat}`))),
+    Object.entries(picks).flatMap(([key, pick]) => (isGeneral(key) ? [] : selectionKeys(sectionByKey(key), key, pick.seats))),
 );
 
 const tooltip = computed(() => {
@@ -410,11 +411,14 @@ const tooltip = computed(() => {
     const mine = selectedKeys.value.includes(`${hover.seat.key}:${hover.seat.id}`);
     const available = hover.seat.status === "disponible";
 
+    const table = hover.seat.table ? wholeTables(section).get(hover.seat.table) : null;
+
     return {
         zone: section.name,
         color: zoneColor(section),
-        row: hover.seat.fila ?? null,
-        seat: hover.seat.id,
+        row: table ? hover.seat.table : hover.seat.fila ?? null,
+        seat: table ? table.length : hover.seat.id,
+        ...(table ? { rowCaption: "Mesa", seatCaption: "Sillas" } : {}),
         status: mine ? "Tu selección" : available ? "" : STATUS_LABEL[hover.seat.status] ?? hover.seat.status,
         detail: available || mine ? money(infos[section.key]?.price ?? sectionPrice(section)) : "",
     };
@@ -453,8 +457,10 @@ const groups = computed(() =>
                         id: `${key}:${seat ?? `ga-${index}`}`,
                         seat,
                         index,
-                        label: seat ? `Asiento ${seat}` : `Boleto ${index + 1}`,
-                        sub: seat && rows[seat] ? `Fila ${rows[seat]}` : general ? "Acceso general" : "",
+                        ...unitLabel(section, seat, {
+                            label: seat ? `Asiento ${seat}` : `Boleto ${index + 1}`,
+                            sub: seat && rows[seat] ? `Fila ${rows[seat]}` : general ? "Acceso general" : "",
+                        }),
                         specialKey,
                         specialsAllowed,
                         special,
@@ -657,7 +663,8 @@ async function pickSeat(seat) {
         else showRules(seat.key);
     }
 
-    await toggleSeat(seat);
+    // En una mesa que se vende completa se elige la mesa, no la silla.
+    await toggleSeat(asSaleUnit(seat));
 }
 
 function showRules(key) {

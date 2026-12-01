@@ -62,6 +62,7 @@ import BoIcon from "./BoIcon.vue";
 import VenueCanvas from "@/components/seat-map/VenueCanvas.vue";
 import SeatTooltip from "@/components/seat-map/SeatTooltip.vue";
 import { venueAreas, venueLabels, venueMainStage, venueObjects, venueSeats } from "@/components/seat-map/venueLayout.js";
+import { wholeTables } from "@/components/seat-map/tableSale.js";
 
 /**
  * Mapa completo del recinto para taquilla y administración: todas las zonas
@@ -127,12 +128,14 @@ const tooltip = computed(() => {
     }
 
     const mine = props.selectedKeys.includes(`${current.seat.key}:${current.seat.id}`);
+    const table = current.seat.table ? wholeTables(sections.value.find((section) => section.key === current.seat.key)).get(current.seat.table) : null;
 
     return {
         zone: zone.name,
         color: zone.color,
-        row: current.seat.fila ?? null,
-        seat: current.seat.id,
+        row: table ? current.seat.table : current.seat.fila ?? null,
+        seat: table ? table.length : current.seat.id,
+        ...(table ? { rowCaption: "Mesa", seatCaption: "Sillas" } : {}),
         status: mine ? "Seleccionado" : STATUS_LABEL[current.seat.status] ?? "",
         hint: !props.readonly && current.seat.status === "disponible" && !mine ? "Disponible" : "",
     };

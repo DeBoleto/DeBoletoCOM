@@ -7,6 +7,7 @@ use App\Modules\BoxOffice\Policies\BoxOfficeAbilities;
 use App\Modules\BoxOffice\Services\Checkout\BoxOfficeSeatHolds;
 use App\Modules\BoxOffice\Services\Checkout\SaleCatalog;
 use App\Modules\BoxOffice\Services\Checkout\SeatAvailability;
+use App\Support\StageTables;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
@@ -60,10 +61,11 @@ class StageVenueController extends Controller
                 $statusesByLocality[$locality->pk_evento_localidad] = $known;
             }
 
-            $known = $statusesByLocality[$locality->pk_evento_localidad];
+            $known = StageTables::spreadStatuses($section, $statusesByLocality[$locality->pk_evento_localidad]);
 
             $seats = collect($section['rows'])->flatMap(fn (array $row) => $row['seats']);
-            $statuses = $seats->mapWithKeys(fn (array $seat) => isset($known[$seat['id']]) ? [$seat['id'] => $known[$seat['id']]] : [])->all();
+            $statuses = collect([...$seats->pluck('id'), ...array_keys(StageTables::wholeTables($section))])
+                ->mapWithKeys(fn ($id) => isset($known[$id]) ? [$id => $known[$id]] : [])->all();
 
             $zones[$section['key']] = [
                 'remaining' => $seats->filter(fn (array $seat) => ($seat['selectable'] ?? true) && ! isset($statuses[$seat['id']]))->count(),

@@ -17,9 +17,10 @@ use App\Modules\Checkout\Support\WebCart;
 use App\Modules\Checkout\Support\WebCartStore;
 use App\Modules\Checkout\Tracking\MetaTracker;
 use App\Modules\Events\Models\EventosLocalidades;
-use App\Modules\Events\Support\EventPromotions;
 use App\Modules\Events\Models\Views\EventoVista;
+use App\Modules\Events\Support\EventPromotions;
 use App\Modules\Users\Models\Usuarios;
+use App\Support\StageTables;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -130,6 +131,8 @@ class SeatsController extends Controller
             foreach ($this->holds->heldBy($evento, $funcion, $locality->evento_localidad, $owner) as $seat) {
                 $statuses[$seat] ??= 'mio';
             }
+
+            $statuses = StageTables::spreadStatuses($section, $statuses);
         }
 
         $volume = $this->catalog->volumeDiscount($locality);
@@ -167,8 +170,8 @@ class SeatsController extends Controller
         [$section, $locality] = $this->resolveSection($event, $request->validated('seccion'));
         $seat = $request->validated('asiento');
 
-        $valid = collect($section['rows'])->flatMap(fn (array $row) => $row['seats'])
-            ->contains(fn (array $candidate) => $candidate['id'] === $seat && ($candidate['selectable'] ?? true));
+        // Un asiento suelto o una mesa que se vende completa.
+        $valid = StageTables::isUnit($section, $seat);
 
         abort_unless($valid && $section['capacity'] === null, 422, 'Ese asiento no existe en la sección.');
 

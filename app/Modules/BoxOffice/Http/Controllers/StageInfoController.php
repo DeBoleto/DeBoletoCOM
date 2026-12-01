@@ -8,6 +8,7 @@ use App\Modules\BoxOffice\Services\Checkout\BoxOfficeSeatHolds;
 use App\Modules\BoxOffice\Services\Checkout\SaleCatalog;
 use App\Modules\BoxOffice\Services\Checkout\SeatAvailability;
 use App\Modules\Events\Models\EventosLocalidades;
+use App\Support\StageTables;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
@@ -48,7 +49,7 @@ class StageInfoController extends Controller
                 : null,
             'statuses' => $generalAdmission
                 ? (object) []
-                : (object) $this->statuses($catalog, $holds, $evento, $functionId, $locality),
+                : (object) StageTables::spreadStatuses($section, $this->statuses($catalog, $holds, $evento, $functionId, $locality)),
         ]);
     }
 

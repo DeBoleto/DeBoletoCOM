@@ -45,11 +45,16 @@ class StageMapParser
         foreach ($xml->sections->section as $section) {
             $localityId = (string) $section['locality_id'];
             $rows = [];
+            $tables = self::tables($section);
+            $chairs = [];
 
             if (isset($section->rows)) {
                 foreach ($section->rows->row as $row) {
                     $seats = [];
                     $rowY = (int) $row['y'];
+                    $tableId = trim((string) ($row['table'] ?? ''));
+                    // Sillas de una mesa que se vende completa: lo que se elige es la mesa.
+                    $wholeTable = $tableId !== '' && ($tables[$tableId]['sale'] ?? 'seat') === 'table' ? $tableId : null;
 
                     foreach ($row->seat as $seat) {
                         $seatId = (string) $seat['seat_id'];
@@ -62,7 +67,13 @@ class StageMapParser
                             ...self::exactPosition($seat),
                             'status' => $accessible ? 'no_disponible' : $statusFor($seatIndex),
                             'selectable' => ! $accessible,
+                            ...($wholeTable !== null ? ['table' => $wholeTable] : []),
                         ];
+
+                        if ($tableId !== '' && ! $accessible) {
+                            $chairs[$tableId][] = $seatId;
+                        }
+
                         $seatIndex++;
                     }
 
@@ -71,6 +82,7 @@ class StageMapParser
                         'fila' => (string) $row['fila'],
                         'orientation' => (string) $row['orientation'] === 'vertical' ? 'vertical' : 'horizontal',
                         'seats' => $seats,
+                        ...($tableId !== '' ? ['table' => $tableId] : []),
                     ];
                 }
             }
@@ -130,6 +142,10 @@ class StageMapParser
                 'stage' => $stage,
                 'labels' => $labels,
                 'rows' => $rows,
+                'tables' => array_values(array_filter(array_map(
+                    fn (array $table) => $table + ['seats' => $chairs[$table['id']] ?? []],
+                    $tables,
+                ), fn (array $table) => $table['seats'] !== [])),
                 'capacity' => isset($section['capacity']) ? (int) $section['capacity'] : null,
                 // web="false": la sección solo se vende en taquilla.
                 'web' => strtolower(trim((string) ($section['web'] ?? ''))) !== 'false',
@@ -151,6 +167,38 @@ class StageMapParser
             'objects' => self::objects($xml),
             'sections' => $sections,
         ];
+    }
+
+    /**
+     * Mesas de la sección (<tables>, las escribe el editor de mapas): forma,
+     * sillas y si se venden por silla ("seat") o completas ("table").
+     *
+     * @return array<string, array{id: string, shape: string, chairs: int, sale: string}>
+     */
+    private static function tables(SimpleXMLElement $section): array
+    {
+        $tables = [];
+
+        if (! isset($section->tables)) {
+            return $tables;
+        }
+
+        foreach ($section->tables->table as $table) {
+            $id = trim((string) $table['table_id']);
+
+            if ($id === '') {
+                continue;
+            }
+
+            $tables[$id] = [
+                'id' => $id,
+                'shape' => (string) $table['shape'] === 'rect' ? 'rect' : 'round',
+                'chairs' => (int) $table['chairs'],
+                'sale' => (string) $table['sale'] === 'table' ? 'table' : 'seat',
+            ];
+        }
+
+        return $tables;
     }
 
     /**

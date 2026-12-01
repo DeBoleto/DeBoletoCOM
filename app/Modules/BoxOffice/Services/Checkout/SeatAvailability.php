@@ -77,14 +77,25 @@ class SeatAvailability
     }
 
     /**
+     * Una mesa ("M1") está ocupada si ya tiene su boleto marcador o cualquiera
+     * de sus sillas ("M1-1", "M1-2"…).
+     *
      * @param  list<string>  $seats
      */
     private function anySeatTaken(CheckoutState $state, int $localityId, array $seats): bool
     {
+        $tables = array_values(array_filter($seats, fn (string $seat) => ! str_contains($seat, '-')));
+
         return EventosFuncionesBoletos::query()
             ->where('pk_evento', $state->eventId)
             ->deFuncionYLocalidad($state->functionId, $localityId)
-            ->whereIn('asiento', $seats)
+            ->where(function ($query) use ($seats, $tables) {
+                $query->whereIn('asiento', $seats);
+
+                foreach ($tables as $table) {
+                    $query->orWhere('asiento', 'like', addcslashes($table, '%_\\').'-%');
+                }
+            })
             ->exists();
     }
 }

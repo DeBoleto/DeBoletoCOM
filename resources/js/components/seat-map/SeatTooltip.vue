@@ -3,11 +3,11 @@
         <div class="seat-tip" :class="{ 'seat-tip--below': below }" :style="position" aria-hidden="true">
             <div v-if="hasPlace" class="seat-tip-place">
                 <div class="seat-tip-cell">
-                    <span class="seat-tip-caption">Fila</span>
+                    <span class="seat-tip-caption">{{ rowCaption }}</span>
                     <strong class="seat-tip-value">{{ row ?? "—" }}</strong>
                 </div>
                 <div class="seat-tip-cell">
-                    <span class="seat-tip-caption">Asiento</span>
+                    <span class="seat-tip-caption">{{ seatCaption }}</span>
                     <strong class="seat-tip-value">{{ seat ?? "—" }}</strong>
                 </div>
             </div>
@@ -41,6 +41,9 @@ const props = defineProps({
     status: { type: String, default: "" },
     detail: { type: String, default: "" },
     hint: { type: String, default: "" },
+    // En una mesa que se vende completa: "Mesa" y "Sillas".
+    rowCaption: { type: String, default: "Fila" },
+    seatCaption: { type: String, default: "Asiento" },
 });
 
 const FALLBACK = "#be3455";

@@ -82,6 +82,11 @@ class SeatGapRule
         $vertical = [];
 
         foreach ($rows as $row) {
+            // Las sillas de una mesa no son una fila: no aplica lo de no dejar huecos.
+            if (isset($row['table'])) {
+                continue;
+            }
+
             if (($row['orientation'] ?? 'horizontal') !== 'vertical') {
                 $lines[] = ['fila' => (string) $row['fila'], 'axis' => 'x', 'seats' => $row['seats']];
 

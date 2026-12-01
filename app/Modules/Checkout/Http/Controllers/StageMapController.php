@@ -12,6 +12,7 @@ use App\Modules\Checkout\Support\WebCartStore;
 use App\Modules\Checkout\Tracking\MetaTracker;
 use App\Modules\Events\Models\EventosLocalidades;
 use App\Modules\Events\Support\EventPromotions;
+use App\Support\StageTables;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -122,14 +123,14 @@ class StageMapController extends Controller
             }
 
             $statusesByLocality[$locality->pk_evento_localidad] ??= $this->localityStatuses($evento, $funcion, $locality, $owner);
-            $known = $statusesByLocality[$locality->pk_evento_localidad];
+            $known = StageTables::spreadStatuses($section, $statusesByLocality[$locality->pk_evento_localidad]);
 
             $seats = collect($section['rows'])->flatMap(fn (array $row) => $row['seats']);
             $statuses = [];
 
-            foreach ($seats as $seat) {
-                if (isset($known[$seat['id']])) {
-                    $statuses[$seat['id']] = $known[$seat['id']];
+            foreach ([...$seats->pluck('id'), ...array_keys(StageTables::wholeTables($section))] as $id) {
+                if (isset($known[$id])) {
+                    $statuses[$id] = $known[$id];
                 }
             }
 

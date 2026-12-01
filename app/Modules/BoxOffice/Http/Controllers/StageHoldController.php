@@ -7,6 +7,7 @@ use App\Modules\BoxOffice\Policies\BoxOfficeAbilities;
 use App\Modules\BoxOffice\Services\Checkout\BoxOfficeSeatHolds;
 use App\Modules\BoxOffice\Services\Checkout\SaleCatalog;
 use App\Modules\Checkout\Exceptions\CheckoutException;
+use App\Support\StageTables;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
@@ -39,8 +40,8 @@ class StageHoldController extends Controller
         abort_if($section === null || $locality === null, 404);
 
         $seat = $validated['asiento'];
-        $valid = collect($section['rows'])->flatMap(fn (array $row) => $row['seats'])
-            ->contains(fn (array $candidate) => (string) $candidate['id'] === $seat && ($candidate['selectable'] ?? true));
+        // Un asiento suelto o una mesa que se vende completa.
+        $valid = StageTables::isUnit($section, $seat);
 
         abort_unless($valid && $section['capacity'] === null, 422, 'Ese asiento no existe en la sección.');
 

@@ -6,6 +6,7 @@ use App\Modules\BoxOffice\Services\Checkout\TicketLine;
 use App\Modules\Checkout\Support\WebCart;
 use App\Modules\Events\Models\EventosLocalidades;
 use App\Modules\Events\Models\Views\EventoVista;
+use App\Support\StageTables;
 use Illuminate\Support\Collection;
 
 /**
@@ -70,7 +71,8 @@ class StageView
                 : $sections->first(fn (array $candidate) => (int) $candidate['localityId'] === $line->localityId
                     && ($generalAdmission
                         ? $candidate['capacity'] !== null
-                        : collect($candidate['rows'])->flatMap(fn (array $row) => $row['seats'])->contains('id', $line->seat)));
+                        : collect($candidate['rows'])->flatMap(fn (array $row) => $row['seats'])->contains('id', $line->seat)
+                            || array_key_exists($line->seat, StageTables::wholeTables($candidate))));
 
             if ($section === null) {
                 continue;

@@ -240,6 +240,8 @@ export function venueSeats(sections, statusFor) {
                     key: section.key,
                     id: seat.id,
                     fila: row.fila,
+                    // Silla de una mesa que se vende completa (tableSale.js).
+                    table: seat.table ?? null,
                     x: point.x,
                     y: point.y,
                     size: point.size,

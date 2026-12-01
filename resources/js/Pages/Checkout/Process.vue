@@ -350,6 +350,7 @@ import CartPanel from "@/components/checkout/process/CartPanel.vue";
 import RaceParticipants from "@/components/checkout/process/RaceParticipants.vue";
 import { getJson, money, postJson } from "@/components/checkout/api.js";
 import { seatGapMessage, seatGaps as findSeatGaps } from "@/components/seat-map/seatGap.js";
+import { asSaleUnit, selectionKeys, unitLabel, wholeTables } from "@/components/seat-map/tableSale.js";
 import { freeTickets, promotionSequence } from "@/components/seat-map/ticketPromotion.js";
 import { realtimeEnabled, useSeatUpdates } from "@/composables/useSeatUpdates.js";
 
@@ -444,7 +445,7 @@ const zones = computed(() =>
 
 const badges = computed(() => Object.fromEntries(sections.value.map((section) => [section.key, countFor(section.key)])));
 
-const selectedKeys = computed(() => readPick(activeKey.value).seats.map((seat) => `${activeKey.value}:${seat}`));
+const selectedKeys = computed(() => selectionKeys(activeSection.value, activeKey.value, readPick(activeKey.value).seats));
 
 const seatRows = computed(() => {
     const rows = {};
@@ -475,11 +476,14 @@ const tooltip = computed(() => {
     if (!seat || !activeInfo.value) return null;
     const mine = selectedKeys.value.includes(`${activeKey.value}:${seat.id}`);
 
+    const table = seat.table ? wholeTables(activeSection.value).get(seat.table) : null;
+
     return {
         zone: activeSection.value?.name ?? "",
         color: activeSection.value ? zoneColor(activeSection.value) : "",
-        row: seatRows.value[seat.id] ?? null,
-        seat: seat.id,
+        row: table ? seat.table : seatRows.value[seat.id] ?? null,
+        seat: table ? table.length : seat.id,
+        ...(table ? { rowCaption: "Mesa", seatCaption: "Sillas" } : {}),
         status: mine ? "Tu selección" : seat.status === "disponible" ? "" : STATUS_LABEL[seat.status] ?? seat.status,
         detail: seat.status === "disponible" || mine ? money(activeInfo.value.price) : "",
     };
@@ -588,8 +592,10 @@ function mapGroups() {
                         id: `${key}:${seat ?? `ga-${index}`}`,
                         seat,
                         index,
-                        label: seat ?? `Boleto ${index + 1}`,
-                        sub: seat && rows[seat] ? `Fila ${rows[seat]}` : general ? "Acceso general" : "",
+                        ...unitLabel(section, seat, {
+                            label: seat ?? `Boleto ${index + 1}`,
+                            sub: seat && rows[seat] ? `Fila ${rows[seat]}` : general ? "Acceso general" : "",
+                        }),
                         specialKey,
                         specialsAllowed,
                         special,
@@ -794,7 +800,9 @@ function setQuantity(key, value) {
     }
 }
 
-async function toggleSeat(seat) {
+async function toggleSeat(picked) {
+    // En una mesa que se vende completa se elige la mesa, no la silla.
+    const seat = asSaleUnit(picked);
     const key = activeKey.value;
     const pick = pickFor(key);
 

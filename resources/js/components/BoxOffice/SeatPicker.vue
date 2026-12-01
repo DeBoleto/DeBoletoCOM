@@ -130,6 +130,7 @@ import QuantityStepper from "./QuantityStepper.vue";
 import VenueMap from "./VenueMap.vue";
 import BoIcon from "./BoIcon.vue";
 import { SEAT_STATUS, zoneSeatColors } from "@/components/seat-map/seatColors.js";
+import { asSaleUnit, selectionKeys } from "@/components/seat-map/tableSale.js";
 import { money } from "./format.js";
 import { realtimeEnabled, useSeatUpdates } from "@/composables/useSeatUpdates.js";
 
@@ -220,7 +221,7 @@ const badges = computed(() =>
 );
 
 const selectedKeys = computed(() =>
-    Object.entries(picks).flatMap(([key, pick]) => (isGeneral(infos[key]) ? [] : pick.seats.map((seat) => `${key}:${seat}`))),
+    Object.entries(picks).flatMap(([key, pick]) => (isGeneral(infos[key]) ? [] : selectionKeys(props.stage?.sections.find((section) => section.key === key), key, pick.seats))),
 );
 
 const seatStatuses = computed(() =>
@@ -360,7 +361,8 @@ function pickSeat(seat) {
         load(seat.key);
     }
 
-    toggleSeat(seat);
+    // En una mesa que se vende completa se elige la mesa, no la silla.
+    toggleSeat(asSaleUnit(seat));
 }
 
 async function loadVenue({ keep = false } = {}) {

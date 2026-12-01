@@ -2,8 +2,10 @@
 
 namespace App\Modules\BoxOffice\Services\Checkout;
 
+use App\Modules\Events\Models\EventoLocalidadAsiento;
 use App\Modules\Events\Models\EventosLocalidades;
 use App\Modules\Events\Models\Views\EventoVista;
+use App\Support\StageTables;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -35,6 +37,8 @@ class SeatSelectionResolver
             ? $this->generalAdmission($event, $functionId, $locality, $section['capacity'], (int) ($input['cantidad'] ?? 0))
             : $this->numbered($section, array_values((array) ($input['asientos'] ?? [])));
 
+        $this->ensureTableSetup($locality, $section, $seats);
+
         return ['locality' => $locality, 'section' => $section, 'seats' => $seats];
     }
 
@@ -43,17 +47,41 @@ class SeatSelectionResolver
      */
     private function numbered(array $section, array $seats): array
     {
-        $valid = collect($section['rows'])
-            ->flatMap(fn (array $row) => $row['seats'])
-            ->filter(fn (array $seat) => $seat['selectable'] ?? true)
-            ->pluck('id')
-            ->all();
+        // Asientos sueltos y mesas completas (de estas se elige la mesa, no sus sillas).
+        $valid = StageTables::saleUnits($section);
 
         if ($seats === [] || array_diff($seats, $valid) !== []) {
             throw ValidationException::withMessages(['asientos' => 'Selecciona asientos válidos de la sección.']);
         }
 
         return $seats;
+    }
+
+    /**
+     * Una mesa completa se emite como un boleto por silla según
+     * eventos_localidades_asientos (TicketIssuer::expandTables, igual que
+     * deboletox); sin esa configuración saldría un solo boleto.
+     *
+     * @param  list<string>  $seats
+     */
+    private function ensureTableSetup(EventosLocalidades $locality, array $section, array $seats): void
+    {
+        $tables = array_values(array_intersect($seats, array_keys(StageTables::wholeTables($section))));
+
+        if ($tables === []) {
+            return;
+        }
+
+        $configured = EventoLocalidadAsiento::query()
+            ->where('pk_evento_localidad', $locality->pk_evento_localidad)
+            ->where('cantidad_asientos', '>=', 1)
+            ->exists();
+
+        if (! $configured) {
+            throw ValidationException::withMessages([
+                'asientos' => "La mesa {$tables[0]} se vende completa, pero su zona aún no tiene configurados los asientos por mesa. Intenta más tarde.",
+            ]);
+        }
     }
 
     /**

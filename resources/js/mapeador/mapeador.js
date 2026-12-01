@@ -839,7 +839,8 @@ function mount(host, options) {
                     if (!preview && (on || tool === "erase")) s += '<circle class="off" cx="' + st.x.toFixed(1) + '" cy="' + st.y.toFixed(1) + '" r="' + R * 0.75 + '"' + data + '/>';
                     return;
                 }
-                var isHot = hot && hot.row === r.id && hot.i === st.i;
+                // En una mesa que se vende completa se resalta toda la mesa: es lo que se elige al comprar.
+                var isHot = hot && hot.row === r.id && (hot.i === st.i || (r.table && r.table.sale === "table"));
                 s += '<circle class="seat' + (z ? "" : " nozone") + (on && !preview ? " sel" : "") + (isHot ? " hot" : "") + '" cx="' + st.x.toFixed(1) + '" cy="' + st.y.toFixed(1) + '" r="' + R + '"' + (z ? ' style="fill:' + z.color + '"' : "") + data + '/>';
                 if (showNums && !preview && k * R >= 6.4) s += '<text class="num' + (z ? "" : " dark") + '" x="' + st.x.toFixed(1) + '" y="' + st.y.toFixed(1) + '"' + (R < SEAT_R || String(st.num).length > 2 ? ' style="font-size:' + (7.5 * R / SEAT_R * Math.min(1, 2.5 / String(st.num).length)).toFixed(2) + 'px"' : "") + '>' + esc(st.num) + '</text>';
             });
@@ -1046,6 +1047,17 @@ function mount(host, options) {
             });
         });
         if (clash.size) out.push({lvl: "err", text: "Hay asientos encimados entre filas", rows: Array.from(clash)});
+        // Zonas con mesas completas: todo se vende por mesa y cada mesa da el mismo número de boletos (deboletox).
+        var byZone = {};
+        doc.rows.forEach(function (r) { if (liveSeats(r).length) (byZone[effZone(r) || "_"] = byZone[effZone(r) || "_"] || []).push(r); });
+        Object.keys(byZone).forEach(function (zid) {
+            var list = byZone[zid], whole = list.filter(function (r) { return r.table && r.table.sale === "table"; });
+            if (!whole.length) return;
+            var zn = (zone(zid) || {name: "sin zona"}).name, other = list.filter(function (r) { return whole.indexOf(r) < 0; });
+            var sizes = Array.from(new Set(whole.map(function (r) { return liveSeats(r).length; }))).sort(function (a, b) { return a - b; });
+            if (other.length) out.push({lvl: "err", text: "La zona " + zn + " tiene mesas que se venden completas y otros asientos: pon esas mesas en una zona propia (su precio es el de la mesa)", rows: other.map(function (r) { return r.id; })});
+            if (sizes.length > 1) out.push({lvl: "err", text: "Las mesas completas de la zona " + zn + " deben tener las mismas sillas (hay de " + sizes.join(" y ") + ")", rows: whole.map(function (r) { return r.id; })});
+        });
         return out;
     }
     // "3 filas", "2 mesas" o "3 filas y 2 mesas".
@@ -1150,7 +1162,7 @@ function mount(host, options) {
             '<button class="btn" data-act="tchairs" data-v="1" title="Agregar una silla">+</button></div></div>';
         h += field("Forma", '<div class="seg"><button data-act="tshape" data-v="round" class="' + (shape === "round" ? "on" : "") + '">◯ Redonda</button><button data-act="tshape" data-v="rect" class="' + (shape === "rect" ? "on" : "") + '">▭ Rectangular</button></div>');
         h += field("Venta", '<div class="seg"><button data-act="tsale" data-v="seat" class="' + (sale === "seat" ? "on" : "") + '">Por silla</button><button data-act="tsale" data-v="table" class="' + (sale === "table" ? "on" : "") + '">Mesa completa</button></div>',
-            sale === "table" ? "El cliente aparta todas las sillas de la mesa juntas." : "Cada silla se vende por separado.");
+            sale === "table" ? "En la venta se elige la mesa y salen sus sillas como boletos (M1-1, M1-2…), con el precio de la zona repartido entre ellas. Al guardar, su zona queda configurada para vender por mesa: debe tener solo mesas completas con las mismas sillas." : "Cada silla se elige y se vende por separado.");
         if (one) { var ls = liveSeats(r).map(function (x) { return x.id; }); h += '<div class="card"><b>Sillas:</b> <span class="ids">' + (ls.length > 8 ? ls.slice(0, 4).join(", ") + " … " + ls.slice(-2).join(", ") : ls.join(", ")) + '</span></div>'; }
         h += '<div class="divider"></div><div class="flabel" style="margin-bottom:10px">Zona y sección</div>';
         var zs = same(function (x) { return x.zoneId; }), sc = section(same(function (x) { return x.sectionId; }));
@@ -1886,7 +1898,7 @@ function mount(host, options) {
         if (st.off) { hideTip(); return; }
         var z = zone(effZone(r)), sc = section(r.sectionId);
         if (!hot || hot.row !== r.id || hot.i !== i) { hot = {row: r.id, i: i}; renderCanvas(); }
-        tip.innerHTML = '<div class="a">' + esc(sc ? sc.name : "Sin sección") + '</div><div class="b" style="background:' + (z ? z.color : "#9ca3af") + '"><span>' + esc(z ? z.name : "Sin zona") + '</span><span>' + (z && opts.showPrices && z.price ? "$" + esc(z.price) + " MXN" : "") + '</span></div><div class="c" style="padding-top:8px">' + (r.table ? "Mesa " + esc(r.label) + " · Silla " : "Fila " + esc(r.label) + " · Asiento ") + esc(st.num) + '</div>';
+        tip.innerHTML = '<div class="a">' + esc(sc ? sc.name : "Sin sección") + '</div><div class="b" style="background:' + (z ? z.color : "#9ca3af") + '"><span>' + esc(z ? z.name : "Sin zona") + '</span><span>' + (z && opts.showPrices && z.price ? "$" + esc(z.price) + " MXN" : "") + '</span></div><div class="c" style="padding-top:8px">' + (r.table && r.table.sale === "table" ? "Mesa " + esc(r.label) + " · se vende completa (" + liveSeats(r).length + " sillas)" : (r.table ? "Mesa " + esc(r.label) + " · Silla " : "Fila " + esc(r.label) + " · Asiento ") + esc(st.num)) + '</div>';
         tip.style.display = "block";
         tip.style.left = Math.min(window.innerWidth - 220, e.clientX + 16) + "px"; tip.style.top = (e.clientY + 16) + "px";
     }
