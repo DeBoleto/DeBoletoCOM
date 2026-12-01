@@ -22,6 +22,7 @@ class SitemapController extends Controller
             ...$this->entries([route('home')], 'daily', '1.0'),
             ...$this->entries($this->eventUrls(), 'daily', '0.9'),
             ...$this->entries([route('buscar')], 'daily', '0.6'),
+            ...$this->entries([route('about')], 'monthly', '0.4'),
             ...$this->entries(array_map(
                 fn ($slug) => route('buscar', ['categoria' => $slug]),
                 rescue(fn () => $categories->sitemapSlugs(), []),

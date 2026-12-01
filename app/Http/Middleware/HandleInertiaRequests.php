@@ -25,7 +25,7 @@ class HandleInertiaRequests extends Middleware
      * Páginas que los buscadores pueden indexar; el resto (checkout, perfil,
      * taquilla, admin, login) sale con noindex.
      */
-    private const INDEXABLE_ROUTES = ['home', 'event.detail', 'venue.detail', 'buscar'];
+    private const INDEXABLE_ROUTES = ['home', 'event.detail', 'venue.detail', 'buscar', 'about'];
 
     /**
      * Determines the current asset version.

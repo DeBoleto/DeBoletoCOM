@@ -429,6 +429,13 @@ Route::get('/evento/{slug}', function ($slug) use ($getData, $imageUrl) {
     ]);
 })->name('event.detail');
 
+Route::get('/nuestra-historia', fn () => Inertia::render('About', [
+    'seo' => SeoMeta::make(
+        'Nuestra historia',
+        'DeBoleto es una empresa mexicana fundada en 2017: boletos para conciertos, teatro, béisbol, fútbol y carreras con una compra rápida y segura.',
+    )->url(route('about'))->toArray(),
+]))->name('about');
+
 Route::get('/sitemap.xml', [SitemapController::class, 'index'])->name('sitemap');
 Route::get('/mapa/vista-previa/{formato}', MapPreviewController::class)->whereNumber('formato')->name('map.preview');
 Route::get('/robots.txt', [SitemapController::class, 'robots'])->name('robots');

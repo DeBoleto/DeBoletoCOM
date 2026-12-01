@@ -97,7 +97,7 @@
                         <h3 class="footer-heading">Empresa</h3>
                         <ul role="list" class="footer-list">
                             <li>
-                                <a href="#" class="footer-link">Acerca de</a>
+                                <a href="/nuestra-historia" class="footer-link">Nuestra historia</a>
                             </li>
                             <li><a href="#" class="footer-link">Blog</a></li>
                             <li><a href="#" class="footer-link">Prensa</a></li>
