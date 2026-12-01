@@ -497,6 +497,29 @@ function addArea(group, area) {
 // El escenario viene en px del mapa general, la misma escala que los asientos (1 celda = GRID px).
 function addMainStage(group, bar) {
     const label = bar.label || "ESCENARIO";
+
+    // Forma libre (escenario en T, con pasarela…): se dibuja con sus puntos y el nombre en su parte más ancha.
+    if (bar.points?.length >= 3) {
+        const spot = labelPoint(bar.points);
+        const width = Math.min(bar.width, spot.size * 1.8);
+        const text = stageTextStyle(label, width, Math.min(bar.height, spot.size));
+        const style = stageBarStyle(bar.width, bar.height);
+
+        group.add(
+            new Konva.Line({
+                ...style,
+                points: bar.points.flatMap((point) => [point.x, point.y]),
+                closed: true,
+                lineJoin: "round",
+                fillLinearGradientStartPoint: { x: bar.x, y: 0 },
+                fillLinearGradientEndPoint: { x: bar.x + bar.width, y: 0 },
+            }),
+            new Konva.Text({ x: spot.x - width / 2, y: spot.y - text.fontSize / 2, width, text: label, ...text }),
+        );
+
+        return;
+    }
+
     const text = stageTextStyle(label, bar.width, bar.height);
 
     group.add(
@@ -508,6 +531,42 @@ function addMainStage(group, bar) {
 // Objeto del recinto en px del mapa general; gira alrededor de su centro como en el editor.
 function addObject(group, object) {
     const text = object.kind === "texto";
+
+    if (object.points?.length >= 3 && !text) {
+        group.add(
+            new Konva.Line({
+                points: object.points.flatMap((point) => [point.x, point.y]),
+                closed: true,
+                lineJoin: "round",
+                fill: object.color,
+                opacity: 0.85,
+                perfectDrawEnabled: false,
+                listening: false,
+            }),
+        );
+
+        if (object.label) {
+            const spot = labelPoint(object.points);
+            const width = Math.min(object.width, spot.size * 1.8);
+            const fontSize = Math.max(8, Math.min(spot.size * 0.5, (width / Math.max(object.label.length, 3)) * 1.5, 48));
+            group.add(
+                new Konva.Text({
+                    x: spot.x - width / 2,
+                    y: spot.y - fontSize / 2,
+                    width,
+                    text: object.label,
+                    align: "center",
+                    fontSize,
+                    fontStyle: "bold",
+                    fill: "#ffffff",
+                    listening: false,
+                }),
+            );
+        }
+
+        return;
+    }
+
     const box = new Konva.Group({
         x: object.x + object.width / 2,
         y: object.y + object.height / 2,

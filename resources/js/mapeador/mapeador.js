@@ -313,7 +313,7 @@ function mount(host, options) {
     var sel = {kind: null, ids: []};
     var tool = "select", draft = null, gest = null, guidesUI = [];
     var showNums = true, preview = false, spaceDown = false;
-    var opt = {pitch: 22, gap: 30, chairs: 4, tshape: "round", tsale: "seat"};
+    var opt = {pitch: 22, gap: 30, chairs: 4, tshape: "round", tsale: "seat", fillCount: 10};
     var view = {k: 0.6, tx: 30, ty: 20};
     var lastDown = {t: 0, x: 0, y: 0};
     var hot = null;
@@ -637,7 +637,8 @@ function mount(host, options) {
         };
         var best = null, bd = -1;
         cand.forEach(function (p) { var d = edge(p); if (d > bd * 1.15 + 0.5) { best = p; bd = d; } });
-        return best || c;
+        // size: espacio libre alrededor del punto (para que el texto quepa).
+        return best ? {x: best.x, y: best.y, size: bd * 2} : {x: c.x, y: c.y, size: 40};
     }
 
     /* ---------- mesas ---------- */
@@ -647,16 +648,18 @@ function mount(host, options) {
        editor anterior: sus sillas en <row table="M1"> y la mesa en <tables>. */
     var TABLE_DEPTH = 15, TABLE_SPACE = 18;
     // Sillas de una mesa con centro c, n sillas a "pitch" de distancia; la rectangular, girada "ang" radianes.
+    // Las mesas crecen o se achican con el paso entre sus sillas (22 px = tamaño normal).
+    function tableScale(pitch) { return (pitch || 22) / 22; }
     function tableChairs(c, shape, n, pitch, ang) {
         n = Math.max(2, Math.min(40, Math.round(n) || 2));
         var out = [];
         if (shape === "rect") {
-            var top = Math.ceil(n / 2), bot = n - top, off = TABLE_DEPTH + SEAT_R + 3;
+            var top = Math.ceil(n / 2), bot = n - top, off = (TABLE_DEPTH + SEAT_R + 3) * tableScale(pitch);
             for (var i = 0; i < top; i++) out.push({x: (i - (top - 1) / 2) * pitch, y: -off});
             for (var j = 0; j < bot; j++) out.push({x: ((bot - 1) / 2 - j) * pitch, y: off});
             return out.map(function (p) { var q = rot(p, {x: 0, y: 0}, ang || 0); return {x: Math.round((c.x + q.x) * 10) / 10, y: Math.round((c.y + q.y) * 10) / 10}; });
         }
-        var R = Math.max(pitch * n / (2 * Math.PI), SEAT_R * 2 + 12);
+        var R = Math.max(pitch * n / (2 * Math.PI), (SEAT_R * 2 + 12) * tableScale(pitch));
         for (var k = 0; k < n; k++) { var a = -Math.PI / 2 + 2 * Math.PI * k / n; out.push({x: Math.round((c.x + R * Math.cos(a)) * 10) / 10, y: Math.round((c.y + R * Math.sin(a)) * 10) / 10}); }
         return out;
     }
@@ -666,15 +669,16 @@ function mount(host, options) {
         if (r.table.shape === "rect" && n >= 2) {
             var top = Math.ceil(n / 2), ct = center(pts.slice(0, top)), cb = center(pts.slice(top));
             var c = {x: (ct.x + cb.x) / 2, y: (ct.y + cb.y) / 2}, ang = Math.atan2(cb.y - ct.y, cb.x - ct.x) - Math.PI / 2;
-            return {c: c, ang: ang, shape: "rect", w: Math.max(top - 1, 1) * r.pitch + r.pitch * 0.9, h: Math.max(10, dist(ct, cb) - 2 * (SEAT_R + 3))};
+            return {c: c, ang: ang, shape: "rect", w: Math.max(top - 1, 1) * r.pitch + r.pitch * 0.9, h: Math.max(6, dist(ct, cb) - 2 * (SEAT_R + 3) * tableScale(r.pitch))};
         }
         var cc = center(pts), R = pts.reduce(function (t, p) { return t + dist(p, cc); }, 0) / (n || 1);
-        return {c: cc, ang: 0, shape: "round", r: Math.max(8, R - SEAT_R - 5)};
+        return {c: cc, ang: 0, shape: "round", r: Math.max(5, R - (SEAT_R + 5) * tableScale(r.pitch))};
     }
     // Espacio que ocupa una mesa con las opciones actuales (para colocarlas en línea sin que se encimen).
     function tableSpan(shape, n, pitch) {
         var b = bbox(tableChairs({x: 0, y: 0}, shape, n, pitch, 0));
-        return {w: b.x2 - b.x1 + 2 * SEAT_R + TABLE_SPACE, h: b.y2 - b.y1 + 2 * SEAT_R + TABLE_SPACE};
+        var k = tableScale(pitch);
+        return {w: b.x2 - b.x1 + (2 * SEAT_R + TABLE_SPACE) * k, h: b.y2 - b.y1 + (2 * SEAT_R + TABLE_SPACE) * k};
     }
     function nextTableNum() {
         var mx = 0;
@@ -715,6 +719,54 @@ function mount(host, options) {
             }
         }
         return out;
+    }
+    /* Acomoda "count" mesas dentro de la sección, del tamaño más grande con el que caben todas: prueba tamaños
+       (paso entre sillas) y por cada uno pone una cuadrícula centrada; una mesa cabe si toda su huella queda dentro
+       del área (sirve igual en aros y formas libres). Regresa {centers, pitch} o null si no caben ni chicas. */
+    function fitTables(sc, count) {
+        var poly = sc.points, b = bbox(poly), shape = opt.tshape, n = opt.chairs;
+        var layout = function (pitch) {
+            var sp = tableSpan(shape, n, pitch), out = [];
+            var cols = Math.floor((b.x2 - b.x1) / sp.w), rowsN = Math.floor((b.y2 - b.y1) / sp.h);
+            if (cols < 1 || rowsN < 1) return out;
+            var x0 = b.x1 + ((b.x2 - b.x1) - cols * sp.w) / 2 + sp.w / 2, y0 = b.y1 + ((b.y2 - b.y1) - rowsN * sp.h) / 2 + sp.h / 2;
+            var hw = sp.w / 2 - TABLE_SPACE * tableScale(pitch) / 2, hh = sp.h / 2 - TABLE_SPACE * tableScale(pitch) / 2;
+            for (var j = 0; j < rowsN; j++) for (var i = 0; i < cols; i++) {
+                var c = {x: x0 + i * sp.w, y: y0 + j * sp.h};
+                var probes = [c, {x: c.x - hw, y: c.y - hh}, {x: c.x + hw, y: c.y - hh}, {x: c.x + hw, y: c.y + hh}, {x: c.x - hw, y: c.y + hh},
+                    {x: c.x, y: c.y - hh}, {x: c.x, y: c.y + hh}, {x: c.x - hw, y: c.y}, {x: c.x + hw, y: c.y}];
+                if (probes.every(function (p) { return inPoly(p, poly); })) out.push(c);
+            }
+            return out;
+        };
+        var lo = FIT_MIN_PITCH, hi = 60;
+        if (layout(lo).length < count) return null;
+        for (var it = 0; it < 22; it++) { var mid = (lo + hi) / 2; if (layout(mid).length >= count) lo = mid; else hi = mid; }
+        var pitch = Math.floor(lo * 10) / 10, centers = layout(pitch);
+        // Si sobran lugares se reparten parejo: en un aro alrededor del centro y en otras formas a lo largo de los renglones.
+        if (centers.length > count) {
+            var order = centers.slice();
+            if (sc.ring) order.sort(function (p, q) { return Math.atan2(p.y - sc.ring.cy, p.x - sc.ring.cx) - Math.atan2(q.y - sc.ring.cy, q.x - sc.ring.cx); });
+            var step = order.length / count, picked = [];
+            for (var pi = 0; pi < count; pi++) picked.push(order[Math.floor(pi * step + step / 2)]);
+            centers = picked.sort(function (p, q) { return p.y - q.y || p.x - q.x; });
+        }
+        return {centers: centers, pitch: pitch};
+    }
+    var FIT_MIN_PITCH = 14;
+    function fillSectionWithTables(sc) {
+        var count = Math.max(1, Math.min(300, Math.round(opt.fillCount) || 1));
+        var fit = fitTables(sc, count);
+        if (!fit) { toast("No caben " + count + " mesas de " + opt.chairs + " sillas en " + sc.name + ", ni del tamaño más chico. Pide menos mesas o agranda la sección."); return; }
+        var old = doc.rows.filter(function (r) { return r.table && r.sectionId === sc.id; }).length;
+        doc.rows = doc.rows.filter(function (r) { return !(r.table && r.sectionId === sc.id); });
+        var num = nextTableNum(), blk = uid("b"), made = [], keepPitch = opt.pitch;
+        opt.pitch = fit.pitch;
+        fit.centers.forEach(function (c) { var r = newTable(c, num++, 0, {blockId: blk, sectionId: sc.id, pitch: fit.pitch}); doc.rows.push(r); made.push(r.id); });
+        opt.pitch = keepPitch;
+        sel = {kind: "rows", ids: made};
+        commit();
+        toast("Se acomodaron " + made.length + " mesas de " + opt.chairs + " sillas en " + sc.name + " (tamaño " + Math.round(tableScale(fit.pitch) * 100) + "% del normal)" + (old ? "; se reemplazaron las " + old + " que tenía." : "."));
     }
     function tableBodySvg(g, cls, attrs) {
         if (g.shape === "rect") {
@@ -841,6 +893,13 @@ function mount(host, options) {
         });
         doc.objects.forEach(function (o) {
             var on = sel.kind === "object" && sel.ids.indexOf(o.id) >= 0;
+            if (o.points) {
+                // Forma libre (escenario en T, con pasarela…): se dibuja con sus puntos, como una zona.
+                var lp = labelPoint(o.points), ob = bbox(o.points), room = Math.min(ob.x2 - ob.x1, lp.size * 1.8);
+                s += '<path class="obj' + (on ? " on" : "") + '" d="' + polyPath(o.points, 0) + '" fill="' + o.color + '" ' + (preview ? "" : 'data-h="obj" data-id="' + o.id + '"') + '/>';
+                s += '<text class="objt" x="' + lp.x + '" y="' + lp.y + '" font-size="' + Math.max(7, Math.min(26, lp.size * 0.45, room / Math.max(1, String(o.label).length) * 1.3)) + '">' + esc(o.label) + '</text>';
+                return;
+            }
             var ot = o.rotation ? ' transform="rotate(' + o.rotation + ' ' + (o.x + o.w / 2) + ' ' + (o.y + o.h / 2) + ')"' : "";
             var orad = o.shape === "ellipse" ? ' rx="' + o.w / 2 + '" ry="' + o.h / 2 + '"' : ' rx="4"';
             s += '<rect class="obj' + (on ? " on" : "") + '" x="' + o.x + '" y="' + o.y + '" width="' + o.w + '" height="' + o.h + '"' + orad + ot + ' fill="' + o.color + '" ' + (preview ? "" : 'data-h="obj" data-id="' + o.id + '"') + '/>';
@@ -906,6 +965,21 @@ function mount(host, options) {
                 sc.points.forEach(function (p, i) {
                     s += '<circle class="vtx" data-h="vtx" data-id="' + sc.id + '" data-i="' + i + '" cx="' + p.x + '" cy="' + p.y + '" r="' + 6 / k + '"><title>Arrastra para mover · doble clic para quitar</title></circle>';
                 });
+            }
+        }
+        if (sel.kind === "object" && sel.ids.length === 1) {
+            var ob = obj(sel.ids[0]);
+            if (ob && ob.points) {
+                var on2 = ob.points.length;
+                ob.points.forEach(function (p, i) {
+                    var q = ob.points[(i + 1) % on2];
+                    s += '<circle class="mid" data-h="omid" data-id="' + ob.id + '" data-i="' + i + '" cx="' + (p.x + q.x) / 2 + '" cy="' + (p.y + q.y) / 2 + '" r="' + 4.5 / k + '"><title>Arrastra para agregar un punto</title></circle>';
+                });
+                ob.points.forEach(function (p, i) {
+                    s += '<circle class="vtx" data-h="ovtx" data-id="' + ob.id + '" data-i="' + i + '" cx="' + p.x + '" cy="' + p.y + '" r="' + 6 / k + '"><title>Arrastra para mover · doble clic para quitar</title></circle>';
+                });
+                var bb2 = bbox(ob.points);
+                s += '<rect class="gsize" data-h="objsize" data-id="' + ob.id + '" x="' + (bb2.x2 + 8 / k) + '" y="' + (bb2.y2 + 8 / k) + '" width="' + 12 / k + '" height="' + 12 / k + '"><title>Arrastra para agrandar o achicar toda la forma</title></rect>';
             }
         }
         var rows = selRows();
@@ -1192,6 +1266,8 @@ function mount(host, options) {
             '<button class="btn" data-act="tchairs" data-v="-1" title="Quitar una silla">−</button>' +
             '<input type="number" min="2" max="40" data-f="tchairs" value="' + (chairs != null ? chairs : "") + '" placeholder="varias" style="text-align:center">' +
             '<button class="btn" data-act="tchairs" data-v="1" title="Agregar una silla">+</button></div></div>';
+        var size = same(function (x) { return Math.round(tableScale(x.pitch) * 100); });
+        h += '<div class="f"><label>Tamaño <span class="rangev">' + (size != null ? size + "%" : "varios") + '</span></label><input type="range" min="' + Math.round(FIT_MIN_PITCH / 22 * 100) + '" max="180" step="5" data-f="tsize" value="' + (size != null ? size : 100) + '"></div>';
         h += field("Forma", '<div class="seg"><button data-act="tshape" data-v="round" class="' + (shape === "round" ? "on" : "") + '">◯ Redonda</button><button data-act="tshape" data-v="rect" class="' + (shape === "rect" ? "on" : "") + '">▭ Rectangular</button></div>');
         h += field("Venta", '<div class="seg"><button data-act="tsale" data-v="seat" class="' + (sale === "seat" ? "on" : "") + '">Por silla</button><button data-act="tsale" data-v="table" class="' + (sale === "table" ? "on" : "") + '">Mesa completa</button></div>',
             sale === "table" ? "En la venta se elige la mesa y salen sus sillas como boletos (M1-1, M1-2…), con el precio de la zona repartido entre ellas. Al guardar, su zona queda configurada para vender por mesa: debe tener solo mesas completas con las mismas sillas." : "Cada silla se elige y se vende por separado.");
@@ -1228,6 +1304,7 @@ function mount(host, options) {
         if (sc.outline && !sc.general) h += '<p class="help f">En la venta se dibuja el contorno de los asientos. La forma punteada no se borra: sirve para mover la sección y vuelve si quitas esta opción.</p>';
         h += '<div class="f"><label>Esquinas redondeadas <span class="rangev">' + sc.radius + '</span></label><input type="range" min="0" max="80" data-f="radius" value="' + sc.radius + '"></div>';
         if (!sc.general) h += '<div class="stats f"><div class="stat"><b>' + rows.length + '</b><span>filas</span></div><div class="stat"><b>' + seats + '</b><span>asientos</span></div></div>';
+        if (!sc.general) h += fillTablesBlock();
         h += '<div class="card"><b>Cambiar la forma</b><ul><li>Arrastra un punto <b>azul</b> para moverlo.</li><li>Arrastra un punto <b>pequeño</b> de un lado para agregar una esquina.</li><li>Doble clic en un punto para quitarlo.</li><li>Arrastra el área para moverla con sus asientos.</li></ul></div>';
         h += '<div class="actions">' + (rows.length ? '<button class="btn sm" data-act="fit-section">Ajustar a sus asientos</button><button class="btn sm" data-act="section-rows">Seleccionar sus filas</button>' : "") +
             '<button class="btn sm" data-act="dup">Duplicar</button><button class="btn sm danger" data-act="del">Eliminar</button></div>';
@@ -1244,10 +1321,33 @@ function mount(host, options) {
         h += '<div class="f"><label>Hacia dónde abre <span class="rangev">' + g.rot + '°</span></label><div class="seg">' + dirs.map(function (d) { return '<button data-act="ring-dir" data-v="' + d[0] + '" class="' + (g.rot === d[0] ? "on" : "") + '">' + d[1] + '</button>'; }).join("") + '</div>' +
             '<input type="range" min="-180" max="180" step="5" data-f="rg_rot" value="' + g.rot + '" style="margin-top:8px"></div>';
         if (!sc.general) h += '<div class="stats f"><div class="stat"><b>' + rows.length + '</b><span>filas</span></div><div class="stat"><b>' + seats + '</b><span>asientos</span></div></div>';
+        if (!sc.general) h += fillTablesBlock();
         h += '<div class="card"><b>Ajustar el aro</b><ul><li>El <b>cuadro azul</b> agranda o achica todo el aro sin cambiar el grosor.</li><li>Los puntos <b>blancos</b> cambian el ancho y el alto.</li><li>El punto <b>verde</b> cambia el grosor.</li><li>El <b>rombo naranja</b> abre el aro para hacer una U; el punto verde de la punta alarga los brazos.</li></ul></div>';
         h += '<div class="actions"><button class="btn sm" data-act="ring-around" title="Otro aro alrededor de este, con el mismo grosor">＋ Aro alrededor</button><button class="btn sm" data-act="ring-inside" title="Otro aro dentro de este, con el mismo grosor">＋ Aro adentro</button></div>';
         h += '<div class="actions"><button class="btn sm" data-act="ring-free" title="Deja de ser aro: sus puntos se mueven uno por uno">Convertir en forma libre</button><button class="btn sm" data-act="dup">Duplicar</button><button class="btn sm danger" data-act="del">Eliminar</button></div>';
         return h;
+    }
+    function fillTablesBlock() {
+        var sel2 = function (name, cur, list) { return '<select data-topt="' + name + '">' + list.map(function (o) { return '<option value="' + o[0] + '"' + (cur === o[0] ? " selected" : "") + '>' + o[1] + '</option>'; }).join("") + '</select>'; };
+        return '<div class="divider"></div><div class="flabel" style="margin-bottom:10px">Llenar con mesas</div>' +
+            '<div class="row2">' + field("Mesas", '<input type="number" min="1" max="300" data-opt="fillCount" value="' + opt.fillCount + '">') +
+            field("Sillas por mesa", '<input type="number" min="2" max="40" data-opt="chairs" value="' + opt.chairs + '">') + '</div>' +
+            '<div class="row2">' + field("Forma", sel2("tshape", opt.tshape, [["round", "Redonda"], ["rect", "Rectangular"]])) +
+            field("Venta", sel2("tsale", opt.tsale, [["seat", "Por silla"], ["table", "Mesa completa"]])) + '</div>' +
+            '<div class="actions" style="margin-top:0"><button class="btn sm primary" data-act="fill-tables">Acomodar mesas</button></div>' +
+            '<p class="help">Se acomodan dentro del área con el tamaño más grande con el que caben todas. Reemplaza las mesas que ya tenga la sección.</p>';
+    }
+    // Caja del objeto (x, y, w, h) a partir de sus puntos: la usan el XML y los lectores que no conocen las formas.
+    function syncObjBox(o) {
+        var b = bbox(o.points);
+        o.x = Math.round(b.x1); o.y = Math.round(b.y1); o.w = Math.max(1, Math.round(b.x2 - b.x1)); o.h = Math.max(1, Math.round(b.y2 - b.y1));
+    }
+    // Puntos de un objeto rectangular u ovalado (con su giro), para pasarlo a forma libre.
+    function objCorners(o) {
+        var c = {x: o.x + o.w / 2, y: o.y + o.h / 2}, a = (o.rotation || 0) * RAD, pts = [];
+        if (o.shape === "ellipse") for (var i = 0; i < 16; i++) { var t = i * Math.PI / 8; pts.push({x: c.x + Math.cos(t) * o.w / 2, y: c.y + Math.sin(t) * o.h / 2}); }
+        else pts = [{x: o.x, y: o.y}, {x: o.x + o.w, y: o.y}, {x: o.x + o.w, y: o.y + o.h}, {x: o.x, y: o.y + o.h}];
+        return pts.map(function (p) { var q = rot(p, c, a); return {x: Math.round(q.x), y: Math.round(q.y)}; });
     }
     function objectPanel(o) {
         var h = '<div class="kicker">Objeto</div><h3>' + esc(o.label || kindOf(o.kind)[1]) + '</h3>';
@@ -1255,8 +1355,12 @@ function mount(host, options) {
             o.kind === "escenario" ? "El primer escenario se guarda como el escenario principal del mapa." : "");
         h += field("Texto", '<input type="text" data-f="label" value="' + esc(o.label) + '">');
         h += field("Color", '<input type="color" data-f="color" value="' + esc(o.color) + '" style="height:34px;padding:2px">');
-        h += '<div class="f"><label>Giro <span class="rangev">' + Math.round(o.rotation || 0) + '°</span></label><input type="range" min="-180" max="180" step="1" data-f="rotation" value="' + Math.round(o.rotation || 0) + '"></div>';
-        h += '<label class="check f"><input type="checkbox" data-f="round"' + (o.shape === "ellipse" ? " checked" : "") + '> Forma ovalada</label>';
+        h += '<label class="check f"><input type="checkbox" data-f="free"' + (o.points ? " checked" : "") + '> Forma libre: mueve sus puntos como en las zonas (escenario en T, con pasarela, en L…)</label>';
+        if (o.points) h += '<div class="card"><b>Cambiar la forma</b><ul><li>Arrastra un punto <b>azul</b> para moverlo.</li><li>Arrastra un punto <b>pequeño</b> de un lado para agregar una esquina.</li><li>Doble clic en un punto para quitarlo.</li><li>El <b>cuadro azul</b> agranda o achica toda la forma.</li></ul></div>';
+        else {
+            h += '<div class="f"><label>Giro <span class="rangev">' + Math.round(o.rotation || 0) + '°</span></label><input type="range" min="-180" max="180" step="1" data-f="rotation" value="' + Math.round(o.rotation || 0) + '"></div>';
+            h += '<label class="check f"><input type="checkbox" data-f="round"' + (o.shape === "ellipse" ? " checked" : "") + '> Forma ovalada</label>';
+        }
         h += '<p class="help">Se dibuja en el mapa pero no se vende: escenario, barra, baños, entrada…</p><div class="actions"><button class="btn sm" data-act="dup">Duplicar</button><button class="btn sm danger" data-act="del">Eliminar</button></div>';
         return h;
     }
@@ -1521,14 +1625,14 @@ function mount(host, options) {
             doc.rows.filter(function (r) { return r.sectionId === s0.id; }).forEach(function (r0) { var r = clone(r0); r.id = uid("r"); if (r.table) { r.label = "M" + stn++; delete r.imported; delete r.fromXml; } r.sectionId = s.id; r.path = r.path.map(function (p) { return {x: p.x + off, y: p.y + off}; }); doc.rows.push(r); });
             sel = {kind: "section", ids: [s.id]};
         } else if (sel.kind === "object") {
-            var o = clone(obj(sel.ids[0])); o.id = uid("o"); o.x += off; o.y += off; doc.objects.push(o); sel = {kind: "object", ids: [o.id]};
+            var o = clone(obj(sel.ids[0])); o.id = uid("o"); o.x += off; o.y += off; if (o.points) o.points = o.points.map(function (p) { return {x: p.x + off, y: p.y + off}; }); doc.objects.push(o); sel = {kind: "object", ids: [o.id]};
         } else return;
         commit();
     }
     function nudge(dx, dy) {
         if (sel.kind === "rows") selRows().forEach(function (r) { r.path = r.path.map(function (p) { return {x: p.x + dx, y: p.y + dy}; }); });
         else if (sel.kind === "section") { var s = section(sel.ids[0]); s.points = s.points.map(function (p) { return {x: p.x + dx, y: p.y + dy}; }); if (s.ring) { s.ring.cx += dx; s.ring.cy += dy; } doc.rows.forEach(function (r) { if (r.sectionId === s.id) r.path = r.path.map(function (p) { return {x: p.x + dx, y: p.y + dy}; }); }); }
-        else if (sel.kind === "object") { var o = obj(sel.ids[0]); o.x += dx; o.y += dy; }
+        else if (sel.kind === "object") { var o = obj(sel.ids[0]); o.x += dx; o.y += dy; if (o.points) o.points = o.points.map(function (p) { return {x: p.x + dx, y: p.y + dy}; }); }
         else return;
         commit();
     }
@@ -1597,7 +1701,10 @@ function mount(host, options) {
             return;
         }
         if (H.h === "guidesize") { gest = {t: "guidesize", g: clone(doc.guide)}; return; }
-        if (H.h === "objsize") { gest = {t: "objsize", id: H.id}; return; }
+        if (H.h === "objsize") { gest = {t: "objsize", id: H.id, orig: clone(obj(H.id))}; return; }
+        if (H.h === "ovtx" && dbl) { var od = obj(H.id); if (od.points.length > 3) { od.points.splice(+H.i, 1); syncObjBox(od); commit(); } return; }
+        if (H.h === "ovtx") { gest = {t: "ovtx", id: H.id, i: +H.i, c: cands({object: H.id})}; return; }
+        if (H.h === "omid") { var om = obj(H.id); om.points.splice(+H.i + 1, 0, {x: Math.round(w.x), y: Math.round(w.y)}); gest = {t: "ovtx", id: H.id, i: +H.i + 1, c: cands({object: H.id})}; renderCanvas(); return; }
         if (H.h === "guide") { if (sel.kind !== "guide") select("guide"); gest = {t: "move", kind: "guide", start: w, orig: clone(doc.guide), moved: false}; return; }
         if (H.h === "tbl") H = {h: "seat", row: H.row, i: "0"};
         if (H.h === "seat") {
@@ -1621,7 +1728,7 @@ function mount(host, options) {
         }
         if (H.h === "obj") {
             var o = obj(H.id); if (!(sel.kind === "object" && sel.ids[0] === o.id)) select("object", [o.id]);
-            gest = {t: "move", kind: "object", start: w, grab: {x: o.x, y: o.y}, orig: {x: o.x, y: o.y}, c: cands({object: o.id}), moved: false};
+            gest = {t: "move", kind: "object", start: w, grab: {x: o.x, y: o.y}, orig: {x: o.x, y: o.y, pts: o.points ? clone(o.points) : null}, c: cands({object: o.id}), moved: false};
             return;
         }
         gest = {t: "marquee", a: w, b: w, add: e.shiftKey};
@@ -1797,7 +1904,17 @@ function mount(host, options) {
             renderCanvas(); return;
         }
         if (g.t === "guidesize") { var gd = doc.guide, nw = Math.max(60, w.x - g.g.x); gd.w = nw; gd.h = nw * g.g.h / g.g.w; renderCanvas(); return; }
-        if (g.t === "objsize") { var o = obj(g.id); o.w = Math.max(20, Math.round(w.x - o.x)); o.h = Math.max(14, Math.round(w.y - o.y)); renderCanvas(); return; }
+        if (g.t === "objsize") {
+            var o = obj(g.id);
+            if (o.points && g.orig.points) {
+                // Escala toda la forma desde su esquina superior izquierda.
+                var ob0 = bbox(g.orig.points), fx = Math.max(20, w.x - ob0.x1) / Math.max(1, ob0.x2 - ob0.x1), fy = Math.max(14, w.y - ob0.y1) / Math.max(1, ob0.y2 - ob0.y1);
+                o.points = g.orig.points.map(function (p) { return {x: Math.round(ob0.x1 + (p.x - ob0.x1) * fx), y: Math.round(ob0.y1 + (p.y - ob0.y1) * fy)}; });
+                syncObjBox(o);
+            } else { o.w = Math.max(20, Math.round(w.x - o.x)); o.h = Math.max(14, Math.round(w.y - o.y)); }
+            renderCanvas(); return;
+        }
+        if (g.t === "ovtx") { var ov = obj(g.id), op = snapXY(w, g.c); ov.points[g.i] = {x: Math.round(op.x), y: Math.round(op.y)}; syncObjBox(ov); guidesUI = alignLines(op); renderCanvas(); return; }
         if (g.t === "move") {
             var dx = w.x - g.start.x, dy = w.y - g.start.y;
             if (!g.moved && Math.hypot(dx, dy) * view.k < 3) return;
@@ -1806,7 +1923,7 @@ function mount(host, options) {
             var mv = function (p) { return {x: p.x + dx, y: p.y + dy}; };
             if (g.kind === "rows") g.orig.forEach(function (o2) { row(o2.id).path = o2.path.map(mv); });
             if (g.kind === "section") { var sc = section(sel.ids[0]); sc.points = g.orig.pts.map(mv); if (sc.ring && g.orig.ring) { sc.ring.cx = g.orig.ring.cx + dx; sc.ring.cy = g.orig.ring.cy + dy; } g.orig.rows.forEach(function (o2) { row(o2.id).path = o2.path.map(mv); }); }
-            if (g.kind === "object") { var ob = obj(sel.ids[0]); ob.x = Math.round(g.orig.x + dx); ob.y = Math.round(g.orig.y + dy); }
+            if (g.kind === "object") { var ob = obj(sel.ids[0]); ob.x = Math.round(g.orig.x + dx); ob.y = Math.round(g.orig.y + dy); if (g.orig.pts) { ob.points = g.orig.pts.map(function (p) { return {x: Math.round(p.x + dx), y: Math.round(p.y + dy)}; }); syncObjBox(ob); } }
             if (g.kind === "guide") { doc.guide.x = g.orig.x + dx; doc.guide.y = g.orig.y + dy; }
             renderCanvas(); return;
         }
@@ -2054,6 +2171,7 @@ function mount(host, options) {
         else if (act === "wrap") wrapRows();
         else if (act === "dup") dup();
         else if (act === "del") del();
+        else if (act === "fill-tables") fillSectionWithTables(section(sel.ids[0]));
         else if (act === "fit-section") {
             var sc2 = section(sel.ids[0]), rows = doc.rows.filter(function (r) { return r.sectionId === sc2.id; });
             if (rows.length) { sc2.points = frameAround(rows); delete sc2.ring; commit(); }
@@ -2113,7 +2231,12 @@ function mount(host, options) {
         if (sel.kind === "rows") {
             var rows = selRows(), renum = {label: 1, labelStart: 1, labelOrder: 1, start: 1, step: 1, gapsCount: 1, tprefix: 1, tstart: 1}[f];
             if (renum && numberingLocked(rows)) { toast("Este evento ya vendió boletos: la numeración está bloqueada."); renderRight(); return; }
-            if (f === "tchairs") { if (!final || !(+v >= 2)) return; rows.forEach(function (r) { if (r.table) reshapeTable(r, Math.min(40, Math.round(+v)), r.table.shape); }); }
+            if (f === "tsize") {
+                var np = 22 * (+v) / 100;
+                rows.forEach(function (r) { if (!r.table) return; var g = tableGeom(r); r.pitch = np; r.path = tableChairs(g.c, r.table.shape, r.path.length, np, g.ang); });
+                t.previousElementSibling.querySelector(".rangev").textContent = Math.round(+v) + "%";
+            }
+            else if (f === "tchairs") { if (!final || !(+v >= 2)) return; rows.forEach(function (r) { if (r.table) reshapeTable(r, Math.min(40, Math.round(+v)), r.table.shape); }); }
             else if (f === "tprefix" || f === "tstart") {
                 if (!final) return;
                 var pre = $("#right [data-f='tprefix']").value.trim().toUpperCase(), n0 = parseInt($("#right [data-f='tstart']").value, 10);
@@ -2166,6 +2289,10 @@ function mount(host, options) {
                 if (final) renderRight();
             } else if (f === "rotation") { o.rotation = +v; t.previousElementSibling.querySelector(".rangev").textContent = v + "°"; }
             else if (f === "round") o.shape = v ? "ellipse" : "rect";
+            else if (f === "free") {
+                if (v) { o.points = objCorners(o); o.rotation = 0; o.shape = "rect"; syncObjBox(o); }
+                else { delete o.points; }
+            }
             else o[f] = v;
         }
         renderCanvas();
@@ -2283,7 +2410,10 @@ function mount(host, options) {
         var t = "\t", t2 = t + t, t3 = t2 + t, t4 = t3 + t, t5 = t4 + t;
         var L = ['<stage version="2">', t + '<image size="' + Math.round(doc.width) + '" height="' + Math.round(doc.height) + '" />'];
         var main = doc.objects.filter(function (o) { return o.kind === "escenario"; })[0];
-        if (main) L.push(t + '<main_stage x="' + Math.round(main.x) + '" y="' + Math.round(main.y) + '" width="' + Math.round(main.w) + '" height="' + Math.round(main.h) + '" label="' + esc(main.label || "ESCENARIO") + '" />');
+        // Escenario u objeto de forma libre: sus puntos van en points; x, y, width y height son la caja que los envuelve
+        // (la dibujan los lectores que no conocen las formas).
+        var ptsAttr = function (o) { return o.points && o.points.length >= 3 ? ' points="' + o.points.map(function (q) { return Math.round(q.x) + "," + Math.round(q.y); }).join(" ") + '"' : ""; };
+        if (main) L.push(t + '<main_stage x="' + Math.round(main.x) + '" y="' + Math.round(main.y) + '" width="' + Math.round(main.w) + '" height="' + Math.round(main.h) + '" label="' + esc(main.label || "ESCENARIO") + '"' + ptsAttr(main) + ' />');
         var g = doc.guide;
         if (g && g.src) L.push(t + '<guide src="' + esc(g.src) + '" x="' + Math.round(g.x) + '" y="' + Math.round(g.y) + '" width="' + Math.round(g.w) + '" height="' + Math.round(g.h) + '" opacity="' + Math.round(g.opacity * 100) / 100 + '" />');
         var others = doc.objects.filter(function (o) { return o !== main; });
@@ -2298,7 +2428,7 @@ function mount(host, options) {
             L.push(t + '<objects hasManyChildren="1">');
             others.forEach(function (o) {
                 L.push(t2 + '<object kind="' + esc(o.kind || "otro") + '" shape="' + (o.shape === "ellipse" ? "ellipse" : "rect") + '" x="' + Math.round(o.x) + '" y="' + Math.round(o.y) + '" width="' + Math.round(o.w) + '" height="' + Math.round(o.h) + '"' +
-                    (o.rotation ? ' rotation="' + Math.round(o.rotation * 10) / 10 + '"' : "") + ' label="' + esc(o.label) + '" color="' + esc(o.color) + '" />');
+                    (o.rotation && !o.points ? ' rotation="' + Math.round(o.rotation * 10) / 10 + '"' : "") + ' label="' + esc(o.label) + '" color="' + esc(o.color) + '"' + ptsAttr(o) + ' />');
             });
             L.push(t + "</objects>");
         }
@@ -2404,6 +2534,7 @@ function mount(host, options) {
     function parsePoints(v) {
         return String(v || "").trim().split(/\s+/).filter(Boolean).map(function (pair) { var xy = pair.split(","); return {x: +xy[0], y: +xy[1]}; }).filter(function (p) { return isFinite(p.x) && isFinite(p.y); });
     }
+    function shapePoints(v) { var p = parsePoints(v).map(function (q) { return {x: Math.round(q.x), y: Math.round(q.y)}; }); return p.length >= 3 ? p : null; }
     function parseStage(text) {
         var xml = new DOMParser().parseFromString(text, "application/xml");
         if (xml.getElementsByTagName("parsererror").length) throw new Error("El archivo no es un XML válido.");
@@ -2446,12 +2577,12 @@ function mount(host, options) {
         });
         var ms = kid(root, "main_stage"), mainStage = null;
         if (ms && toInt(attr(ms, "width")) > 0 && toInt(attr(ms, "height")) > 0) {
-            mainStage = {x: toInt(attr(ms, "x")), y: toInt(attr(ms, "y")), width: toInt(attr(ms, "width")), height: toInt(attr(ms, "height")), label: attr(ms, "label").trim() || "ESCENARIO"};
+            mainStage = {x: toInt(attr(ms, "x")), y: toInt(attr(ms, "y")), width: toInt(attr(ms, "width")), height: toInt(attr(ms, "height")), label: attr(ms, "label").trim() || "ESCENARIO", points: shapePoints(attr(ms, "points"))};
         }
         var objects = kids(kid(root, "objects"), "object").map(function (o) {
             return {kind: attr(o, "kind") || "otro", shape: attr(o, "shape") === "ellipse" ? "ellipse" : "rect", x: toInt(attr(o, "x")), y: toInt(attr(o, "y")),
                 width: toInt(attr(o, "width")), height: toInt(attr(o, "height")), rotation: parseFloat(attr(o, "rotation")) || 0,
-                label: attr(o, "label").trim(), color: attr(o, "color") || "#7048e8"};
+                label: attr(o, "label").trim(), color: attr(o, "color") || "#7048e8", points: shapePoints(attr(o, "points"))};
         }).filter(function (o) { return o.width > 0 && o.height > 0; });
         var localities = {}, localityList = [];
         kids(kid(root, "localities"), "locality").forEach(function (l) {
@@ -2714,8 +2845,9 @@ function mount(host, options) {
             });
         }
         if (vp.placed) {
-            if (st.mainStage) nd.objects.push({id: uid("o"), kind: "escenario", x: st.mainStage.x, y: st.mainStage.y, w: st.mainStage.width, h: st.mainStage.height, label: st.mainStage.label, color: "#111827"});
-            st.objects.forEach(function (o) { if (o.kind === "mesa") return; nd.objects.push({id: uid("o"), kind: o.kind, shape: o.shape, rotation: o.rotation, x: o.x, y: o.y, w: o.width, h: o.height, label: o.label, color: o.color}); });
+            var withPoints = function (o, pts) { if (pts) o.points = pts; return o; };
+            if (st.mainStage) nd.objects.push(withPoints({id: uid("o"), kind: "escenario", x: st.mainStage.x, y: st.mainStage.y, w: st.mainStage.width, h: st.mainStage.height, label: st.mainStage.label, color: "#111827"}, st.mainStage.points));
+            st.objects.forEach(function (o) { if (o.kind === "mesa") return; nd.objects.push(withPoints({id: uid("o"), kind: o.kind, shape: o.shape, rotation: o.points ? 0 : o.rotation, x: o.x, y: o.y, w: o.width, h: o.height, label: o.label, color: o.color}, o.points)); });
         } else {
             if (st.mainStage || st.objects.length) rep.ignored.push("escenario y objetos (sin desplazamientos DeBoletoCOM no los dibuja)");
             var seated = vlSeated(st.sections);

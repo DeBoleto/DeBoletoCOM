@@ -224,7 +224,30 @@ class StageMapParser
             'width' => $width,
             'height' => $height,
             'label' => trim((string) $xml->main_stage['label']) ?: 'ESCENARIO',
+            ...self::shapePoints($xml->main_stage),
         ];
+    }
+
+    /**
+     * Escenario u objeto de forma libre (points="x,y x,y …", lo escribe el
+     * mapeador): se dibuja con esos puntos; x, y, width y height son la caja
+     * que los envuelve.
+     *
+     * @return array{points?: list<array{x: int, y: int}>}
+     */
+    private static function shapePoints(SimpleXMLElement $element): array
+    {
+        $points = [];
+
+        foreach (preg_split('/\s+/', trim((string) ($element['points'] ?? ''))) ?: [] as $pair) {
+            $xy = explode(',', $pair);
+
+            if (count($xy) === 2 && is_numeric($xy[0]) && is_numeric($xy[1])) {
+                $points[] = ['x' => (int) round((float) $xy[0]), 'y' => (int) round((float) $xy[1])];
+            }
+        }
+
+        return count($points) >= 3 ? ['points' => $points] : [];
     }
 
     /**
@@ -257,6 +280,7 @@ class StageMapParser
                 'rotation' => (float) ($object['rotation'] ?? 0),
                 'label' => trim((string) $object['label']),
                 'color' => (string) ($object['color'] ?? '') ?: '#7048e8',
+                ...self::shapePoints($object),
             ];
         }
 

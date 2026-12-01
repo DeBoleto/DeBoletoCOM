@@ -176,6 +176,22 @@ class StageMapParserTest extends TestCase
         $this->assertSame([-22.5, 0.0], array_column($stage['sections'], 'rotation'));
     }
 
+    public function test_reads_free_shape_stage_and_objects(): void
+    {
+        $stage = StageMapParser::parseXml(
+            '<stage><main_stage x="100" y="50" width="300" height="200" label="TARIMA" points="100,50 400,50 400,120 280,120 280,250 220,250 220,120 100,120" />'
+            .'<objects><object kind="barra" shape="rect" x="10" y="10" width="80" height="40" label="BARRA" color="#8d5a2b" points="10,10 90,10 50,50" />'
+            .'<object kind="banos" shape="rect" x="0" y="0" width="20" height="20" points="1,2 3,4" /></objects>'
+            .'<sections /></stage>',
+        );
+
+        $this->assertCount(8, $stage['mainStage']['points']);
+        $this->assertSame(['x' => 280, 'y' => 250], $stage['mainStage']['points'][4]);
+        $this->assertSame([['x' => 10, 'y' => 10], ['x' => 90, 'y' => 10], ['x' => 50, 'y' => 50]], $stage['objects'][0]['points']);
+        // Menos de 3 puntos: se dibuja con su caja, como antes.
+        $this->assertArrayNotHasKey('points', $stage['objects'][1]);
+    }
+
     public function test_main_stage_without_size_is_ignored(): void
     {
         $stage = StageMapParser::parseXml(

@@ -6,7 +6,8 @@
     >
         <v-stage :config="stageConfig">
             <v-layer>
-                <v-rect v-if="frame.stageBar" :config="stageBarConfig" />
+                <v-rect v-if="frame.stageBar && !frame.stageBar.points" :config="stageBarConfig" />
+                <v-line v-if="frame.stageBar?.points" :config="stageShapeConfig" />
                 <v-text v-if="frame.stageBar" :config="stageBarTextConfig" />
                 <v-line
                     v-for="section in drawable"
@@ -110,6 +111,7 @@ const frame = computed(() => {
             width: props.mainStage.width,
             height: props.mainStage.height,
             label: props.mainStage.label || "ESCENARIO",
+            points: props.mainStage.points?.length >= 3 ? props.mainStage.points : null,
         };
         const frameMinX = Math.min(minX, bar.x) - pad;
         const frameMinY = Math.min(minY, bar.y) - pad;
@@ -191,9 +193,29 @@ const stageBarConfig = computed(() => {
     };
 });
 
+// Escenario de forma libre (points del mapeador).
+const stageShapeConfig = computed(() => {
+    const bar = frame.value.stageBar;
+    if (!bar?.points) return {};
+    return {
+        ...stageBarStyle(bar.width * scale.value, bar.height * scale.value),
+        points: bar.points.flatMap((point) => [px(point.x), py(point.y)]),
+        closed: true,
+        lineJoin: "round",
+        fillLinearGradientStartPoint: { x: px(bar.x), y: 0 },
+        fillLinearGradientEndPoint: { x: px(bar.x + bar.width), y: 0 },
+    };
+});
+
 const stageBarTextConfig = computed(() => {
     const bar = frame.value.stageBar;
     if (!bar) return {};
+    if (bar.points) {
+        const spot = labelPoint(bar.points);
+        const width = Math.min(bar.width, spot.size * 1.8) * scale.value;
+        const text = stageTextStyle(bar.label, width, Math.min(bar.height, spot.size) * scale.value);
+        return { x: px(spot.x) - width / 2, y: py(spot.y) - text.fontSize / 2, width, text: bar.label, ...text };
+    }
     const text = stageTextStyle(bar.label, bar.width * scale.value, bar.height * scale.value);
     return {
         x: px(bar.x),
