@@ -127,9 +127,15 @@ Route::get('/', function () use ($getData, $imageUrl) {
         ->all();
 
     // "Próximos Eventos" (NextEventsGrid): catálogo completo pre-cargado, el
-    // cliente pagina y filtra sin peticiones async.
+    // cliente pagina y filtra sin peticiones async. Van de la fecha más cercana
+    // a la más lejana (fecha_proxima: siguiente función); los que no la traen, al final.
     $upcomingEvents = collect($events)
-        ->sortByDesc(fn ($e) => $e['id'] ?? 0)
+        ->sort(function ($a, $b) {
+            $dateA = (string) ($a['fecha_proxima'] ?? '');
+            $dateB = (string) ($b['fecha_proxima'] ?? '');
+
+            return [$dateA === '', $dateA, -(int) ($a['id'] ?? 0)] <=> [$dateB === '', $dateB, -(int) ($b['id'] ?? 0)];
+        })
         ->values()
         ->map(fn ($e) => [
             'id' => $e['id'] ?? 0,
