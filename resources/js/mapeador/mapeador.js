@@ -82,7 +82,7 @@ aside.right{border-right:0;border-left:1px solid var(--line)}
 #left{grid-column:1;grid-row:2}.rail{grid-column:2;grid-row:2}.stage{grid-column:3;grid-row:2}#right{grid-column:4;grid-row:2}
 .stage{position:relative;overflow:hidden;background:#e9ecf0}
 #cv{width:100%;height:100%;display:block;touch-action:none;user-select:none}
-#cv.t-select{cursor:default}#cv.t-hand,#cv.pan{cursor:grab}#cv.t-row,#cv.t-block,#cv.t-table,#cv.t-rect,#cv.t-poly,#cv.t-ring,#cv.t-object,#cv.t-calib{cursor:crosshair}#cv.t-erase{cursor:cell}
+#cv.t-select{cursor:default}#cv.t-hand,#cv.pan{cursor:grab}#cv.t-row,#cv.t-block,#cv.t-table,#cv.t-tablerow,#cv.t-rect,#cv.t-poly,#cv.t-ring,#cv.t-object,#cv.t-calib{cursor:crosshair}#cv.t-erase{cursor:cell}
 footer{grid-column:2/5;display:flex;align-items:center;gap:12px;padding:0 14px;background:var(--panel);border-top:1px solid var(--line);font-size:12.5px;color:#374151}
 footer .hint b{color:var(--ink)}
 footer kbd,.ins kbd,.kbd{background:var(--soft);border:1px solid var(--line);border-bottom-width:2px;border-radius:5px;padding:0 5px;font:11px ui-monospace,monospace;color:#374151}
@@ -342,6 +342,9 @@ function mount(host, options) {
     function row(id) { return doc.rows.find(function (r) { return r.id === id; }) || null; }
     function obj(id) { return doc.objects.find(function (o) { return o.id === id; }) || null; }
     function effZone(r) { if (r.zoneId) return r.zoneId; var s = section(r.sectionId); return s ? s.zoneId : null; }
+    // Con boletos vendidos no se cambia la numeración de lo que ya estaba en el mapa guardado; lo que se dibuja
+    // ahora (filas o mesas nuevas) todavía no tiene boletos y sí se puede nombrar.
+    function numberingLocked(rows) { return opts.soldTickets > 0 && rows.some(function (r) { return r.fromXml; }); }
     function selRows() { return sel.kind === "rows" ? sel.ids.map(row).filter(Boolean) : []; }
 
     /* ---------- geometría ---------- */
@@ -693,6 +696,23 @@ function mount(host, options) {
         for (var j = 0; j < across; j++) for (var i = 0; i < along; i++) out.push({x: d.a.x + ux * sp.w * i + nx * sp.h * j, y: d.a.y + uy * sp.w * i + ny * sp.h * j});
         return {centers: out, ang: L > 0.5 && opt.tshape === "rect" ? Math.atan2(uy, ux) : 0, along: along, across: across, sp: sp};
     }
+    // Centros y giro de las mesas a lo largo de un camino con quiebres (fila de mesas en V o con ángulos): cada tramo
+    // se reparte a la distancia que ocupa una mesa, hay una mesa en cada quiebre y ahí toma el ángulo intermedio.
+    function tablePathCenters(path) {
+        var pts = path.filter(function (p, i) { return i === 0 || dist(p, path[i - 1]) > 1; });
+        if (pts.length < 2) return [{c: {x: pts[0].x, y: pts[0].y}, ang: 0}];
+        var sp = tableSpan(opt.tshape, opt.chairs, opt.pitch), out = [], angs = [];
+        for (var i = 0; i < pts.length - 1; i++) angs.push(Math.atan2(pts[i + 1].y - pts[i].y, pts[i + 1].x - pts[i].x));
+        for (var s = 0; s < pts.length - 1; s++) {
+            var a = pts[s], b = pts[s + 1], n = Math.max(1, Math.floor(dist(a, b) / sp.w + 0.25));
+            for (var k = s ? 1 : 0; k <= n; k++) {
+                var ang = angs[s];
+                if (k === n && s < angs.length - 1) ang = Math.atan2(Math.sin(angs[s]) + Math.sin(angs[s + 1]), Math.cos(angs[s]) + Math.cos(angs[s + 1]));
+                out.push({c: {x: a.x + (b.x - a.x) * k / n, y: a.y + (b.y - a.y) * k / n}, ang: opt.tshape === "rect" ? ang : 0});
+            }
+        }
+        return out;
+    }
     function tableBodySvg(g, cls, attrs) {
         if (g.shape === "rect") {
             var deg = g.ang * 180 / Math.PI;
@@ -951,6 +971,15 @@ function mount(host, options) {
             var pp = draft.pts.concat([draft.cur]);
             s += '<path class="drect" d="M' + pp.map(function (p) { return p.x + " " + p.y; }).join("L") + '"/>';
             draft.pts.forEach(function (p, i) { s += '<circle class="vtx" cx="' + p.x + '" cy="' + p.y + '" r="' + (i === 0 && draft.pts.length > 2 ? 8 : 5) / k + '"/>'; });
+        } else if (draft.t === "tablerow") {
+            var tpts = draft.pts.concat([draft.cur]), tcs = tablePathCenters(tpts);
+            s += '<path class="dline" d="M' + tpts.map(function (p) { return p.x + " " + p.y; }).join("L") + '"/>';
+            tcs.forEach(function (tc, ci) {
+                var ch = tableChairs(tc.c, opt.tshape, opt.chairs, opt.pitch, tc.ang);
+                s += tableBodySvg(tableGeom({path: ch, pitch: opt.pitch, table: {shape: opt.tshape}}), "dtbl");
+                ch.forEach(function (p, pi) { s += '<circle class="dseat' + (ci === 0 && pi === 0 ? " first" : "") + '" cx="' + p.x + '" cy="' + p.y + '" r="' + SEAT_R + '"/>'; });
+            });
+            s += badge(tcs[Math.floor((tcs.length - 1) / 2)].c, tcs.length + (tcs.length === 1 ? " mesa" : " mesas") + " × " + Math.max(2, opt.chairs) + " = " + tcs.length * Math.max(2, opt.chairs) + " sillas", k, -30);
         } else if (draft.t === "table") {
             var tgd = tableGrid(draft);
             tgd.centers.forEach(function (c, ci) {
@@ -988,7 +1017,7 @@ function mount(host, options) {
     function renderLeft() {
         var counts = zoneCounts(), canAssign = sel.kind === "rows" || sel.kind === "section";
         var h = "";
-        if (opts.soldTickets > 0) h += '<div class="blk"><div class="issue warn" style="cursor:default">⚠️<span>Este evento ya vendió ' + opts.soldTickets + ' boletos. La numeración está bloqueada; agregar asientos o mover filas sí es seguro.</span></div></div>';
+        if (opts.soldTickets > 0) h += '<div class="blk"><div class="issue warn" style="cursor:default">⚠️<span>Este evento ya vendió ' + opts.soldTickets + ' boletos. La numeración de lo que ya estaba en el mapa está bloqueada; agregar asientos, mesas o filas nuevas y moverlas sí es seguro.</span></div></div>';
         if (loadError) h += '<div class="blk"><div class="issue err" style="cursor:default">⛔<span>' + esc(loadError) + '</span></div></div>';
         h += '<div class="blk"><h4>Zonas' + (opts.showPrices ? " y precios" : "") + (zonesFixed ? "" : ' <button class="btn sm" data-act="zone-add">+ Zona</button>') + '</h4>';
         if (!doc.zones.length) h += '<p class="help">' + (zonesFixed ? "El evento no tiene localidades." : "Agrega una zona para asignarla a las secciones.") + '</p>';
@@ -1090,7 +1119,7 @@ function mount(host, options) {
         else if (sel.kind === "guide") h += guidePanel();
         else h += mapPanel();
         $("#right").innerHTML = h + '</div>';
-        if (opts.soldTickets > 0 && sel.kind === "rows") $("#right").querySelectorAll('[data-f="label"],[data-f="labelStart"],[data-f="labelOrder"],[data-f="start"],[data-f="step"],[data-f="gapsCount"],[data-set="dir"]').forEach(function (el) { el.disabled = true; });
+        if (numberingLocked(selRows())) $("#right").querySelectorAll('[data-f="label"],[data-f="tprefix"],[data-f="tstart"],[data-f="labelStart"],[data-f="labelOrder"],[data-f="start"],[data-f="step"],[data-f="gapsCount"],[data-set="dir"]').forEach(function (el) { el.disabled = true; });
         if (active) { var el = $("#right [data-f='" + active + "']"); if (el) el.focus(); }
     }
     function rowsPanel() {
@@ -1245,7 +1274,7 @@ function mount(host, options) {
         h += '<div class="stats f"><div class="stat"><b>' + doc.sections.length + '</b><span>secciones</span></div><div class="stat"><b>' + seats + '</b><span>lugares</span></div></div>';
         h += '<div class="divider"></div><div class="flabel" style="margin-bottom:10px">Plano de fondo</div>' + guideControls();
         h += '<div class="divider"></div><div class="card"><b>Atajos</b><ul>' +
-            '<li><span class="kbd">B</span> bloque de filas · <span class="kbd">F</span> una fila · <span class="kbd">M</span> mesas</li>' +
+            '<li><span class="kbd">B</span> bloque de filas · <span class="kbd">F</span> una fila · <span class="kbd">M</span> mesas · <span class="kbd">N</span> fila de mesas</li>' +
             '<li><span class="kbd">R</span> sección rectangular · <span class="kbd">P</span> libre · <span class="kbd">A</span> aro o U</li>' +
             '<li>Fila seleccionada: arrastra <b>↔</b> en un extremo para alargarla o acortarla</li>' +
             '<li><span class="kbd">E</span> quitar asientos · <span class="kbd">O</span> escenario/objeto</li>' +
@@ -1266,6 +1295,7 @@ function mount(host, options) {
         "-",
         ["block", "B", "Bloque de filas (arrastra y luego abre)", '<g fill="currentColor"><circle cx="5" cy="6" r="2"/><circle cx="10" cy="6" r="2"/><circle cx="15" cy="6" r="2"/><circle cx="20" cy="6" r="2"/><circle cx="5" cy="12" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="15" cy="12" r="2"/><circle cx="20" cy="12" r="2"/><circle cx="5" cy="18" r="2"/><circle cx="10" cy="18" r="2"/><circle cx="15" cy="18" r="2"/><circle cx="20" cy="18" r="2"/></g>'],
         ["table", "M", "Mesas (clic para una, arrastra para varias)", '<circle cx="12" cy="12" r="4.2" fill="currentColor"/><g fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="12" cy="4" r="1.9"/><circle cx="12" cy="20" r="1.9"/><circle cx="4" cy="12" r="1.9"/><circle cx="20" cy="12" r="1.9"/><circle cx="6.3" cy="6.3" r="1.9"/><circle cx="17.7" cy="17.7" r="1.9"/><circle cx="17.7" cy="6.3" r="1.9"/><circle cx="6.3" cy="17.7" r="1.9"/></g>'],
+        ["tablerow", "N", "Fila de mesas (arrastra, o clic en cada quiebre para hacerla en V o con ángulos)", '<g fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="4" cy="6" r="2.6"/><circle cx="9" cy="12" r="2.6"/><circle cx="14" cy="18" r="2.6"/><circle cx="20" cy="12" r="2.6"/></g><path d="M4 6l5 6 5 6 6-6" fill="none" stroke="currentColor" stroke-width="1" stroke-dasharray="1.5 1.5"/>'],
         ["row", "F", "Una fila (arrastra o haz clic en cada quiebre)", '<g fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="4" cy="5" r="2"/><circle cx="7.5" cy="9" r="2"/><circle cx="11" cy="13" r="2"/><circle cx="15.5" cy="13" r="2"/><circle cx="20" cy="13" r="2"/></g>'],
         ["erase", "E", "Quitar / devolver asientos (pasillos)", '<g fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="5" cy="12" r="2.2"/><circle cx="19" cy="12" r="2.2"/><circle cx="12" cy="12" r="2.2" stroke-dasharray="2 1.5"/></g><path d="M9 19l6-14" stroke="currentColor" stroke-width="1.7"/>'],
         "-",
@@ -1301,9 +1331,11 @@ function mount(host, options) {
             t = !draft ? "<b>Arrastra</b> para dibujar la primera fila del bloque."
                 : draft.phase === 2 ? "Mueve el mouse para <b>agregar filas</b> y haz <b>clic</b> para terminar. <kbd>Esc</kbd> cancela." : "Suelta para fijar la primera fila.";
             o = pitchOpts + ' · Filas cada <input type="number" min="14" max="90" data-opt="gap" value="' + opt.gap + '"> px';
-        } else if (tool === "table") {
-            t = !draft ? "<b>Clic</b> para poner una mesa o <b>arrastra</b> para poner varias en línea."
+        } else if (tool === "table" || tool === "tablerow") {
+            if (tool === "table") t = !draft ? "<b>Clic</b> para poner una mesa o <b>arrastra</b> para poner varias en línea."
                 : draft.phase === 2 ? "Mueve el mouse para <b>agregar más renglones de mesas</b> y haz <b>clic</b> para terminar. <kbd>Esc</kbd> cancela." : "Suelta para fijar la línea de mesas.";
+            else t = !draft ? "<b>Arrastra</b> para una fila recta, o <b>clic</b> en cada quiebre (en V o con ángulos); <b>doble clic</b> o <kbd>Enter</kbd> termina."
+                : "Clic para agregar un quiebre · <b>doble clic</b> o <kbd>Enter</kbd> para terminar · <kbd>Retroceso</kbd> quita el último · <kbd>Shift</kbd> ángulo libre · <kbd>Esc</kbd> cancela";
             o = 'Sillas por mesa <input type="number" min="2" max="40" data-opt="chairs" value="' + opt.chairs + '"> · ' +
                 '<select data-topt="tshape" style="border:1px solid var(--line);border-radius:6px;padding:2px 4px"><option value="round"' + (opt.tshape === "round" ? " selected" : "") + '>Redonda</option><option value="rect"' + (opt.tshape === "rect" ? " selected" : "") + '>Rectangular</option></select> · ' +
                 '<select data-topt="tsale" style="border:1px solid var(--line);border-radius:6px;padding:2px 4px"><option value="seat"' + (opt.tsale === "seat" ? " selected" : "") + '>Venta por silla</option><option value="table"' + (opt.tsale === "table" ? " selected" : "") + '>Mesa completa</option></select>';
@@ -1540,6 +1572,7 @@ function mount(host, options) {
         if (tool === "row") return downRow(e, w, dbl);
         if (tool === "block") return downBlock(e, w);
         if (tool === "table") return downTable(e, w);
+        if (tool === "tablerow") return downTableRow(e, w, dbl);
         if (tool === "rect" || tool === "object") { var a = snapXY(w, cands()); draft = {t: tool, a: {x: a.x, y: a.y}, b: {x: a.x, y: a.y}}; gest = {t: "box", c: cands()}; renderCanvas(); return; }
         if (tool === "poly") return downPoly(w, dbl, e);
         if (tool === "ring") { var rc = snapXY(w, cands()); draft = {t: "ring", c: {x: Math.round(rc.x), y: Math.round(rc.y)}, cur: {x: rc.x, y: rc.y}, oval: e.shiftKey}; gest = {t: "ringdraw"}; renderCanvas(); renderHint(); return; }
@@ -1635,6 +1668,29 @@ function mount(host, options) {
         toast(made.length === 1 ? "Mesa " + first.label + " creada con " + first.path.length + " sillas. Cambia sillas, forma o zona a la derecha." :
             made.length + " mesas creadas (" + first.label + "–" + last.label + "). Elige la zona a la derecha.");
     }
+    function downTableRow(e, w, dbl) {
+        if (!draft) {
+            var a = snapXY(w, cands());
+            draft = {t: "tablerow", pts: [{x: a.x, y: a.y}], cur: {x: a.x, y: a.y}, c: cands()};
+            guidesUI = alignLines(a);
+            gest = {t: "tablerowfirst", sx: e.clientX, sy: e.clientY, moved: false};
+            renderCanvas(); renderHint(); return;
+        }
+        if (dbl) { finishTableRow(); return; }
+        var last = draft.pts[draft.pts.length - 1];
+        if (dist(last, draft.cur) > 1) draft.pts.push(draft.cur);
+        renderCanvas();
+    }
+    function finishTableRow() {
+        var pts = draft.pts.concat(dist(draft.cur, draft.pts[draft.pts.length - 1]) > 1 && draft.dragged ? [draft.cur] : []);
+        draft = null; guidesUI = [];
+        var centers = tablePathCenters(pts), num = nextTableNum(), blk = uid("b"), made = [];
+        centers.forEach(function (tc) { var r = newTable(tc.c, num++, tc.ang, {blockId: blk}); placeRow(r); doc.rows.push(r); made.push(r.id); });
+        sel = {kind: "rows", ids: made};
+        commit();
+        var first = row(made[0]), lastT = row(made[made.length - 1]);
+        toast(made.length === 1 ? "Mesa " + first.label + " creada." : made.length + " mesas creadas en fila (" + first.label + "–" + lastT.label + "). Elige la zona a la derecha.");
+    }
     function downBlock(e, w) {
         if (!draft) {
             var a = snapXY(w, cands());
@@ -1709,7 +1765,7 @@ function mount(host, options) {
     on(window, "pointermove", function (e) {
         var w = toWorld(e);
         if (!gest) {
-            if (draft && (draft.t === "row" || draft.t === "poly" || draft.t === "calib" || ((draft.t === "block" || draft.t === "table") && draft.phase === 2))) { updateDraft(w, e); return; }
+            if (draft && (draft.t === "row" || draft.t === "tablerow" || draft.t === "poly" || draft.t === "calib" || ((draft.t === "block" || draft.t === "table") && draft.phase === 2))) { updateDraft(w, e); return; }
             var mt = evTarget(e);
             if ((tool === "select" || preview) && mt && mt.closest && mt.closest("#cv")) hoverSeat(e);
             return;
@@ -1754,7 +1810,7 @@ function mount(host, options) {
         if (g.t === "marquee") { g.b = w; renderCanvas(); return; }
         if (g.t === "box") { var bp = snapXY(w, g.c); draft.b = {x: bp.x, y: bp.y}; guidesUI = alignLines(bp); renderCanvas(); return; }
         if (g.t === "table1") { var tq = snapDir(draft.a, w, e.shiftKey, opt.pitch, draft.c); draft.b = {x: tq.x, y: tq.y}; guidesUI = tq.lines; renderCanvas(); return; }
-        if (g.t === "rowfirst" || g.t === "block1") {
+        if (g.t === "rowfirst" || g.t === "block1" || g.t === "tablerowfirst") {
             if (Math.hypot(e.clientX - (g.sx || e.clientX), e.clientY - (g.sy || e.clientY)) > 6) g.moved = true;
             updateDraft(w, e); return;
         }
@@ -1790,7 +1846,7 @@ function mount(host, options) {
         renderCanvas();
     }
     function updateDraft(w, e) {
-        if (draft.t === "row") {
+        if (draft.t === "row" || draft.t === "tablerow") {
             var last = draft.pts[draft.pts.length - 1], q = snapDir(last, w, e.shiftKey, opt.pitch, draft.c);
             draft.cur = {x: q.x, y: q.y}; guidesUI = q.lines;
         } else if (draft.t === "block") {
@@ -1821,6 +1877,13 @@ function mount(host, options) {
         if (g.t === "rowfirst") {
             guidesUI = [];
             if (g.moved && dist(draft.pts[0], draft.cur) > 1) { draft.pts.push(draft.cur); finishRow(); }
+            else renderCanvas();
+            return;
+        }
+        if (g.t === "tablerowfirst") {
+            guidesUI = [];
+            // Arrastre: fila recta. Clic sin arrastrar: se siguen marcando quiebres.
+            if (g.moved && dist(draft.pts[0], draft.cur) > 1) { draft.dragged = true; finishTableRow(); }
             else renderCanvas();
             return;
         }
@@ -1928,13 +1991,14 @@ function mount(host, options) {
         if (e.key === "Enter" && draft) {
             if (draft.t === "row") { if (dist(draft.cur, draft.pts[draft.pts.length - 1]) > 1) draft.pts.push(draft.cur); finishRow(); }
             if (draft.t === "poly") finishPoly();
+            if (draft.t === "tablerow") { if (dist(draft.cur, draft.pts[draft.pts.length - 1]) > 1) draft.pts.push(draft.cur); finishTableRow(); }
             if (draft.t === "block" && draft.phase === 2) finishBlock();
             if (draft.t === "table" && draft.phase === 2) finishTables();
             return;
         }
         if (e.key === "Backspace" || e.key === "Delete") {
             e.preventDefault();
-            if (draft && (draft.t === "poly" || draft.t === "row") && draft.pts.length > 1) { draft.pts.pop(); renderCanvas(); return; }
+            if (draft && (draft.t === "poly" || draft.t === "row" || draft.t === "tablerow") && draft.pts.length > 1) { draft.pts.pop(); renderCanvas(); return; }
             del(); return;
         }
         var step = e.shiftKey ? 10 : 1;
@@ -1945,7 +2009,7 @@ function mount(host, options) {
         if (e.key === "+" || e.key === "=") { var r = svg.getBoundingClientRect(); zoomAt(r.left + r.width / 2, r.top + r.height / 2, 1.25); return; }
         if (e.key === "-") { var r2 = svg.getBoundingClientRect(); zoomAt(r2.left + r2.width / 2, r2.top + r2.height / 2, 0.8); return; }
         if (e.key === "0") { fit(); return; }
-        var map = {v: "select", h: "hand", r: "rect", p: "poly", a: "ring", m: "table", f: "row", b: "block", e: "erase", o: "object", i: "guide"};
+        var map = {v: "select", h: "hand", r: "rect", p: "poly", a: "ring", m: "table", n: "tablerow", f: "row", b: "block", e: "erase", o: "object", i: "guide"};
         if (map[key] && !preview) setTool(map[key]);
     });
     on(window, "keyup", function (e) { if (e.code === "Space") { spaceDown = false; renderCanvas(); } });
@@ -1954,7 +2018,7 @@ function mount(host, options) {
     R.addEventListener("click", function (e) {
         var t = e.target.closest("[data-tool]"); if (t) { setTool(t.dataset.tool); return; }
         var s = e.target.closest("[data-set]");
-        if (s && s.dataset.set === "dir" && opts.soldTickets > 0) { toast("Este evento ya vendió boletos: la numeración está bloqueada."); return; }
+        if (s && s.dataset.set === "dir" && numberingLocked(selRows())) { toast("Este evento ya vendió boletos: la numeración está bloqueada."); return; }
         if (s) { selRows().forEach(function (r) { r[s.dataset.set] = s.dataset.v; }); if (s.dataset.set === "dir") dropImported(selRows()); commit(); return; }
         var a = e.target.closest("[data-act]"); if (!a) return;
         var act = a.dataset.act, zEl = a.closest("[data-zone]");
@@ -2045,7 +2109,7 @@ function mount(host, options) {
         var f = t.dataset.f, v = t.type === "checkbox" ? t.checked : t.value;
         if (sel.kind === "rows") {
             var rows = selRows(), renum = {label: 1, labelStart: 1, labelOrder: 1, start: 1, step: 1, gapsCount: 1, tprefix: 1, tstart: 1}[f];
-            if (renum && opts.soldTickets > 0) { toast("Este evento ya vendió boletos: la numeración está bloqueada."); renderRight(); return; }
+            if (renum && numberingLocked(rows)) { toast("Este evento ya vendió boletos: la numeración está bloqueada."); renderRight(); return; }
             if (f === "tchairs") { if (!final || !(+v >= 2)) return; rows.forEach(function (r) { if (r.table) reshapeTable(r, Math.min(40, Math.round(+v)), r.table.shape); }); }
             else if (f === "tprefix" || f === "tstart") {
                 if (!final) return;
