@@ -1,34 +1,16 @@
 /**
- * Filas a revisar: cada fila horizontal por su columna (x) y cada fila
- * vertical, armada con sus <row> de un asiento (misma fila y columna), por su
- * renglón (y).
+ * Filas a revisar: solo las horizontales, por su columna (x). Las verticales y
+ * las sillas de una mesa no aplican.
  */
 function seatLines(rows) {
-    const lines = [];
-    const vertical = new Map();
-
-    for (const row of rows) {
-        // Las sillas de una mesa no son una fila: no aplica lo de no dejar huecos.
-        if (row.table) continue;
-
-        if (row.orientation !== "vertical") {
-            lines.push({ fila: row.fila, axis: "x", seats: row.seats });
-            continue;
-        }
-
-        for (const seat of row.seats) {
-            const key = `${row.fila}|${seat.x}`;
-            if (!vertical.has(key)) vertical.set(key, { fila: row.fila, axis: "y", seats: [] });
-            vertical.get(key).seats.push({ ...seat, y: row.y });
-        }
-    }
-
-    return [...lines, ...vertical.values()];
+    return rows
+        .filter((row) => !row.table && row.orientation !== "vertical")
+        .map((row) => ({ fila: row.fila, axis: "x", seats: row.seats }));
 }
 
 /**
  * Asientos libres que quedaron solos junto a los elegidos de la misma fila
- * (horizontal o vertical): entre dos asientos elegidos, entre uno elegido y
+ * horizontal: entre dos asientos elegidos, entre uno elegido y
  * uno apartado o vendido, o a la orilla de la fila al lado de uno elegido,
  * aunque se elija un solo asiento. `isTaken(seatId)` indica si el asiento ya
  * está ocupado por otra persona.

@@ -38,26 +38,13 @@ class SeatGapRuleTest extends TestCase
         );
     }
 
-    public function test_vertical_rows_are_checked_top_to_bottom(): void
+    public function test_vertical_rows_are_not_checked(): void
     {
         $section = $this->vertical('P', ['P1', 'P2', 'P3', 'P4', 'P5']);
 
-        $this->assertGap($section, ['P2'], 'quedó libre el asiento P1 de la fila P a la orilla');
-        $this->assertGap($section, ['P1', 'P3'], 'quedó libre el asiento P2 de la fila P entre dos de los asientos elegidos');
-        $this->assertGap($section, ['P3'], 'quedó libre el asiento P4 de la fila P entre los asientos elegidos y uno ocupado', held: ['P5']);
-        $this->assertNoGap($section, ['P1', 'P2']);
-        $this->assertNoGap($section, ['P3']);
-    }
-
-    public function test_vertical_rows_in_different_columns_are_separate(): void
-    {
-        $section = ['capacity' => null, 'rows' => [
-            ...$this->vertical('P', ['P1', 'P2', 'P3'])['rows'],
-            ...$this->vertical('P', ['P4', 'P5', 'P6'], x: 25)['rows'],
-        ]];
-
-        $this->assertNoGap($section, ['P3', 'P4']);
-        $this->assertGap($section, ['P5'], 'quedó libre el asiento P4 de la fila P a la orilla');
+        $this->assertNoGap($section, ['P2']);
+        $this->assertNoGap($section, ['P1', 'P3']);
+        $this->assertNoGap($section, ['P3'], held: ['P5']);
     }
 
     private function horizontal(string $fila, array $ids): array
@@ -89,9 +76,9 @@ class SeatGapRuleTest extends TestCase
         }
     }
 
-    private function assertNoGap(array $section, array $chosen): void
+    private function assertNoGap(array $section, array $chosen, array $held = []): void
     {
-        $this->check($section, $chosen);
+        $this->check($section, $chosen, held: $held);
         $this->addToAssertionCount(1);
     }
 

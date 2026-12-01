@@ -9,9 +9,8 @@ use Illuminate\Validation\ValidationException;
  * No se puede dejar un solo asiento libre entre dos asientos elegidos de la
  * misma fila, entre uno elegido y uno apartado o vendido, ni a la orilla de la
  * fila junto a uno elegido (aunque se elija un solo asiento): se piden asientos
- * pegados. Las filas verticales se escriben como una <row> por asiento con la
- * misma fila y columna, así que se juntan y se revisan de arriba a abajo. Solo
- * aplica a la venta en línea; la taquilla y el dashboard no la validan.
+ * pegados. Las filas verticales no se revisan. Solo aplica a la venta en línea;
+ * la taquilla y el dashboard no la validan.
  */
 class SeatGapRule
 {
@@ -71,35 +70,23 @@ class SeatGapRule
     }
 
     /**
-     * Filas a revisar: cada fila horizontal por su columna (x) y cada fila
-     * vertical, armada con sus <row> de un asiento, por su renglón (y).
+     * Filas a revisar: solo las horizontales, por su columna (x). Las verticales
+     * y las sillas de una mesa no aplican.
      *
-     * @return list<array{fila: string, axis: 'x'|'y', seats: list<array>}>
+     * @return list<array{fila: string, axis: 'x', seats: list<array>}>
      */
     public static function lines(array $rows): array
     {
         $lines = [];
-        $vertical = [];
 
         foreach ($rows as $row) {
-            // Las sillas de una mesa no son una fila: no aplica lo de no dejar huecos.
-            if (isset($row['table'])) {
+            if (isset($row['table']) || ($row['orientation'] ?? 'horizontal') === 'vertical') {
                 continue;
             }
 
-            if (($row['orientation'] ?? 'horizontal') !== 'vertical') {
-                $lines[] = ['fila' => (string) $row['fila'], 'axis' => 'x', 'seats' => $row['seats']];
-
-                continue;
-            }
-
-            foreach ($row['seats'] as $seat) {
-                $key = $row['fila'].'|'.$seat['x'];
-                $vertical[$key] ??= ['fila' => (string) $row['fila'], 'axis' => 'y', 'seats' => []];
-                $vertical[$key]['seats'][] = ['y' => (int) $row['y']] + $seat;
-            }
+            $lines[] = ['fila' => (string) $row['fila'], 'axis' => 'x', 'seats' => $row['seats']];
         }
 
-        return [...$lines, ...array_values($vertical)];
+        return $lines;
     }
 }
