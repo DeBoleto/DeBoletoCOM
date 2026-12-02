@@ -25,6 +25,7 @@ class PurchaseEmailsTest extends TestCase
         parent::setUp();
 
         $this->withoutVite();
+        config(['checkout.transfer_enabled' => true]);
         $this->createLegacyCheckoutTables();
         $this->seedSeatMapEvent();
         $this->app->instance(PaymentGateway::class, new FakePaymentGateway);

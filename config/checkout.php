@@ -65,6 +65,9 @@ return [
         ],
     ],
 
+    // Pago por transferencia SPEI disponible en el checkout web.
+    'transfer_enabled' => (bool) env('CHECKOUT_TRANSFER_ENABLED', false),
+
     // Horas que tiene el cliente para pagar una transferencia SPEI.
     'transfer_hours' => 6,
 

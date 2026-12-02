@@ -9,7 +9,7 @@ class PayRequest extends QuoteRequest
     public function rules(): array
     {
         return parent::rules() + [
-            'metodo' => ['required', Rule::in(['card', 'transfer'])],
+            'metodo' => ['required', Rule::in(config('checkout.transfer_enabled') ? ['card', 'transfer'] : ['card'])],
             'card_id' => ['nullable', 'string', 'max:64', 'regex:/^[A-Za-z0-9]+$/'],
             'token_id' => ['nullable', Rule::requiredIf(fn () => $this->input('metodo') === 'card' && ! $this->filled('card_id')), 'string', 'max:64', 'regex:/^[A-Za-z0-9]+$/'],
             'cvv' => ['nullable', 'required_with:card_id', 'regex:/^\d{3,4}$/'],

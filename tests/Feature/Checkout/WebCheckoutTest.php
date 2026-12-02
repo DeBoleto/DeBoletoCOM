@@ -33,6 +33,7 @@ class WebCheckoutTest extends TestCase
         parent::setUp();
 
         $this->withoutVite();
+        config(['checkout.transfer_enabled' => true]);
         $this->createLegacyCheckoutTables();
         $this->seedSeatMapEvent();
 
@@ -390,6 +391,16 @@ class WebCheckoutTest extends TestCase
                 ->where('order.status', 'awaiting_transfer')
                 ->where('order.transfer.clabe', '646180111812345678')
                 ->missing('order.downloadUrl'));
+    }
+
+    public function test_transfer_is_rejected_when_disabled(): void
+    {
+        config(['checkout.transfer_enabled' => false]);
+        $this->actingAs($this->createCustomer(), 'customer')->post('/compra/10/seleccion', $this->selection());
+
+        $this->post('/compra/10/pago', ['metodo' => 'transfer', 'acepto' => true])->assertSessionHasErrors('metodo');
+
+        $this->assertSame(0, EventosCompras::query()->count());
     }
 
     public function test_coupon_and_options_are_quoted_on_the_server(): void

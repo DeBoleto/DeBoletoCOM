@@ -84,6 +84,7 @@ class PaymentController extends Controller
             'savedCards' => $payments->savedCards($customer),
             'openpay' => $gateway->publicConfig(),
             'heldUntil' => $cart->heldUntil,
+            'transferEnabled' => (bool) config('checkout.transfer_enabled'),
             'transferHours' => (int) config('checkout.transfer_hours'),
             'whatsapp' => $customer->telefono,
             'whatsappAvailable' => WhatsAppDelivery::allowed($event),

@@ -83,7 +83,7 @@
                                     </span>
                                     <span class="method-radio" aria-hidden="true" />
                                 </label>
-                                <label class="method" :class="{ 'is-active': method === 'transfer' }">
+                                <label v-if="transferEnabled" class="method" :class="{ 'is-active': method === 'transfer' }">
                                     <input v-model="method" type="radio" name="metodo" value="transfer" class="visually-hidden" />
                                     <span class="method-icon" aria-hidden="true">
                                         <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m3 10 9-6 9 6" /><path d="M5 10v8M9.5 10v8M14.5 10v8M19 10v8M3 21h18" /></svg>
@@ -402,6 +402,7 @@ const props = defineProps({
     savedCards: { type: Array, default: () => [] },
     openpay: { type: Object, required: true },
     heldUntil: { type: Number, required: true },
+    transferEnabled: { type: Boolean, default: false },
     transferHours: { type: Number, default: 6 },
     whatsapp: { type: String, default: "" },
     whatsappAvailable: { type: Boolean, default: true },
