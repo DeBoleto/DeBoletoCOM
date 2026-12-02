@@ -215,7 +215,7 @@
                                         <tr style="padding-top: 15px">
                                             <td class="costos">$ {{$boletos[$i]['precio']}}</td>
                                             <td class="costos">$ {{$boletos[$i]['comision']}}</td>
-                                            <td class="costos">$ {{ number_format(($boletos[$i]['precio'] + $boletos[$i]['comision']), 2) }}</td>
+                                            <td class="costos">$ {{ $boletos[$i]['total'] }}</td>
                                         </tr>
                                     @endif
                                     <tr style="padding-top: 15px">
@@ -251,7 +251,7 @@
                                         <tr style="padding-top: 15px">
                                             <td class="costos">$ {{$boletos[$i]['precio']}}</td>
                                             <td class="costos">$ 0.00</td>
-                                            <td class="costos">$ {{ number_format(($boletos[$i]['precio'] + $boletos[$i]['comision']), 2) }}</td>
+                                            <td class="costos">$ {{ $boletos[$i]['total'] }}</td>
                                         </tr>
                                     @endif
 
@@ -321,7 +321,7 @@
                                     </td>
                                     <td style="width: 20%; text-align: center">
                                         Total <br>
-                                        $ {{$boletos[$i]['precio'] + $boletos[$i]['comision']}}
+                                        $ {{$boletos[$i]['total']}}
                                     </td>
                                 </tr>
                             @endif

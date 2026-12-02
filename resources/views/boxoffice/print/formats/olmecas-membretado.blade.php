@@ -416,7 +416,7 @@
 
                         <div class="total">
                             <span class="subtitle">TOTAL</span>
-                            <span class="subtitle">$ {{ number_format(($boletos[$i]['precio'] + $boletos[$i]['comision']), 2) }}</span>
+                            <span class="subtitle">$ {{ $boletos[$i]['total'] }}</span>
                         </div>
                     </div>
                 @endif
@@ -502,7 +502,7 @@
 
                         <div class="total">
                             <span class="subtitle">TOTAL</span>
-                            <span class="subtitle">$ {{ number_format(($boletos[$i]['precio'] + $boletos[$i]['comision']), 2) }}</span>
+                            <span class="subtitle">$ {{ $boletos[$i]['total'] }}</span>
                         </div>
                     </div>
                 @endif

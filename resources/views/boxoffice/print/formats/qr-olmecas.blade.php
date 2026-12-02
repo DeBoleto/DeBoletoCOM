@@ -163,7 +163,7 @@
                                                 <td></td>
                                                 <td>$ {{$boletos[$i]['precio']}}</td>
                                                 <td>$ {{$boletos[$i]['comision']}}</td>
-                                                <td>$ {{ number_format(($boletos[$i]['precio'] + $boletos[$i]['comision']), 2) }}</td>
+                                                <td>$ {{ $boletos[$i]['total'] }}</td>
                                             </tr>
                                         @else
                                             <tr>
@@ -184,7 +184,7 @@
                                             <tr>
                                                 <td>$ {{$boletos[$i]['precio']}}</td>
                                                 <td>$ {{$boletos[$i]['comision']}}</td>
-                                                <td>$ {{ number_format(($boletos[$i]['precio'] + $boletos[$i]['comision']), 2) }}</td>
+                                                <td>$ {{ $boletos[$i]['total'] }}</td>
                                             </tr>
                                         @endif
                                     @endif

@@ -97,9 +97,9 @@ class TicketTemplatesTest extends TestCase
             'codigo' => md5((string) $id),
             'folio' => $id,
             'cortesia' => $courtesy,
-            'precio' => '500.00',
-            'comision' => '30.00',
-            'total' => '530.00',
+            'precio' => '1,350.00',
+            'comision' => '135.00',
+            'total' => '1,485.00',
             'mesas' => str_contains($seat, '-'),
         ];
 

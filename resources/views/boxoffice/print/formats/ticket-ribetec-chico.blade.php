@@ -164,7 +164,7 @@
                                     <td style="padding-top: 10px">CXS: $ {{$boletos[$i]['comision']}}</td>
                                 </tr>
                                 <tr>
-                                    <td style="padding-top: 10px">Total: $ {{ number_format(($boletos[$i]['precio'] + $boletos[$i]['comision']), 2) }}</td>
+                                    <td style="padding-top: 10px">Total: $ {{ $boletos[$i]['total'] }}</td>
                                 </tr>
                             </table>
                         @else
@@ -226,7 +226,7 @@
                             <tr>
                                 <td style="width: 33.3%; text-align: center">$ {{$boletos[$i]['precio']}}</td>
                                 <td style="width: 33.3%; text-align: center">$ {{$boletos[$i]['comision']}}</td>
-                                <td style="width: 33.3%; text-align: center">$ {{$boletos[$i]['precio'] + $boletos[$i]['comision']}}</td>
+                                <td style="width: 33.3%; text-align: center">$ {{$boletos[$i]['total']}}</td>
                             </tr>
                         @else
 

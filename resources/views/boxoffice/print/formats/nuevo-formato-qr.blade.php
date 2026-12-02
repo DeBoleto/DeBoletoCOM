@@ -129,7 +129,7 @@
                                     @if($boletos[$i]['cortesia'] != 1)
                                         <td>$ {{$boletos[$i]['precio']}}</td>
                                         <td>$ {{$boletos[$i]['comision']}}</td>
-                                        <td>$ {{ number_format(($boletos[$i]['precio'] + $boletos[$i]['comision']), 2) }}</td>
+                                        <td>$ {{ $boletos[$i]['total'] }}</td>
                                     @else
                                         <td>$ 0.00</td>
                                         <td>$ 0.00</td>
