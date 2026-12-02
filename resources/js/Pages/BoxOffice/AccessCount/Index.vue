@@ -58,10 +58,7 @@ const busy = ref(false);
 const last = ref(null);
 const history = ref([]);
 
-function csrfToken() {
-    const match = document.cookie.match(/(?:^|; )XSRF-TOKEN=([^;]+)/);
-    return match ? decodeURIComponent(match[1]) : "";
-}
+const TIPO_DIGITAL = 1;
 
 function refocus() {
     setTimeout(() => input.value?.focus(), 50);
@@ -74,15 +71,17 @@ async function scan() {
     busy.value = true;
 
     try {
-        const response = await fetch(route("boxoffice.count.scan"), {
-            method: "POST",
+        const response = await fetch(route("boxoffice.count.scan", { codigo: scanned, tipo: TIPO_DIGITAL }), {
             credentials: "same-origin",
-            headers: { Accept: "application/json", "Content-Type": "application/json", "X-XSRF-TOKEN": csrfToken() },
-            body: JSON.stringify({ codigo: scanned }),
+            headers: { Accept: "application/json" },
         });
         const data = await response.json().catch(() => ({}));
 
-        last.value = response.ok ? data : { success: false, message: data.message ?? "No se pudo registrar el código." };
+        if (response.status === 404) {
+            last.value = { success: false, message: "El código del boleto ingresado no existe." };
+        } else {
+            last.value = response.ok ? { ...data, event: data.data?.evento ?? null } : { success: false, message: data.message ?? "No se pudo registrar el código." };
+        }
     } catch {
         last.value = { success: false, message: "Sin conexión con el servidor." };
     } finally {

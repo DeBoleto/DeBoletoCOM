@@ -145,7 +145,11 @@ Route::middleware(['web', ShareBoxOfficeData::class])
                 ->controller(AccessCountController::class)
                 ->group(function () {
                     Route::get('/', 'index')->name('index');
-                    Route::post('escanear', 'scan')->middleware('throttle:240,1')->name('scan');
+                    Route::get('get-boleto/{codigo}/{tipo}', 'scan')
+                        ->where('codigo', '[A-Za-z0-9\-]{1,64}')
+                        ->whereNumber('tipo')
+                        ->middleware('throttle:240,1')
+                        ->name('scan');
                 });
 
             Route::middleware(EnsureMenuPrivilege::class.':tickets-change')

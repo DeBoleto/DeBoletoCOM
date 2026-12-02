@@ -27,7 +27,7 @@ class AuthenticationTest extends TestCase
             $this->get("/boxoffice/{$section}")->assertRedirect('/boxoffice/login');
         }
 
-        $this->postJson('/boxoffice/tickets-count/escanear', ['codigo' => '1'])->assertUnauthorized();
+        $this->getJson('/boxoffice/tickets-count/get-boleto/1/1')->assertUnauthorized();
         $this->delete('/boxoffice/tickets-courtesy/boletos/5')->assertRedirect('/boxoffice/login');
     }
 

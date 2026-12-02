@@ -3,17 +3,14 @@
 namespace App\Modules\BoxOffice\Http\Controllers;
 
 use App\Http\Controllers\Controller;
-use App\Modules\BoxOffice\Policies\BoxOfficeAbilities;
 use App\Modules\Events\Models\Eventos;
 use App\Modules\Shared\Models\LegacyModel;
 use App\Modules\Tickets\Enums\TicketStatus;
 use App\Modules\Tickets\Models\EventosContadorBoletos;
 use App\Modules\Tickets\Models\EventosFuncionesBoletos;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Gate;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -27,29 +24,31 @@ class AccessCountController extends Controller
         return Inertia::render('BoxOffice/AccessCount/Index');
     }
 
-    public function scan(Request $request): JsonResponse
+    /**
+     * Misma lógica que deboletox (tickets-count/get-boleto/{folio}/{tipo}):
+     * el boleto debe existir, su evento estar activo y no haberse escaneado.
+     * `tipo` (1 digital, 2 impreso) se recibe por compatibilidad, como allá no
+     * cambia la validación.
+     */
+    public function scan(string $codigo, int $tipo): JsonResponse
     {
-        $code = trim((string) $request->validate(['codigo' => ['required', 'string', 'max:64']])['codigo']);
+        $code = trim($codigo);
 
         return DB::transaction(function () use ($code) {
             $ticket = $this->find($code);
 
             if ($ticket === null) {
-                return $this->reply(false, 'El código no corresponde a ningún boleto.');
+                return $this->reply(false, 'El código del boleto ingresado no existe.');
             }
 
             $event = Eventos::query()->find($ticket->pk_evento, ['pk_evento', 'evento', 'pk_evento_status']);
 
-            if ($event === null || Gate::denies(BoxOfficeAbilities::EVENT, $ticket->pk_evento)) {
-                return $this->reply(false, 'El boleto no pertenece a tus eventos.');
-            }
-
-            if ($event->pk_evento_status !== Eventos::STATUS_PUBLISHED) {
-                return $this->reply(false, 'Este evento no está disponible para registrar accesos.', $event->evento);
+            if ($event === null || $event->pk_evento_status !== Eventos::STATUS_PUBLISHED) {
+                return $this->reply(false, 'No se pueden registrar boletos de este evento. No disponible.', $code, $event?->evento);
             }
 
             if (in_array(TicketStatus::tryFrom($ticket->pk_evento_funcion_boleto_status), [TicketStatus::Blocked, TicketStatus::Replaced], true)) {
-                return $this->reply(false, 'Este boleto fue cancelado o reemplazado.', $event->evento);
+                return $this->reply(false, 'Este boleto fue cancelado o reemplazado.', $code, $event->evento, $ticket);
             }
 
             $previous = EventosContadorBoletos::query()->where('pk_evento_funcion_boleto', $ticket->pk_evento_funcion_boleto)->first();
@@ -57,7 +56,7 @@ class AccessCountController extends Controller
             if ($previous !== null) {
                 $at = Carbon::parse($previous->creacion_fecha)->format('H:i');
 
-                return $this->reply(false, "Este boleto ya entró a las {$at} h.", $event->evento, $ticket);
+                return $this->reply(false, "El boleto ya fue escaneado a las {$at} h.", $code, $event->evento, $ticket);
             }
 
             (new EventosContadorBoletos)->forceFill([
@@ -68,7 +67,7 @@ class AccessCountController extends Controller
 
             $ticket->forceFill(['escaneado' => 1])->save();
 
-            return $this->reply(true, 'Acceso registrado.', $event->evento, $ticket, [
+            return $this->reply(true, 'El código se registró con éxito.', $code, $event->evento, $ticket, [
                 'entered' => EventosContadorBoletos::query()->where('pk_evento', $ticket->pk_evento)->count(),
             ]);
         });
@@ -91,12 +90,16 @@ class AccessCountController extends Controller
         return ctype_digit($id) ? $query->find((int) $id) : null;
     }
 
-    private function reply(bool $success, string $message, ?string $event = null, ?EventosFuncionesBoletos $ticket = null, array $extra = []): JsonResponse
+    /**
+     * Respuesta con la forma de deboletox (success, message, data.folio,
+     * data.evento) más los datos que usa la pantalla nueva.
+     */
+    private function reply(bool $success, string $message, ?string $code = null, ?string $event = null, ?EventosFuncionesBoletos $ticket = null, array $extra = []): JsonResponse
     {
         return response()->json([
             'success' => $success,
             'message' => $message,
-            'event' => $event,
+            'data' => $event === null ? null : ['folio' => $code, 'evento' => $event],
             'ticket' => $ticket ? [
                 'id' => $ticket->pk_evento_funcion_boleto,
                 'seat' => $ticket->isGeneralAdmission() ? null : $ticket->asiento,
