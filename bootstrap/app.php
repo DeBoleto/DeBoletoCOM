@@ -6,6 +6,8 @@ use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
 use Illuminate\Http\Middleware\AddLinkHeadersForPreloadedAssets;
 use Illuminate\Http\Request;
+use Inertia\Inertia;
+use Symfony\Component\HttpFoundation\Response;
 
 return Application::configure(basePath: dirname(__DIR__))
     ->withRouting(
@@ -40,4 +42,15 @@ return Application::configure(basePath: dirname(__DIR__))
                 || $request->is('webhooks/*')
                 || ($request->is('boxoffice/*', 'dashboard/*', 'compra/*') && $request->expectsJson() && ! $request->header('X-Inertia')),
         );
+
+        $exceptions->respond(function (Response $response, Throwable $exception, Request $request) {
+            if (! config('app.debug')
+                && $request->isMethod('GET')
+                && $request->header('X-Inertia')
+                && in_array($response->getStatusCode(), [404, 500], true)) {
+                return Inertia::location($request->fullUrl());
+            }
+
+            return $response;
+        });
     })->create();
