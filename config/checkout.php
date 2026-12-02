@@ -68,6 +68,9 @@ return [
     // Pago por transferencia SPEI disponible en el checkout web.
     'transfer_enabled' => (bool) env('CHECKOUT_TRANSFER_ENABLED', false),
 
+    // Envío por correo del enlace a los boletos de una compra web pagada.
+    'purchase_email' => (bool) env('CHECKOUT_PURCHASE_EMAIL', false),
+
     // Horas que tiene el cliente para pagar una transferencia SPEI.
     'transfer_hours' => 6,
 

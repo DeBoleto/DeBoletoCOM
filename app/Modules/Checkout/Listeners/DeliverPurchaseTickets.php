@@ -31,14 +31,16 @@ class DeliverPurchaseTickets implements ShouldQueue
     {
         $purchase = EventosCompras::query()->with(['usuario', 'evento'])->findOrFail($event->purchaseId);
 
-        try {
-            Mail::to($purchase->usuario->correo)->send(new PurchaseTicketsMail(
-                (string) $purchase->evento?->evento,
-                $purchase->codigo,
-                route('ticket.shared', $purchase->codigo),
-            ));
-        } catch (Throwable $exception) {
-            Log::error('No se pudo enviar por correo la compra web', ['compra' => $purchase->pk_evento_compra, 'message' => $exception->getMessage()]);
+        if (config('checkout.purchase_email')) {
+            try {
+                Mail::to($purchase->usuario->correo)->send(new PurchaseTicketsMail(
+                    (string) $purchase->evento?->evento,
+                    $purchase->codigo,
+                    route('ticket.shared', $purchase->codigo),
+                ));
+            } catch (Throwable $exception) {
+                Log::error('No se pudo enviar por correo la compra web', ['compra' => $purchase->pk_evento_compra, 'message' => $exception->getMessage()]);
+            }
         }
 
         if ($event->whatsappPhone && WhatsAppDelivery::allowed($purchase->evento)) {

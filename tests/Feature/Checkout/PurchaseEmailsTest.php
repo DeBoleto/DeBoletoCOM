@@ -32,6 +32,7 @@ class PurchaseEmailsTest extends TestCase
 
         Event::fake([WebPurchasePaid::class]);
         Mail::fake();
+        config(['checkout.purchase_email' => true]);
     }
 
     public function test_paid_purchase_emails_a_link_to_the_digital_tickets_without_a_pdf(): void

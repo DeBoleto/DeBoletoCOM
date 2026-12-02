@@ -33,6 +33,7 @@ class WebWhatsAppDeliveryTest extends TestCase
             'boxoffice.digital_ticket_url' => 'https://deboleto.test/boleto/digital/',
         ]);
         Mail::fake();
+        config(['checkout.purchase_email' => true]);
         $this->createLegacyCheckoutTables();
         Schema::create('compras_whatsapp', function (Blueprint $table) {
             $table->id();
@@ -131,6 +132,17 @@ class WebWhatsAppDeliveryTest extends TestCase
 
         $this->assertDatabaseHas('compras_whatsapp', ['pk_evento_compra' => 'WEB123', 'sid_twilio' => '77', 'enviado' => 1]);
         $this->assertSame(['A1' => 1, 'A2' => 1, 'A3' => 0], $this->printed());
+    }
+
+    public function test_email_can_be_turned_off_and_whatsapp_still_goes_out(): void
+    {
+        config(['checkout.purchase_email' => false]);
+        Http::fake(['api.ultramsg.com/*' => Http::response(['sent' => 'true', 'id' => 88])]);
+
+        $this->deliver('9931112233');
+
+        Mail::assertNothingSent();
+        $this->assertDatabaseHas('compras_whatsapp', ['pk_evento_compra' => 'WEB123', 'sid_twilio' => '88', 'enviado' => 1]);
     }
 
     private function printed(): array
