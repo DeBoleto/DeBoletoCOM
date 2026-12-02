@@ -2,7 +2,9 @@
 
 namespace App\Modules\BoxOffice\Services\Printing;
 
+use App\Modules\Events\Models\EventosCategorias;
 use App\Modules\Events\Models\Views\EventoVista;
+use App\Modules\Events\Support\EventSponsors;
 use App\Modules\Orders\Enums\DeliveryMethod;
 use App\Modules\Orders\Models\EventosCompras;
 use App\Modules\Shared\Models\LegacyModel;
@@ -54,7 +56,7 @@ class TicketPrintService
      */
     public function digitalPdf(EventosCompras $purchase, Usuarios $user, string $strategy = TicketPresenter::DIGITAL, bool $printed = false): Response
     {
-        $document = $this->digitalDocument($purchase, $strategy);
+        $document = $this->classicDigitalDocument($purchase, $strategy);
         $this->markDelivered($purchase->boletos(), $user, $printed);
         $this->recordDelivery([$purchase->pk_evento_compra], DeliveryMethod::Digital, $user);
 
@@ -65,6 +67,41 @@ class TicketPrintService
     {
         return Pdf::loadView('boxoffice.pdf.digital-ticket', $this->presenter->forPurchase($purchase, $strategy))
             ->setPaper('letter');
+    }
+
+    /**
+     * Boleto digital con el diseño de deboletox, para ventas y cortesías de
+     * taquilla y del panel (la compra web usa digitalDocument).
+     */
+    public function classicDigitalDocument(EventosCompras $purchase, string $strategy = TicketPresenter::DIGITAL): DomPdf
+    {
+        $data = $this->presenter->forPurchase($purchase, $strategy);
+        $event = $data['evento'];
+        $settings = (array) config('boxoffice.digital_pdf');
+        $fullPass = (int) $event->pk_evento_tipo === (int) $settings['fullpass_type'];
+
+        return Pdf::loadView('boxoffice.pdf.digital-ticket-classic', $data + [
+            'logo' => $this->imageDataUri($fullPass ? 'images/logo_full.png' : 'images/logo-boleto.png'),
+            'color' => $fullPass
+                ? $settings['fullpass_color']
+                : ($settings['category_colors'][(int) $event->pk_evento_categoria] ?? $settings['color']),
+            'patrocinadores' => collect(EventSponsors::for($event->pk_evento, EventosCategorias::isRace($event->pk_evento_categoria)))
+                ->map(fn (array $sponsor) => ['name' => $sponsor['name'], 'image' => $this->imageDataUri($sponsor['image'])])
+                ->filter(fn (array $sponsor) => $sponsor['image'] !== null)
+                ->values()
+                ->all(),
+        ])->setOption('isFontSubsettingEnabled', true)->setPaper('letter');
+    }
+
+    private function imageDataUri(string $path): ?string
+    {
+        $file = public_path(ltrim(parse_url($path, PHP_URL_PATH) ?? '', '/'));
+
+        if (! is_file($file)) {
+            return null;
+        }
+
+        return 'data:'.(mime_content_type($file) ?: 'image/png').';base64,'.base64_encode((string) file_get_contents($file));
     }
 
     public function markDelivered(Builder|HasMany $tickets, Usuarios $user, bool $printed): void

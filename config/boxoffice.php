@@ -274,4 +274,16 @@ return [
 
     'bond_registration_url' => SiteLink::base(env('BOXOFFICE_BOND_REGISTRATION_URL') ?: env('DEBOLETO_URL', 'https://deboleto.net'), 'perfil/registro/bonos'),
 
+    // Boleto digital en PDF de taquilla y del panel (diseño de deboletox).
+    // Los eventos FullPass (pk_evento_tipo) usan su logo y color, y algunas
+    // categorías tienen su propio color de franja.
+    'digital_pdf' => [
+        'color' => '#2ba17c',
+        'fullpass_type' => 3,
+        'fullpass_color' => '#bf1d18',
+        'category_colors' => [
+            75 => '#3e93d3',
+        ],
+    ],
+
 ];

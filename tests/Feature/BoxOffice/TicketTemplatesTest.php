@@ -39,6 +39,19 @@ class TicketTemplatesTest extends TestCase
         $this->assertStringStartsWith('%PDF', $output);
     }
 
+    public function test_classic_digital_ticket_pdf_renders(): void
+    {
+        $data = $this->ticketData() + ['logo' => null, 'color' => '#2ba17c', 'patrocinadores' => []];
+
+        $html = view('boxoffice.pdf.digital-ticket-classic', $data)->render();
+        $output = Pdf::loadHTML($html)->output();
+
+        $this->assertStringContainsString('Boleto digital', $html);
+        $this->assertStringContainsString('504-[5001]', $html);
+        $this->assertStringContainsString('Cortesía', $html);
+        $this->assertStringStartsWith('%PDF', $output);
+    }
+
     public function test_cash_cut_and_sales_reports_render(): void
     {
         $section = fn (string $title, bool $card) => [

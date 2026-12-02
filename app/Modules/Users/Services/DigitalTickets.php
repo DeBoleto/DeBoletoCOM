@@ -8,6 +8,7 @@ use App\Modules\Checkout\Services\RaceRegistration;
 use App\Modules\Events\Models\EventosCategorias;
 use App\Modules\Events\Models\Views\EventoFuncionVista;
 use App\Modules\Events\Models\Views\EventoVista;
+use App\Modules\Events\Support\EventSponsors;
 use App\Modules\Orders\Enums\PaymentType;
 use App\Modules\Orders\Enums\PurchaseStatus;
 use App\Modules\Orders\Models\EventosCompras;
@@ -167,7 +168,7 @@ class DigitalTickets
                 'holder' => $purchase->usuario?->nombreCompleto(),
             ],
             'tickets' => $passes->concat($parking)->values()->all(),
-            'sponsors' => $this->sponsors($event->pk_evento, $race),
+            'sponsors' => EventSponsors::for($event->pk_evento, $race),
         ];
     }
 
@@ -276,29 +277,6 @@ class DigitalTickets
         }
 
         return ['type' => 'ticket', 'label' => 'Ver boletos', 'url' => route('profile.ticket', $purchase->codigo)];
-    }
-
-    /**
-     * @return list<array{name: string, image: string, url: string|null}>
-     */
-    private function sponsors(int $eventId, bool $race): array
-    {
-        $config = (array) config('profile.sponsors');
-        $events = (array) ($config['events'] ?? []);
-
-        if (! array_key_exists($eventId, $events) && $race && ($config['hide_on_races'] ?? false)) {
-            return [];
-        }
-
-        return collect($events[$eventId] ?? $config['default'] ?? [])
-            ->filter(fn ($sponsor) => is_array($sponsor) && ! empty($sponsor['image']))
-            ->map(fn (array $sponsor) => [
-                'name' => (string) ($sponsor['name'] ?? 'Patrocinador'),
-                'image' => (string) $sponsor['image'],
-                'url' => $sponsor['url'] ?? null,
-            ])
-            ->values()
-            ->all();
     }
 
     private function seat(EventosFuncionesBoletos $ticket): ?string

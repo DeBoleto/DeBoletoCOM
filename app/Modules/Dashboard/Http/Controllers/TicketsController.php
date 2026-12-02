@@ -182,7 +182,7 @@ class TicketsController extends Controller
     public function digital(Request $request, int $compra, TicketPrintService $printing): HttpResponse
     {
         $purchase = EventosCompras::query()->findOrFail($compra);
-        $document = $printing->digitalDocument($purchase);
+        $document = $printing->classicDigitalDocument($purchase);
         $printing->recordDelivery([$purchase->pk_evento_compra], DeliveryMethod::Digital, $request->user());
 
         return $document->stream("compra-{$compra}.pdf");
