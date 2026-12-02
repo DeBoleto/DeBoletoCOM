@@ -87,7 +87,7 @@ class EventPromotions
 
         return $events
             ->mapWithKeys(fn ($e) => [
-                (int) ($e['id'] ?? 0) => trim((string) ($e['promocion_text'] ?? '')) ?: ($badges[(int) ($e['id'] ?? 0)] ?? null),
+                (int) ($e['id'] ?? 0) => self::normalizeText((string) ($e['promocion_text'] ?? '')) ?: ($badges[(int) ($e['id'] ?? 0)] ?? null),
             ])
             ->filter()
             ->all();
@@ -103,6 +103,17 @@ class EventPromotions
         }
 
         return $badge['scope'] === 'zones' && $badge['label'] !== 'Promociones' ? $badge['label'].' en zonas' : $badge['label'];
+    }
+
+    /**
+     * Texto de promoción que llega de Redis: el código del 4x2 se guarda como
+     * promoción 42, y el texto armado como "N+1 x N" sale "43x42".
+     */
+    public static function normalizeText(string $text): string
+    {
+        $code = (int) config('boxoffice.four_for_two_code', 42);
+
+        return trim((string) preg_replace('/\b'.($code + 1).'\s*x\s*'.$code.'\b/i', '4x2', $text));
     }
 
     public static function nxmLabel(int $count): ?string

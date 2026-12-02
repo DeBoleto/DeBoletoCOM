@@ -268,7 +268,7 @@ import SeatTooltip from "@/components/seat-map/SeatTooltip.vue";
 import { venueAreas, venueLabels, venueMainStage, venueObjects, venueSeats } from "@/components/seat-map/venueLayout.js";
 import { seatGapMessage, seatGaps as findSeatGaps } from "@/components/seat-map/seatGap.js";
 import { asSaleUnit, selectionKeys, unitLabel, wholeTables } from "@/components/seat-map/tableSale.js";
-import { freeTickets } from "@/components/seat-map/ticketPromotion.js";
+import { freeTickets, promotionMinimum } from "@/components/seat-map/ticketPromotion.js";
 import { zoneSeatColors } from "@/components/seat-map/seatColors.js";
 import SiteHeader from "@/components/SiteHeader.vue";
 import MobileBottomNav from "@/components/MobileBottomNav.vue";
@@ -793,8 +793,8 @@ async function submit() {
     for (const group of groups.value) {
         if (!infos[group.key]) await loadSection(group.key);
         const promotion = infos[group.key]?.promotion;
-        if (promotion && group.tickets.length <= promotion.count) {
-            notify(`Elige al menos ${promotion.count + 1} boletos en ${group.name} para aprovechar la promoción ${promotion.label}.`, "info");
+        if (promotion && group.tickets.length < promotionMinimum(promotion.count)) {
+            notify(`Elige al menos ${promotionMinimum(promotion.count)} boletos en ${group.name} para aprovechar la promoción ${promotion.label}.`, "info");
         }
     }
 

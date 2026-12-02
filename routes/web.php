@@ -377,10 +377,10 @@ Route::get('/evento/{slug}', function ($slug) use ($getData, $imageUrl) {
         'venueName' => $event['lugar'] ?? '',
         'latitude' => $event['latitud'] ?? null,
         'longitude' => $event['longitud'] ?? null,
-        'promotions' => array_values(array_unique(array_filter([
-            trim((string) ($event['promocion_text'] ?? '')),
-            ...(array) ($event['promociones'] ?? []),
-        ]))),
+        'promotions' => array_values(array_unique(array_filter(array_map(
+            fn ($text) => EventPromotions::normalizeText((string) $text),
+            [$event['promocion_text'] ?? '', ...(array) ($event['promociones'] ?? [])],
+        )))),
         'functions' => array_map(fn ($f) => [
             'id' => $f['id'],
             'date' => $f['fecha'],

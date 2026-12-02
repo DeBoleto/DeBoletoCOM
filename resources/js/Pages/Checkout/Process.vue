@@ -353,7 +353,7 @@ import RaceParticipants from "@/components/checkout/process/RaceParticipants.vue
 import { getJson, money, postJson } from "@/components/checkout/api.js";
 import { seatGapMessage, seatGaps as findSeatGaps } from "@/components/seat-map/seatGap.js";
 import { asSaleUnit, selectionKeys, unitLabel, wholeTables } from "@/components/seat-map/tableSale.js";
-import { freeTickets, promotionSequence } from "@/components/seat-map/ticketPromotion.js";
+import { freeTickets, promotionMinimum, promotionSequence } from "@/components/seat-map/ticketPromotion.js";
 import { realtimeEnabled, useSeatUpdates } from "@/composables/useSeatUpdates.js";
 
 const props = defineProps({
@@ -951,8 +951,8 @@ function submit() {
 
     for (const group of groups.value) {
         const promotion = infos[group.key]?.promotion;
-        if (promotion && group.tickets.length <= promotion.count) {
-            notify(`Elige al menos ${promotion.count + 1} boletos en ${group.name} para aprovechar la promoción ${promotion.label}.`, "info");
+        if (promotion && group.tickets.length < promotionMinimum(promotion.count)) {
+            notify(`Elige al menos ${promotionMinimum(promotion.count)} boletos en ${group.name} para aprovechar la promoción ${promotion.label}.`, "info");
         }
     }
 

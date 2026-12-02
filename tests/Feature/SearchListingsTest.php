@@ -32,7 +32,7 @@ class SearchListingsTest extends TestCase
             'eventos_activos_app' => json_encode([
                 $event(1, '2027-01-10T19:00:00', '2x1'),
                 $event(2, '2026-12-05T18:00:00'),
-                $event(3, '2026-12-20T20:00:00', '3x2'),
+                $event(3, '2026-12-20T20:00:00', '43x42'),
             ]),
         ];
         Redis::shouldReceive('get')->andReturnUsing(fn ($key) => $values[$key] ?? null);
@@ -61,7 +61,7 @@ class SearchListingsTest extends TestCase
         $this->get('/buscar?filtro=promociones')->assertOk()->assertInertia(fn (Assert $page) => $page
             ->where('listing.name', 'Promociones')
             ->where('events', fn ($events) => collect($events)->pluck('id')->all() === [3, 1])
-            ->where('events.0.promotion', '3x2')
+            ->where('events.0.promotion', '4x2')
         );
     }
 

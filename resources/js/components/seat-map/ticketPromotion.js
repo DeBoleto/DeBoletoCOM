@@ -30,6 +30,10 @@ export function freeTickets(total, promotion) {
     return Array.from({ length: total }, () => next(promotion));
 }
 
+export function promotionMinimum(promotion) {
+    return promotion === FOUR_FOR_TWO ? 4 : promotion + 1;
+}
+
 export function promotionLabel(promotion) {
     if (!promotion) return "";
     return promotion === FOUR_FOR_TWO ? "4x2" : `${promotion + 1}x${promotion}`;
