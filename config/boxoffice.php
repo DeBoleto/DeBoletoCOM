@@ -1,5 +1,7 @@
 <?php
 
+use App\Modules\BoxOffice\Support\SiteLink;
+
 return [
 
     /*
@@ -268,8 +270,8 @@ return [
 
     'event_images_url' => env('BOXOFFICE_EVENT_IMAGES_URL', rtrim(env('DEBOLETO_URL', 'https://deboleto.com'), '/').'/images/eventos/'),
 
-    'digital_ticket_url' => env('BOXOFFICE_DIGITAL_TICKET_URL', rtrim(env('DEBOLETO_URL', 'https://deboleto.net'), '/').'/boleto/digital/'),
+    'digital_ticket_url' => SiteLink::base(env('BOXOFFICE_DIGITAL_TICKET_URL') ?: env('DEBOLETO_URL', 'https://deboleto.net'), 'boleto/digital'),
 
-    'bond_registration_url' => env('BOXOFFICE_BOND_REGISTRATION_URL', rtrim(env('DEBOLETO_URL', 'https://deboleto.net'), '/').'/perfil/registro/bonos/'),
+    'bond_registration_url' => SiteLink::base(env('BOXOFFICE_BOND_REGISTRATION_URL') ?: env('DEBOLETO_URL', 'https://deboleto.net'), 'perfil/registro/bonos'),
 
 ];
