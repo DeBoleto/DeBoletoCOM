@@ -17,7 +17,7 @@
                         </p>
                     </div>
                 </div>
-                <a class="section-view-all" href="/eventos?filtro=proximos"
+                <a class="section-view-all" href="/buscar?filtro=proximos"
                     >VER TODOS</a
                 >
             </header>

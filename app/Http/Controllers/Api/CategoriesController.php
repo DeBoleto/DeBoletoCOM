@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Modules\Events\Support\EventPromotions;
 use App\Support\Seo\SeoMeta;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -18,6 +19,16 @@ class CategoriesController extends Controller
     // organizador y deboletoadmin): [{nombre, url, ids, icono}].
     private const CATALOG_KEY = 'categorias_unicas';
 
+    // Eventos activos: la misma fuente de las secciones del inicio.
+    private const ACTIVE_KEY = 'eventos_activos_app';
+
+    // "Ver todos" de cada sección del inicio (/buscar?filtro=...).
+    private const LISTINGS = [
+        'populares' => ['name' => 'Eventos Populares', 'description' => 'Los eventos más buscados en este momento.'],
+        'proximos' => ['name' => 'Próximos Eventos', 'description' => 'Todos los eventos, de la fecha más cercana a la más lejana.'],
+        'promociones' => ['name' => 'Promociones', 'description' => 'Eventos con 2x1, 3x2 y descuentos.'],
+    ];
+
     public function index(): JsonResponse
     {
         $categories = $this->groupedCategories();
@@ -28,6 +39,11 @@ class CategoriesController extends Controller
     public function show(Request $request): Response
     {
         $slug = $request->query('categoria');
+        $filter = $slug ? null : $request->query('filtro');
+
+        if ($filter !== null) {
+            return $this->showListing((string) $filter);
+        }
 
         $grouped = $this->groupedEvents();
 
@@ -61,6 +77,7 @@ class CategoriesController extends Controller
 
         return Inertia::render('CategorySearch', [
             'seo' => $seo,
+            'listing' => null,
             'category' => $category ? [
                 'slug' => $category['slug'],
                 'name' => $category['name'],
@@ -68,9 +85,47 @@ class CategoriesController extends Controller
                 'count' => $events->count(),
             ] : null,
             'events' => $events
-                ->sortBy(fn ($e) => $this->sortableDate($e['fecha'] ?? ''))
+                ->sortBy(fn ($e) => $this->dateKey($e))
                 ->values()
                 ->map(fn ($e) => $this->transformEvent($e))
+                ->all(),
+            'facets' => $this->buildFacets($events),
+        ]);
+    }
+
+    private function showListing(string $filter): Response
+    {
+        abort_unless(isset(self::LISTINGS[$filter]), 404);
+
+        $listing = self::LISTINGS[$filter];
+        $raw = Redis::get(self::ACTIVE_KEY);
+        $events = $raw ? json_decode($raw, true) : [];
+        $events = is_array($events) ? $events : [];
+
+        $promotions = app(EventPromotions::class)->labels($events);
+
+        $events = collect($events)
+            ->filter(fn ($e) => is_array($e))
+            ->when($filter === 'promociones', fn ($events) => $events
+                ->filter(fn ($e) => isset($promotions[(int) ($e['id'] ?? 0)])))
+            ->sortBy(fn ($e) => $this->dateKey($e))
+            ->values();
+
+        return Inertia::render('CategorySearch', [
+            'seo' => SeoMeta::make($listing['name'], $listing['description'])
+                ->url(route('buscar', ['filtro' => $filter]))
+                ->toArray(),
+            'listing' => [
+                'slug' => $filter,
+                'name' => $listing['name'],
+                'image' => $events->isNotEmpty() ? $this->resolveImage((string) ($events->first()['imagen'] ?? '')) : null,
+            ],
+            'category' => null,
+            'events' => $events
+                ->map(fn ($e) => [
+                    ...$this->transformEvent($e),
+                    'promotion' => $promotions[(int) ($e['id'] ?? 0)] ?? null,
+                ])
                 ->all(),
             'facets' => $this->buildFacets($events),
         ]);
@@ -190,7 +245,7 @@ class CategoriesController extends Controller
             'title' => $event['evento'] ?? '',
             'image' => $this->resolveImage($event['imagen'] ?? ''),
             'date' => $fecha,
-            'dateISO' => $this->sortableDate($fecha),
+            'dateISO' => $this->dateKey($event),
             'month' => $parts[1] ?? '',
             'price' => $price,
             'priceFormatted' => $this->formatPrice($event['desde'] ?? null),
@@ -234,6 +289,13 @@ class CategoriesController extends Controller
         return '$'.($num >= 1000
             ? number_format($num, 0, '.', ',')
             : number_format($num, 0));
+    }
+
+    private function dateKey(array $event): string
+    {
+        $next = trim((string) ($event['fecha_proxima'] ?? ''));
+
+        return $next !== '' ? $next : $this->sortableDate(trim((string) ($event['fecha'] ?? '')));
     }
 
     private function sortableDate(string $fecha): string

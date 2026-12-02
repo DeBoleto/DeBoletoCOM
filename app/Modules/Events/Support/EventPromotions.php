@@ -71,6 +71,29 @@ class EventPromotions
     }
 
     /**
+     * Etiqueta de promoción de cada evento del listado de Redis: el texto que
+     * trae (promocion_text) o, si no viene, la que se arma con lo capturado en el admin.
+     *
+     * @param  array<int, array<string, mixed>>  $events
+     * @return array<int, string>
+     */
+    public function labels(array $events): array
+    {
+        $events = collect($events);
+
+        $badges = rescue(fn () => $this->badges($events
+            ->filter(fn ($e) => trim((string) ($e['promocion_text'] ?? '')) === '')
+            ->pluck('id')->map(fn ($id) => (int) $id)->filter()->values()->all()), []);
+
+        return $events
+            ->mapWithKeys(fn ($e) => [
+                (int) ($e['id'] ?? 0) => trim((string) ($e['promocion_text'] ?? '')) ?: ($badges[(int) ($e['id'] ?? 0)] ?? null),
+            ])
+            ->filter()
+            ->all();
+    }
+
+    /**
      * @param  array{label: string, scope: 'general'|'zones'}|null  $badge
      */
     public static function badgeText(?array $badge): ?string

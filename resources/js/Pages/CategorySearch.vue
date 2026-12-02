@@ -306,6 +306,7 @@ import EventCard from "@/components/EventCard.vue";
 
 const props = defineProps({
     category: { type: Object, default: null },
+    listing: { type: Object, default: null },
     events: { type: Array, default: () => [] },
     facets: {
         type: Object,
@@ -319,11 +320,14 @@ const props = defineProps({
     },
 });
 
-const heroTitle = computed(() =>
-    props.category ? props.category.name : "Todos los eventos",
+const heroTitle = computed(
+    () => props.category?.name ?? props.listing?.name ?? "Todos los eventos",
 );
 const heroImage = computed(
-    () => props.category?.image ?? "/events/concert-01.png",
+    () =>
+        props.category?.image ??
+        props.listing?.image ??
+        "/events/concert-01.png",
 );
 
 const showFilters = ref(false);

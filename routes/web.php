@@ -48,13 +48,8 @@ Route::get('/', function () use ($getData, $imageUrl) {
 
     // Etiqueta de promoción de cada evento: el texto que trae Redis
     // (promocion_text) y, si no viene, la que se arma con lo capturado en el admin.
-    $promotions = rescue(
-        fn () => app(EventPromotions::class)->badges(collect($events)
-            ->filter(fn ($e) => trim((string) ($e['promocion_text'] ?? '')) === '')
-            ->pluck('id')->map(fn ($id) => (int) $id)->filter()->values()->all()),
-        [],
-    );
-    $promotionOf = fn ($e) => trim((string) ($e['promocion_text'] ?? '')) ?: ($promotions[(int) ($e['id'] ?? 0)] ?? null);
+    $promotions = app(EventPromotions::class)->labels(is_array($events) ? $events : []);
+    $promotionOf = fn ($e) => $promotions[(int) ($e['id'] ?? 0)] ?? null;
 
     // "Próximos Eventos": últimos 6 por id (orden descendente).
     $nextEvents = collect($events)

@@ -26,7 +26,7 @@
             <div class="header-right">
                 <nav class="primary-nav" aria-label="Navegación principal">
                     <ul role="list" class="nav-list">
-                        <li><a href="#" class="nav-link">ORGANIZADORES</a></li>
+                        <li><a href="https://organizadores.deboleto.com/" class="nav-link">ORGANIZADORES</a></li>
                     </ul>
                 </nav>
 
@@ -76,7 +76,7 @@
             aria-label="Menú móvil"
         >
             <ul role="list" class="mobile-nav-list">
-                <li><a href="#" class="mobile-nav-link">ORGANIZADORES</a></li>
+                <li><a href="https://organizadores.deboleto.com/" class="mobile-nav-link">ORGANIZADORES</a></li>
                 <li class="mobile-actions">
                     <template v-if="user">
                         <a

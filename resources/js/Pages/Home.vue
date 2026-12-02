@@ -78,7 +78,7 @@
                 section-id="popular"
                 icon="🔥"
                 accent-color="festival"
-                view-all-link="/eventos?filtro=populares"
+                view-all-link="/buscar?filtro=populares"
                 :events="resolvedPopularEvents"
                 layout="grid"
             />
@@ -97,7 +97,7 @@
                 section-id="promotions"
                 icon="🏷️"
                 accent-color="conference"
-                view-all-link="/eventos?filtro=promociones"
+                view-all-link="/buscar?filtro=promociones"
                 :events="promotionEvents"
                 layout="featured"
             />
@@ -134,7 +134,7 @@
                             </p>
                         </div>
                         <div class="banner-actions">
-                            <a href="/contacto" class="banner-cta-primary">
+                            <a href="https://organizadores.deboleto.com/" class="banner-cta-primary">
                                 contáctanos
                                 <svg
                                     width="16"

@@ -125,7 +125,7 @@ const props = defineProps({
     sectionId: { type: String, required: true },
     icon: { type: String, default: "🎫" },
     accentColor: { type: String, default: "brand" },
-    viewAllLink: { type: String, default: "/eventos" },
+    viewAllLink: { type: String, default: "/buscar" },
     events: { type: Array, required: true },
     layout: { type: String, default: "grid" },
 });
