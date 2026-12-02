@@ -399,6 +399,8 @@ Route::get('/evento/{slug}', function ($slug) use ($getData, $imageUrl) {
     $eventCity = trim((string) ($event['ciudad'] ?? $currentEvent['ciudad'] ?? ''));
     $eventState = trim((string) ($event['estado'] ?? $currentEvent['estado'] ?? ''));
     $eventPlace = implode(', ', array_filter([$eventProps['venueName'], $eventCity]));
+    $eventProps['city'] = $eventCity;
+    $eventProps['state'] = $eventState;
 
     $seo = SeoMeta::make(
         $eventProps['name'],

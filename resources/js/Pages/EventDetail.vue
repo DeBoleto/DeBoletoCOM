@@ -283,9 +283,10 @@
                                                     event.name
                                                 }}</span>
                                                 <span class="fn-details"
-                                                    >{{ formatTime(fn.date) }},
-                                                    {{ event.venueName }} -
-                                                    Villahermosa, Tabasco</span
+                                                    >{{ formatTime(fn.date)
+                                                    }}<template v-if="functionPlace"
+                                                        >, {{ functionPlace }}</template
+                                                    ></span
                                                 >
                                             </div>
                                             <span
@@ -691,6 +692,11 @@ const canBuy = computed(
 // servidor, no con el reloj del dispositivo).
 const saleOpen = ref(!props.saleOpening);
 const canBuyNow = computed(() => canBuy.value && saleOpen.value);
+
+const functionPlace = computed(() => {
+    const region = [props.event.city, props.event.state].filter(Boolean).join(", ");
+    return [props.event.venueName, region].filter(Boolean).join(" - ");
+});
 let saleTimer = null;
 
 function waitForSaleOpening(deadline) {
