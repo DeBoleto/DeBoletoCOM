@@ -39,7 +39,22 @@
                     </div>
                 </section>
 
-                <section v-if="event.mode === 'quantities'" class="rounded-xl border border-bo-line bg-bo-card p-5" aria-labelledby="localities-title">
+                <section v-if="race" class="rounded-xl border border-bo-line bg-bo-card p-5" aria-labelledby="participants-title">
+                    <h2 id="participants-title" class="font-semibold">Participantes</h2>
+                    <p class="mt-1 text-sm text-bo-slate">Captura los datos de cada participante y su categoría. Cada participante es un boleto.</p>
+                    <RaceParticipantsForm
+                        class="mt-4"
+                        :participants="participants"
+                        :questions="race.questions"
+                        :localities="localities"
+                        :errors="form.errors"
+                        :max-tickets="maxTickets"
+                        @add="addParticipant"
+                        @remove="removeParticipant"
+                    />
+                </section>
+
+                <section v-else-if="event.mode === 'quantities'" class="rounded-xl border border-bo-line bg-bo-card p-5" aria-labelledby="localities-title">
                     <h2 id="localities-title" class="font-semibold">Boletos por localidad</h2>
                     <p
                         v-if="promotions?.general"
@@ -238,6 +253,7 @@ import BackOfficeLayout from "@/layouts/BackOfficeLayout.vue";
 import BoIcon from "@/components/BoxOffice/BoIcon.vue";
 import StepIndicator from "@/components/BoxOffice/StepIndicator.vue";
 import QuantityStepper from "@/components/BoxOffice/QuantityStepper.vue";
+import RaceParticipantsForm from "@/components/BoxOffice/RaceParticipantsForm.vue";
 import PaymentDialog from "@/components/BoxOffice/PaymentDialog.vue";
 import SeatPicker from "@/components/BoxOffice/SeatPicker.vue";
 import { money } from "@/components/BoxOffice/format.js";
@@ -254,6 +270,7 @@ const props = defineProps({
     previous: { type: Object, default: null },
     promotions: { type: Object, default: null },
     payment: { type: Object, default: null },
+    race: { type: Object, default: null },
 });
 
 const maxTickets = 50;
@@ -268,6 +285,8 @@ const quantities = reactive(Object.fromEntries(props.localities.map((locality) =
 const picks = ref([]);
 const specials = reactive({});
 const extraChairs = ref([]);
+let participantKey = 0;
+const participants = ref(props.race ? [blankParticipant()] : []);
 
 const form = useForm({});
 
@@ -327,6 +346,40 @@ watch(zones, (list) => {
     extraChairs.value = extraChairs.value.filter((key) => chairKeys.includes(key));
 });
 
+function blankParticipant() {
+    const localidad = props.localities.length === 1 ? props.localities[0].id : null;
+    return { key: ++participantKey, localidad, respuestas: Object.fromEntries((props.race?.questions ?? []).map((question) => [question.id, ""])) };
+}
+
+function addParticipant() {
+    if (participants.value.length >= maxTickets) return;
+    participants.value.push(blankParticipant());
+}
+
+function removeParticipant(index) {
+    participants.value.splice(index, 1);
+    if (participants.value.length === 0) participants.value.push(blankParticipant());
+    form.clearErrors();
+}
+
+function participantLabel(localityId, position) {
+    const entries = participants.value.map((participant, index) => ({ participant, index })).filter(({ participant }) => participant.localidad === localityId);
+    const entry = entries[position];
+    if (!entry) return `Boleto ${position + 1}`;
+    const nameQuestion = props.race.questions.find((question) => question.field === "nombre");
+    return (nameQuestion && entry.participant.respuestas[nameQuestion.id]) || `Participante ${entry.index + 1}`;
+}
+
+watch(
+    () => participants.value.map((participant) => participant.localidad),
+    (zones) => {
+        if (!props.race) return;
+        Object.keys(quantities).forEach((key) => (quantities[key] = 0));
+        for (const zone of zones) if (zone) quantities[zone] = (quantities[zone] ?? 0) + 1;
+    },
+    { immediate: true },
+);
+
 function selectFunction(id) {
     functionId.value = id;
 }
@@ -361,7 +414,7 @@ const previewGroups = computed(() => {
 
                         return {
                             key: `${locality.id}-${index}`,
-                            label: `Boleto ${index + 1}`,
+                            label: props.race ? participantLabel(locality.id, index) : `Boleto ${index + 1}`,
                             price: free ? 0 : discounted(locality.price),
                             promotion: free ? promotionLabel(count) : null,
                         };
@@ -398,9 +451,16 @@ const previewLines = computed(() => previewGroups.value.flatMap((group) => group
 const ticketCount = computed(() => previewLines.value.length);
 const previewTotal = computed(() => previewLines.value.reduce((sum, line) => sum + Number(line.price), 0));
 const canContinue = computed(() => Boolean(functionId.value && paymentType.value && previewLines.value.length));
-const errorList = computed(() => Object.values(form.errors));
+const errorList = computed(() => {
+    const entries = Object.entries(form.errors);
+    const participantErrors = entries.filter(([key]) => key.startsWith("participantes."));
+    const messages = entries.filter(([key]) => !key.startsWith("participantes.")).map(([, message]) => message);
+    if (participantErrors.length) messages.push("Faltan o están mal algunos datos de los participantes; revisa los campos marcados.");
+    return messages;
+});
 
 const saleTitle = computed(() => {
+    if (props.race) return `${participants.value.length} ${participants.value.length === 1 ? "participante" : "participantes"}`;
     if (props.event.mode === "quantities") return previewGroups.value.length ? "Varias localidades" : "Elige las localidades";
     if (!picks.value.length) return "Elige una zona";
     if (picks.value.length === 1) return picks.value[0].name;
@@ -428,10 +488,11 @@ function submit() {
         descuento: discount.value,
     };
 
-    const payload =
-        props.event.mode === "quantities"
-            ? { ...base, cantidades: { ...quantities } }
-            : { ...base, secciones: zones.value.map(sectionPayload) };
+    const payload = props.race
+        ? { ...base, participantes: participants.value.map(({ localidad, respuestas }) => ({ localidad, respuestas })) }
+        : props.event.mode === "quantities"
+          ? { ...base, cantidades: { ...quantities } }
+          : { ...base, secciones: zones.value.map(sectionPayload) };
 
     form.transform(() => payload).post(route("boxoffice.tickets.checkout.selection.store", props.event.id), {
         preserveScroll: true,

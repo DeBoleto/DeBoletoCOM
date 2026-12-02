@@ -3,6 +3,7 @@
 namespace App\Modules\BoxOffice\Services\Checkout;
 
 use App\Modules\BoxOffice\Exceptions\SeatsUnavailableException;
+use App\Modules\Checkout\Services\RaceRegistration;
 use App\Modules\Checkout\Services\SeatUpdates;
 use App\Modules\Events\Enums\CommissionType;
 use App\Modules\Events\Models\EventosLocalidades;
@@ -23,6 +24,7 @@ class PurchaseService
         private readonly TicketIssuer $issuer,
         private readonly BoxOfficeSeatHolds $holds,
         private readonly SeatUpdates $updates,
+        private readonly RaceRegistration $race,
     ) {}
 
     /**
@@ -50,9 +52,13 @@ class PurchaseService
             $purchase = $this->issuer->newPurchase($seller, $event->pk_evento, $state->functionId);
             $lines = $expandTables ? $this->issuer->expandTables($state, $event, $seller, $salesPeriodId)['lines'] : $state->lines;
 
+            $tickets = [];
+
             foreach ($lines as $line) {
-                $this->issuer->issue($purchase, $state, $line, $salesPeriodId, $seller);
+                $tickets[] = $this->issuer->issue($purchase, $state, $line, $salesPeriodId, $seller);
             }
+
+            $this->race->register($purchase->pk_evento_compra, $state->participants, $tickets);
 
             $mainLocality = $localities->get($state->localityId ?? $localityIds->last());
             $localCommission = collect($lines)

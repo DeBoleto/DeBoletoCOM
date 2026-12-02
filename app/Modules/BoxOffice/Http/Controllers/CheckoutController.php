@@ -20,6 +20,7 @@ use App\Modules\BoxOffice\Services\Checkout\TicketLine;
 use App\Modules\BoxOffice\Services\Checkout\TicketPricing;
 use App\Modules\BoxOffice\Services\Customers\PurchaseCustomer;
 use App\Modules\BoxOffice\Support\EventImage;
+use App\Modules\Checkout\Services\RaceRegistration;
 use App\Modules\Events\Models\Eventos;
 use App\Modules\Events\Models\EventosLocalidades;
 use App\Modules\Events\Models\EventosLocalidadesEspeciales;
@@ -51,6 +52,7 @@ class CheckoutController extends Controller
         private readonly CheckoutStore $store,
         private readonly SectionsStateBuilder $sections,
         private readonly BoxOfficeSeatHolds $holds,
+        private readonly RaceRegistration $race,
     ) {}
 
     public function start(int $evento): RedirectResponse
@@ -92,6 +94,7 @@ class CheckoutController extends Controller
                 ])->values(),
             ])->values(),
             'stage' => $byQuantity ? null : $this->catalog->stage($event, $localities),
+            'race' => $event->isRace() ? ['questions' => $this->race->questionnaire($evento)] : null,
             'promotions' => $promotions->forEvent($evento),
             'paymentTypes' => $this->paymentTypes($request->user()),
             'discounts' => config('boxoffice.allowed_discounts'),
@@ -120,9 +123,11 @@ class CheckoutController extends Controller
             $this->holds->releaseAll();
         }
 
-        $state = $request->sellsByQuantity()
-            ? $this->quantitiesState($request, $pricing, $event, $functionId)
-            : $this->seatMapState($request, $pricing, $seats, $event, $functionId);
+        $state = match (true) {
+            $request->isRace() => $this->raceState($request, $pricing, $event, $functionId),
+            $request->sellsByQuantity() => $this->quantitiesState($request, $pricing, $event, $functionId, (array) $request->validated('cantidades')),
+            default => $this->seatMapState($request, $pricing, $seats, $event, $functionId),
+        };
 
         $this->store->put($state);
 
@@ -239,6 +244,7 @@ class CheckoutController extends Controller
     private function paymentSummary(EventoVista $event, CheckoutState $state): array
     {
         $function = EventoFuncionVista::query()->findOrFail($state->functionId);
+        $names = $this->participantNames($event, $state);
 
         return [
             'function' => ['date' => $function->fecha_natural, 'time' => $function->hora_natural],
@@ -247,7 +253,7 @@ class CheckoutController extends Controller
             'discount' => $state->discount,
             'confirmToken' => (string) Str::uuid(),
             'lines' => array_map(fn (TicketLine $line, int $index) => [
-                'label' => $line->isGeneralAdmission() ? 'Boleto '.($index + 1) : $line->seat,
+                'label' => $names[$index] ?? ($line->isGeneralAdmission() ? 'Boleto '.($index + 1) : $line->seat),
                 'locality' => $line->localityName,
                 'type' => $line->specialLocalityName,
                 'price' => $line->price,
@@ -262,6 +268,36 @@ class CheckoutController extends Controller
                 'courtesies' => $state->courtesyCount(),
             ],
         ];
+    }
+
+    /**
+     * Nombre del participante de cada boleto de una carrera, en el mismo orden
+     * en que RaceRegistration los asigna (por zona, en el orden capturado).
+     *
+     * @return array<int, string>
+     */
+    private function participantNames(EventoVista $event, CheckoutState $state): array
+    {
+        if ($state->participants === []) {
+            return [];
+        }
+
+        $nameQuestion = collect($this->race->questionnaire($event->pk_evento))->firstWhere('field', 'nombre')['id'] ?? null;
+        $byLocality = collect($state->participants)->groupBy('locality_id');
+        $taken = [];
+        $names = [];
+
+        foreach ($state->lines as $index => $line) {
+            $position = $taken[$line->localityId] = ($taken[$line->localityId] ?? -1) + 1;
+            $participant = $byLocality->get($line->localityId)?->get($position);
+            $name = $participant ? collect($participant['answers'])->firstWhere('question_id', $nameQuestion)['value'] ?? null : null;
+
+            if ($name !== null) {
+                $names[$index] = $name;
+            }
+        }
+
+        return $names;
     }
 
     private function seatMapState(SelectTicketsRequest $request, TicketPricing $pricing, SeatSelectionResolver $resolver, EventoVista $event, int $functionId): CheckoutState
@@ -296,10 +332,21 @@ class CheckoutController extends Controller
         return $this->sections->build($event->pk_evento, $functionId, $request->paymentType(), $priced, $request->discount());
     }
 
-    private function quantitiesState(SelectTicketsRequest $request, TicketPricing $pricing, EventoVista $event, int $functionId): CheckoutState
+    private function raceState(SelectTicketsRequest $request, TicketPricing $pricing, EventoVista $event, int $functionId): CheckoutState
+    {
+        $participants = $this->race->validate(
+            $event->pk_evento,
+            (array) $request->validated('participantes'),
+            $this->catalog->localities($event->pk_evento)->pluck('pk_evento_localidad')->map(fn ($id) => (int) $id)->all(),
+        );
+
+        return $this->quantitiesState($request, $pricing, $event, $functionId, $this->race->quantities($participants), $participants);
+    }
+
+    private function quantitiesState(SelectTicketsRequest $request, TicketPricing $pricing, EventoVista $event, int $functionId, array $requested, array $participants = []): CheckoutState
     {
         $localities = $this->catalog->localities($event->pk_evento);
-        $quantities = collect((array) $request->validated('cantidades'))
+        $quantities = collect($requested)
             ->mapWithKeys(fn ($quantity, $localityId) => [(int) $localityId => (int) $quantity])
             ->only($localities->pluck('pk_evento_localidad')->all())
             ->all();
@@ -316,6 +363,7 @@ class CheckoutController extends Controller
         return new CheckoutState(
             $event->pk_evento, $functionId, $request->paymentType(), $priced->lines,
             promotion: $priced->promotion, discount: $request->discount(), promotionText: $priced->promotionText,
+            participants: $participants,
         );
     }
 

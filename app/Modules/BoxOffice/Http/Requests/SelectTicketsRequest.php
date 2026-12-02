@@ -14,7 +14,7 @@ use Illuminate\Validation\Validator;
  */
 class SelectTicketsRequest extends FormRequest
 {
-    private ?bool $sellsByQuantity = null;
+    private ?EventoVista $event = null;
 
     public function authorize(): bool
     {
@@ -31,6 +31,15 @@ class SelectTicketsRequest extends FormRequest
             'promocion' => ['boolean'],
             'descuento' => ['nullable', 'integer', Rule::in(config('boxoffice.allowed_discounts'))],
         ];
+
+        if ($this->isRace()) {
+            return $rules + [
+                'participantes' => ['required', 'array', 'min:1', "max:{$max}"],
+                'participantes.*.localidad' => ['nullable', 'integer'],
+                'participantes.*.respuestas' => ['nullable', 'array', 'max:60'],
+                'participantes.*.respuestas.*' => ['nullable', 'string', 'max:500'],
+            ];
+        }
 
         if ($this->sellsByQuantity()) {
             return $rules + [
@@ -71,6 +80,10 @@ class SelectTicketsRequest extends FormRequest
                     $validator->errors()->add('tipo_pago', 'No tienes permiso para registrar pagos por transferencia.');
                 }
 
+                if ($this->isRace()) {
+                    return;
+                }
+
                 if ($this->sellsByQuantity()) {
                     $total = array_sum(array_map('intval', (array) $this->input('cantidades', [])));
 
@@ -105,6 +118,7 @@ class SelectTicketsRequest extends FormRequest
             'asientos' => 'asientos',
             'cantidad' => 'cantidad de boletos',
             'cantidades' => 'cantidades',
+            'participantes' => 'participantes',
         ];
     }
 
@@ -122,8 +136,16 @@ class SelectTicketsRequest extends FormRequest
 
     public function sellsByQuantity(): bool
     {
-        return $this->sellsByQuantity ??= (bool) EventoVista::query()
-            ->find((int) $this->route('evento'))
-            ?->sellsWithoutSeatMap();
+        return (bool) $this->event()?->sellsWithoutSeatMap();
+    }
+
+    public function isRace(): bool
+    {
+        return (bool) $this->event()?->isRace();
+    }
+
+    private function event(): ?EventoVista
+    {
+        return $this->event ??= EventoVista::query()->find((int) $this->route('evento'));
     }
 }
