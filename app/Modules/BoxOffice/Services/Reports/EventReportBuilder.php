@@ -73,6 +73,17 @@ class EventReportBuilder
                     continue;
                 }
 
+                $otherLines = $otherPrices->map(function ($price) use ($locality, $paid) {
+                    $soldAtPrice = $paid($price, TicketStatus::Issued->value);
+                    $pendingAtPrice = $paid($price, TicketStatus::Pending->value);
+
+                    return $this->generalLine(
+                        $locality, $price, $soldAtPrice + $pendingAtPrice, $soldAtPrice, 0, 0, $pendingAtPrice, $pendingAtPrice * $price,
+                        0, $soldAtPrice * $price, $pendingAtPrice * $price, $soldAtPrice,
+                    );
+                });
+                $capacity = max(0, $capacity - (int) $otherLines->sum('capacity'));
+
                 $sold = $paid($locality->precio, TicketStatus::Issued->value);
                 $pending = $paid($locality->precio, TicketStatus::Pending->value);
                 $total = $sold + $courtesies + $blocked + $pending;
@@ -92,14 +103,7 @@ class EventReportBuilder
                     $pending * $locality->precio, $available, $saleAmount, ($available * $locality->precio) + ($pending * $locality->precio), $total,
                 );
 
-                foreach ($otherPrices as $price) {
-                    $soldAtPrice = $paid($price, TicketStatus::Issued->value);
-                    $pendingAtPrice = $paid($price, TicketStatus::Pending->value);
-                    $lines[] = $this->generalLine(
-                        $locality, $price, 0, $soldAtPrice, 0, 0, $pendingAtPrice, $pendingAtPrice * $price,
-                        -$soldAtPrice, $soldAtPrice * $price, $pendingAtPrice * $price, $soldAtPrice,
-                    );
-                }
+                array_push($lines, ...$otherLines->values()->all());
             }
 
             $soldTotal = (int) $rows->filter(fn ($row) => $row->cortesia === 0 && $row->pk_evento_funcion_boleto_status === TicketStatus::Issued->value)->sum('total');
