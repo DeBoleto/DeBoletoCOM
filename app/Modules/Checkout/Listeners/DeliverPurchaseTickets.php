@@ -16,7 +16,8 @@ use Illuminate\Support\Facades\Mail;
 use Throwable;
 
 /**
- * Envía por correo el enlace a los boletos digitales y, si el cliente lo pidió, también por WhatsApp.
+ * Envía por correo el enlace a los boletos digitales y, si el cliente lo pidió, también por WhatsApp;
+ * si el correo falla, el WhatsApp se intenta de todos modos.
  * Como en deboletox, no se manda en eventos de Olmecas (salvo bonos) y, si el WhatsApp sale, los boletos
  * emitidos de la compra quedan marcados como impresos.
  */
@@ -30,11 +31,15 @@ class DeliverPurchaseTickets implements ShouldQueue
     {
         $purchase = EventosCompras::query()->with(['usuario', 'evento'])->findOrFail($event->purchaseId);
 
-        Mail::to($purchase->usuario->correo)->send(new PurchaseTicketsMail(
-            (string) $purchase->evento?->evento,
-            $purchase->codigo,
-            route('ticket.shared', $purchase->codigo),
-        ));
+        try {
+            Mail::to($purchase->usuario->correo)->send(new PurchaseTicketsMail(
+                (string) $purchase->evento?->evento,
+                $purchase->codigo,
+                route('ticket.shared', $purchase->codigo),
+            ));
+        } catch (Throwable $exception) {
+            Log::error('No se pudo enviar por correo la compra web', ['compra' => $purchase->pk_evento_compra, 'message' => $exception->getMessage()]);
+        }
 
         if ($event->whatsappPhone && WhatsAppDelivery::allowed($purchase->evento)) {
             try {

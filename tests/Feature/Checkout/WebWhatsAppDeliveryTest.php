@@ -122,6 +122,17 @@ class WebWhatsAppDeliveryTest extends TestCase
         $this->assertDatabaseHas('compras_whatsapp', ['pk_evento_compra' => 'WEB123', 'enviado' => 1]);
     }
 
+    public function test_whatsapp_is_still_sent_when_the_email_fails(): void
+    {
+        Http::fake(['api.ultramsg.com/*' => Http::response(['sent' => 'true', 'id' => 77])]);
+        Mail::shouldReceive('to')->andThrow(new \RuntimeException('SMTP caído'));
+
+        $this->deliver('9931112233');
+
+        $this->assertDatabaseHas('compras_whatsapp', ['pk_evento_compra' => 'WEB123', 'sid_twilio' => '77', 'enviado' => 1]);
+        $this->assertSame(['A1' => 1, 'A2' => 1, 'A3' => 0], $this->printed());
+    }
+
     private function printed(): array
     {
         return DB::table('eventos_funciones_boletos')->orderBy('asiento')->pluck('impresion', 'asiento')->map(fn ($value) => (int) $value)->all();
