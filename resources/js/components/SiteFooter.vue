@@ -126,7 +126,7 @@
                                 >
                             </li>
                             <li>
-                                <a href="#" class="footer-link">Reembolsos</a>
+                                <a href="/reembolsos" class="footer-link">Reembolsos</a>
                             </li>
                         </ul>
                     </div>

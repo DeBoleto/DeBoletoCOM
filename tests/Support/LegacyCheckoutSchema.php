@@ -268,6 +268,40 @@ trait LegacyCheckoutSchema
      *
      * @param  array<string, mixed>  $event
      */
+    protected function createRefundTables(): void
+    {
+        Schema::create('reembolso_compra', function (Blueprint $table) {
+            $table->increments('pk_reembolso_compra');
+            $table->integer('pk_evento_compra');
+            $table->string('ine')->nullable();
+            $table->string('boletos')->nullable();
+            $table->string('no_cuenta')->nullable();
+            $table->string('clabe')->nullable();
+            $table->dateTime('creacion_fecha')->nullable();
+            $table->integer('banco')->nullable();
+            $table->string('otros')->nullable();
+            $table->integer('estatus')->nullable();
+            $table->string('evidencia')->nullable();
+            $table->string('tarjeta')->nullable();
+            $table->string('email')->nullable();
+            $table->string('telefono')->nullable();
+            $table->string('titular_tarjeta')->nullable();
+        });
+
+        if (! Schema::hasColumn('eventos', 'reembolsado')) {
+            Schema::table('eventos', fn (Blueprint $table) => $table->boolean('reembolsado')->default(0));
+        }
+
+        if (! Schema::hasTable('eventos_funciones')) {
+            Schema::create('eventos_funciones', function (Blueprint $table) {
+                $table->integer('pk_evento_funcion')->primary();
+                $table->integer('pk_evento');
+                $table->dateTime('fecha')->nullable();
+                $table->boolean('cerrado')->default(0);
+            });
+        }
+    }
+
     protected function seedSeatMapEvent(array $event = [], array $locality = []): void
     {
         $base = [

@@ -62,6 +62,11 @@ Route::middleware(['web', ShareBoxOfficeData::class.':admin'])
 
                 Route::get('eventos/{evento}/reembolsos', [RefundsController::class, 'index'])->whereNumber('evento')->name('refunds.index');
                 Route::get('eventos/{evento}/reembolsos/excel', [RefundsController::class, 'export'])->whereNumber('evento')->name('refunds.export');
+                Route::post('eventos/{evento}/reembolsos/{solicitud}/reembolsar', [RefundsController::class, 'resolve'])->whereNumber(['evento', 'solicitud'])->name('refunds.resolve');
+                Route::get('eventos/{evento}/reembolsos/{solicitud}/{archivo}', [RefundsController::class, 'file'])
+                    ->whereNumber(['evento', 'solicitud'])
+                    ->whereIn('archivo', ['ine', 'boletos', 'evidencia'])
+                    ->name('refunds.file');
                 Route::get('eventos/defender', [RefundsController::class, 'defenderEvents'])->name('defender.index');
                 Route::get('eventos/defender/reportes/{tipo}/{evento}', [ReportsController::class, 'show'])
                     ->whereIn('tipo', ['general-td', 'detallado-td', 'general', 'detallado'])

@@ -6,13 +6,19 @@ use App\Http\Controllers\Controller;
 use App\Modules\Dashboard\Exports\RowsExport;
 use App\Modules\Events\Models\Views\EventoVista;
 use App\Modules\Orders\Enums\PaymentType;
+use App\Modules\Orders\Enums\RefundStatus;
+use App\Modules\Orders\Models\ReembolsoCompra;
+use App\Modules\Orders\Services\RefundRequests;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 use Inertia\Inertia;
 use Inertia\Response;
 use Maatwebsite\Excel\Facades\Excel;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /**
  * Reembolsos de eventos cancelados y compras con Ticket Defender.
@@ -21,7 +27,7 @@ class RefundsController extends Controller
 {
     private const REFUNDED_STATUS = 3;
 
-    private const BANKS = [1 => 'BBVA Bancomer', 2 => 'HSBC', 3 => 'ScotiaBank', 4 => 'Santander', 5 => 'Banamex', 6 => 'Otros'];
+    private const FILES = ['ine', 'boletos', 'evidencia'];
 
     public function index(int $evento): Response
     {
@@ -37,7 +43,41 @@ class RefundsController extends Controller
                 'refunded' => $sum(fn ($row) => $row['refunded']),
             ],
             'purchases' => $purchases->values(),
+            'requests' => $this->requests($evento),
         ]);
+    }
+
+    /**
+     * Marca la solicitud como reembolsada, con o sin comprobante del depósito.
+     */
+    public function resolve(Request $request, RefundRequests $refunds, int $evento, int $solicitud): RedirectResponse
+    {
+        $request->validate([
+            'comprobante' => ['nullable', 'file', 'mimes:pdf,jpg,jpeg,png', 'max:'.config('refunds.max_upload_kb')],
+        ], ['comprobante.mimes' => 'El comprobante debe ser PDF, JPG o PNG.', 'comprobante.max' => 'El comprobante pesa más de 10 MB.']);
+
+        $refund = $this->refund($evento, $solicitud);
+        $refunds->resolve($refund, $request->file('comprobante'));
+
+        return back()->with('success', "La compra {$refund->pk_evento_compra} quedó reembolsada.");
+    }
+
+    public function file(RefundRequests $refunds, int $evento, int $solicitud, string $archivo): StreamedResponse|RedirectResponse
+    {
+        $path = (string) $this->refund($evento, $solicitud)->getAttribute($archivo);
+        abort_if($path === '', 404);
+
+        if (! $refunds->isLocal($path)) {
+            $legacy = config('refunds.legacy_files_url');
+            abort_unless($legacy, 404, 'El archivo se subió en deboletox y está en su servidor.');
+
+            return redirect()->away(rtrim($legacy, '/').'/'.rawurlencode(basename($path)));
+        }
+
+        $disk = Storage::disk(config('refunds.disk'));
+        abort_unless($disk->exists($path), 404);
+
+        return $disk->response($path, "{$archivo}-{$solicitud}.".pathinfo($path, PATHINFO_EXTENSION));
     }
 
     public function export(int $evento): BinaryFileResponse
@@ -60,7 +100,7 @@ class RefundsController extends Controller
                 'Total' => $row['subtotal'] + $row['commission'],
                 'Correo' => $row['email'],
                 'Titular' => $detail->titular_tarjeta ?? '',
-                'Banco' => isset($detail->banco) ? (self::BANKS[(int) $detail->banco] ?? '') : '',
+                'Banco' => isset($detail->banco) ? $this->bankName($detail) : '',
                 'Cuenta' => $detail->no_cuenta ?? '',
                 'CLABE' => $detail->clabe ?? '',
                 'Tarjeta' => $detail->tarjeta ?? '',
@@ -80,6 +120,56 @@ class RefundsController extends Controller
             'selected' => $request->integer('evento') ?: null,
             'summary' => fn () => $request->integer('evento') ? $this->defenderSummary($request->integer('evento')) : null,
         ]);
+    }
+
+    private function refund(int $eventId, int $requestId): ReembolsoCompra
+    {
+        return ReembolsoCompra::query()
+            ->whereKey($requestId)
+            ->whereIn('pk_evento_compra', DB::table('eventos_compras')->where('pk_evento', $eventId)->select('pk_evento_compra'))
+            ->firstOrFail();
+    }
+
+    /**
+     * Datos de cada solicitud para revisarla y hacer el depósito.
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    private function requests(int $eventId): array
+    {
+        return DB::table('reembolso_compra as r')
+            ->join('eventos_compras as c', 'c.pk_evento_compra', '=', 'r.pk_evento_compra')
+            ->where('c.pk_evento', $eventId)
+            ->get(['r.*', 'c.estatus as compra_estatus'])
+            ->mapWithKeys(fn ($row) => [(int) $row->pk_evento_compra => [
+                'id' => (int) $row->pk_reembolso_compra,
+                'requestedAt' => $row->creacion_fecha,
+                'refunded' => (int) $row->estatus === RefundStatus::Refunded->value || (int) $row->compra_estatus === self::REFUNDED_STATUS,
+                'holder' => $row->titular_tarjeta,
+                'bank' => $this->bankName($row),
+                'card' => $row->tarjeta,
+                'account' => $row->no_cuenta,
+                'clabe' => $row->clabe,
+                'email' => $row->email,
+                'phone' => $row->telefono,
+                'files' => collect(self::FILES)
+                    ->filter(fn (string $file) => filled($row->{$file}))
+                    ->map(fn (string $file) => ['kind' => $file, 'url' => route('admin.refunds.file', ['evento' => $eventId, 'solicitud' => $row->pk_reembolso_compra, 'archivo' => $file])])
+                    ->values()
+                    ->all(),
+            ]])
+            ->all();
+    }
+
+    private function bankName(object $row): string
+    {
+        $bank = (int) ($row->banco ?? 0);
+
+        if ($bank === (int) config('refunds.other_bank') && filled($row->otros ?? null)) {
+            return (string) $row->otros;
+        }
+
+        return (string) (config('refunds.banks')[$bank] ?? '');
     }
 
     private function defenderSummary(int $eventId): array

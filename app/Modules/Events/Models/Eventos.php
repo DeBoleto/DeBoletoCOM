@@ -36,6 +36,8 @@ class Eventos extends LegacyModel
 
     public const STATUS_PUBLISHED = 2;
 
+    public const STATUS_CANCELLED = 4;
+
     public const TYPE_EVENT = 1;
 
     protected $table = 'eventos';

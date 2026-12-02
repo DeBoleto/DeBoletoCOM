@@ -2,10 +2,8 @@
 
 namespace Tests\Feature\Admin;
 
-use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Schema;
 use Inertia\Testing\AssertableInertia as Assert;
 use Tests\Support\LegacyCheckoutSchema;
 use Tests\TestCase;
@@ -22,10 +20,7 @@ class RefundsPageTest extends TestCase
         $this->createLegacyCheckoutTables();
         $this->seedSeatMapEvent();
 
-        Schema::create('reembolso_compra', function (Blueprint $table) {
-            $table->increments('pk_reembolso_compra');
-            $table->integer('pk_evento_compra');
-        });
+        $this->createRefundTables();
 
         $admin = $this->createCustomer(['pk_usuario_tipo' => 1, 'correo' => 'admin@deboleto.mx']);
 
@@ -45,6 +40,7 @@ class RefundsPageTest extends TestCase
                 ->where('totals.sold', 330)
                 ->where('totals.requested', 220)
                 ->where('totals.refunded', 110)
-                ->has('purchases', 3));
+                ->has('purchases', 3)
+                ->has('requests', 2));
     }
 }
