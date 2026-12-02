@@ -393,6 +393,23 @@ class WebCheckoutTest extends TestCase
                 ->missing('order.downloadUrl'));
     }
 
+    public function test_payment_page_shows_the_promotion_only_when_it_gives_free_tickets(): void
+    {
+        $selection = fn (array $seats) => ['funcion' => 20, 'localidad' => 30, 'seccion' => 'pref', 'asientos' => $seats];
+
+        DB::table('eventos_localidades')->where('pk_evento_localidad', 30)->update(['promocion' => 42]);
+        $this->actingAs($this->createCustomer(), 'customer')->post('/compra/10/seleccion', $selection(['A3', 'A4']))->assertRedirect('/compra/10/pago');
+
+        $this->get('/compra/10/pago')
+            ->assertInertia(fn (Assert $page) => $page->component('Checkout/Payment')->where('promotionText', ''));
+
+        DB::table('eventos_localidades')->where('pk_evento_localidad', 30)->update(['promocion' => 1]);
+        $this->post('/compra/10/seleccion', $selection(['A3', 'A4']))->assertRedirect('/compra/10/pago');
+
+        $this->get('/compra/10/pago')
+            ->assertInertia(fn (Assert $page) => $page->component('Checkout/Payment')->where('promotionText', '2X1'));
+    }
+
     public function test_transfer_is_rejected_when_disabled(): void
     {
         config(['checkout.transfer_enabled' => false]);

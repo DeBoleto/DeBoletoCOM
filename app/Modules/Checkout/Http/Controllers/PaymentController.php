@@ -75,7 +75,7 @@ class PaymentController extends Controller
             'event' => CheckoutPresenter::event($event),
             'function' => CheckoutPresenter::function($this->catalog->openFunction($evento, $cart->selection->functionId)),
             'quote' => $quote->toArray(),
-            'promotionText' => $cart->selection->promotionText,
+            'promotionText' => $cart->selection->courtesyCount() > 0 ? $cart->selection->promotionText : '',
             'options' => [
                 'installments' => $this->quotes->installmentPlans($eventRow, $quote->total()),
                 'defender' => $this->quotes->offersDefender($eventRow),
