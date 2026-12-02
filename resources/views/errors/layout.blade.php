@@ -1,9 +1,16 @@
 @php
     $glyphs = [
         '0' => ['01110', '10001', '10011', '10101', '11001', '10001', '01110'],
+        '3' => ['11110', '00001', '00001', '01110', '00001', '00001', '11110'],
         '4' => ['00010', '00110', '01010', '10010', '11111', '00010', '00010'],
         '5' => ['11111', '10000', '11110', '00001', '00001', '10001', '01110'],
     ];
+    $palette = [
+        'brand' => ['#4ecba0', 'rgba(78, 203, 160, 0.55)', 'rgba(78, 203, 160, 0.09)'],
+        'danger' => ['#ef4444', 'rgba(239, 68, 68, 0.55)', 'rgba(239, 68, 68, 0.08)'],
+        'warning' => ['#f59e0b', 'rgba(245, 158, 11, 0.55)', 'rgba(245, 158, 11, 0.08)'],
+    ][$tone] ?? null;
+    $palette ??= ['#4ecba0', 'rgba(78, 203, 160, 0.55)', 'rgba(78, 203, 160, 0.09)'];
     $digits = str_split($code);
     $margin = 2;
     $width = count($digits) * 5 + count($digits) - 1;
@@ -39,8 +46,8 @@
             --text-3: #5a5a78;
             --brand: #4ecba0;
             --accent: #22c55e;
-            --lit: {{ $tone === 'danger' ? '#ef4444' : '#4ecba0' }};
-            --lit-glow: {{ $tone === 'danger' ? 'rgba(239, 68, 68, 0.55)' : 'rgba(78, 203, 160, 0.55)' }};
+            --lit: {{ $palette[0] }};
+            --lit-glow: {{ $palette[1] }};
             --cols: {{ $cols }};
             --sweep: 1400ms;
         }
@@ -55,7 +62,7 @@
             display: flex;
             flex-direction: column;
             background:
-                radial-gradient(ellipse 70% 45% at 50% 0%, {{ $tone === 'danger' ? 'rgba(239, 68, 68, 0.08)' : 'rgba(78, 203, 160, 0.09)' }}, transparent 70%),
+                radial-gradient(ellipse 70% 45% at 50% 0%, {{ $palette[2] }}, transparent 70%),
                 var(--bg);
             color: var(--text);
             font-family: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;

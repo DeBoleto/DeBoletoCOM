@@ -47,7 +47,7 @@ return Application::configure(basePath: dirname(__DIR__))
             if (! config('app.debug')
                 && $request->isMethod('GET')
                 && $request->header('X-Inertia')
-                && in_array($response->getStatusCode(), [404, 500], true)) {
+                && in_array($response->getStatusCode(), [403, 404, 500], true)) {
                 return Inertia::location($request->fullUrl());
             }
 
