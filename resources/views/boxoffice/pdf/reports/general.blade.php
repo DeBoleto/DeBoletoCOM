@@ -22,10 +22,10 @@
                         <th class="right">Vendidos</th>
                         <th class="right">Cortesías</th>
                         <th class="right">Reservados</th>
-                        <th class="right">Por vender</th>
                         @if ($pendingColumns)<th class="right">Por cobrar</th>@endif
                         @if ($item['hasCapacity'])<th class="right">Disponibles</th><th class="right">% venta</th>@endif
                         <th class="right">Venta</th>
+                        <th class="right">Por vender</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -37,13 +37,13 @@
                             <td class="right tabular">{{ $line['sold'] }}</td>
                             <td class="right tabular">{{ $line['courtesies'] }}</td>
                             <td class="right tabular">{{ $line['blocked'] }}</td>
-                            <td class="right tabular">{{ $line['toSell'] }}</td>
                             @if ($pendingColumns)<td class="right tabular">${{ Money::format($line['toCollect']) }}</td>@endif
                             @if ($item['hasCapacity'])
                                 <td class="right tabular">{{ $line['available'] }}</td>
                                 <td class="right tabular">{{ $line['percentage'] !== null ? $line['percentage'].' %' : '' }}</td>
                             @endif
                             <td class="right tabular">${{ Money::format($line['saleAmount']) }}</td>
+                            <td class="right tabular">${{ Money::format($line['pendingAmount']) }}</td>
                         </tr>
                     @empty
                         <tr class="empty"><td colspan="10">Sin localidades.</td></tr>
@@ -56,10 +56,10 @@
                         <td class="right tabular">{{ $item['totals']['sold'] }}</td>
                         <td class="right tabular">{{ $item['totals']['courtesies'] }}</td>
                         <td class="right tabular">{{ $item['totals']['blocked'] }}</td>
-                        <td class="right tabular">{{ $item['totals']['toSell'] }}</td>
                         @if ($pendingColumns)<td class="right tabular">${{ Money::format($item['totals']['toCollect']) }}</td>@endif
                         @if ($item['hasCapacity'])<td class="right tabular">{{ $item['totals']['available'] }}</td><td></td>@endif
                         <td class="right tabular">${{ Money::format($item['totals']['saleAmount']) }}</td>
+                        <td class="right tabular">${{ Money::format($item['totals']['pendingAmount']) }}</td>
                     </tr>
                 </tfoot>
             </table>

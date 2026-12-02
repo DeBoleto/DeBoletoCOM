@@ -100,7 +100,7 @@ class EventReportBuilder
 
                 $lines[] = $this->generalLine(
                     $locality, $locality->precio, $capacity, $sold, $courtesies, $blocked, $pending,
-                    $pending * $locality->precio, $available, $saleAmount, ($available * $locality->precio) + ($pending * $locality->precio), $total,
+                    $pending * $locality->precio, $available, $saleAmount, (max(0, $available) * $locality->precio) + ($pending * $locality->precio), $total,
                 );
 
                 array_push($lines, ...$otherLines->values()->all());

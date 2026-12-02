@@ -38,5 +38,8 @@ class GeneralReportTest extends TestCase
         $this->assertSame([3, 3, 0], [$lines[400.0]['capacity'], $lines[400.0]['sold'], $lines[400.0]['available']]);
         $this->assertSame(100, $report['totals']['capacity']);
         $this->assertSame(79, $report['totals']['available']);
+        $this->assertSame(39500.0, $lines[500.0]['pendingAmount']);
+        $this->assertSame(0.0, $lines[350.0]['pendingAmount']);
+        $this->assertSame(39500.0, $report['totals']['pendingAmount']);
     }
 }
