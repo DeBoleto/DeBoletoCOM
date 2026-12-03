@@ -7,6 +7,8 @@ use App\Modules\Events\Models\Eventos;
 use App\Modules\Events\Models\EventosLocalidades;
 use App\Modules\Events\Models\EventosLocalidadesEspeciales;
 use App\Modules\Events\Models\Views\EventoVista;
+use App\Modules\Events\Support\TicketPackage;
+use App\Modules\Events\Support\TicketPackages;
 use App\Modules\Orders\Enums\PaymentType;
 use App\Modules\Orders\Models\EventosComprasTipos;
 use Illuminate\Support\Collection;
@@ -14,11 +16,14 @@ use Illuminate\Validation\ValidationException;
 
 /**
  * Convierte la selección de la taquilla en líneas de boleto con precio,
- * promociones (2x1, 3x2, 4x2), descuentos y comisiones.
+ * promociones (2x1, 3x2, 4x2, paquetes "2 por $1,000"), descuentos y comisiones.
  */
 class TicketPricing
 {
-    public function __construct(private readonly CommissionCalculator $commissions) {}
+    public function __construct(
+        private readonly CommissionCalculator $commissions,
+        private readonly TicketPackages $packages,
+    ) {}
 
     /**
      * Venta con mapa: una localidad, asientos numerados o cupo general.
@@ -59,17 +64,34 @@ class TicketPricing
         $promoBlockLimit = intdiv(count($seats), 4) * 4;
         $extraChair = $this->extraChairRule($event, $locality);
 
+        $specialKey = fn (string $seatId, int $index) => $seatId === 'NA_NA' ? 'Boleto'.($index + 1) : $seatId;
+        $regularSeats = count(array_filter(array_values($seats), fn (string $seatId, int $index) => ! $specialModels->has($specialKey($seatId, $index)), ARRAY_FILTER_USE_BOTH));
+        $package = $extraChair === null && $promotion === 0
+            ? $this->packageFor($event, $locality, $paymentType, $discount, $eventPercent, $promotionDisabled)
+            : null;
+        $packaged = $package?->coveredTickets($regularSeats) ?? 0;
+        $packagePrices = $package?->unitPrices() ?? [];
+
+        if ($packaged > 0) {
+            $volumeDiscount = 0.0;
+        }
+
         $lines = [];
         $counter = 0;
-        $promotionText = '';
+        $regularIndex = 0;
+        $promotionText = $packaged > 0 ? $package->label() : '';
 
         foreach (array_values($seats) as $index => $seatId) {
             $seat = $seatId === 'NA_NA' ? 'NA_NA'.$index : $seatId;
             $price = $this->seatMapPrice($event, $locality, $eventPercent, $promotionDisabled, $discount, $promotion === 0 ? $volumeDiscount : 0.0);
-            $special = $specialModels->get($seatId === 'NA_NA' ? 'Boleto'.($index + 1) : $seatId);
+            $special = $specialModels->get($specialKey($seatId, $index));
+            $packageLabel = null;
 
             if ($special) {
                 $price = $special->precio;
+            } elseif ($regularIndex++ < $packaged) {
+                $price = $packagePrices[($regularIndex - 1) % $package->tickets];
+                $packageLabel = $package->label();
             }
 
             if ($promotion === 0) {
@@ -77,7 +99,7 @@ class TicketPricing
                 $lines[] = new TicketLine(
                     $locality->pk_evento_localidad, $locality->evento_localidad, $seat, $price,
                     $fees['service'], $fees['payment'], false, $special?->pk_evento_localidad_especiales,
-                    $special?->evento_localidad ?? 'Regular',
+                    $special?->evento_localidad ?? 'Regular', $packageLabel,
                 );
 
                 if ($extraChair && in_array($seatId, $extraChairs, true)) {
@@ -147,11 +169,29 @@ class TicketPricing
         foreach ($localities as $locality) {
             $quantity = (int) ($quantities[$locality->pk_evento_localidad] ?? 0);
             $promotion = $locality->promocion > 0 ? $locality->promocion : $basePromotion;
+            $package = $promotion === 0 && $quantity > 0 ? $this->packageFor($event, $locality, $paymentType, $discount) : null;
+            $packaged = $package?->coveredTickets($quantity) ?? 0;
+            $packagePrices = $package?->unitPrices() ?? [];
+
+            if ($packaged > 0) {
+                $promotionText = $promotionText === '' ? $package->label() : $promotionText;
+            }
 
             for ($i = 0; $i < $quantity; $i++) {
                 $price = $locality->precio;
                 if ($discount) {
                     $price -= $price * ($discount / 100);
+                }
+
+                if ($i < $packaged) {
+                    $price = $packagePrices[$i % $package->tickets];
+                    $fees = $this->fees($event, $locality, $paymentModel, $price, null, $boxOffice, online: true);
+                    $lines[] = new TicketLine(
+                        $locality->pk_evento_localidad, $locality->evento_localidad, 'NA_NA', $price,
+                        $fees['service'], $fees['payment'], package: $package->label(),
+                    );
+
+                    continue;
                 }
 
                 if ($promotion > 0) {
@@ -203,6 +243,43 @@ class TicketPricing
     public function promotionFor(EventoVista $event, EventosLocalidades $locality): int
     {
         return $locality->promocion > 0 ? $locality->promocion : $this->basePromotion($event, false);
+    }
+
+    /**
+     * Paquete que se ofrece en la zona para el canal (para mostrarlo antes de elegir boletos).
+     */
+    public function package(EventoVista $event, EventosLocalidades $locality, PaymentType $paymentType): ?TicketPackage
+    {
+        return $this->packageFor($event, $locality, $paymentType, null);
+    }
+
+    /**
+     * Paquete "N boletos por $X" de la zona para el canal, solo si no hay otra
+     * promoción (NxM, porcentaje del evento o de la zona) ni descuento, y si
+     * sale más barato que los boletos a precio normal.
+     */
+    private function packageFor(
+        EventoVista $event,
+        EventosLocalidades $locality,
+        PaymentType $paymentType,
+        ?int $discount,
+        ?float $eventPercent = null,
+        ?bool $promotionDisabled = null,
+    ): ?TicketPackage {
+        if ($discount || ! in_array($paymentType, [PaymentType::Web, PaymentType::Cash, PaymentType::Terminal, PaymentType::Transfer], true)) {
+            return null;
+        }
+
+        $promotionDisabled ??= in_array($event->pk_evento, config('boxoffice.rules.promotion_disabled_events'), true);
+        $eventPercent ??= $promotionDisabled ? 0.0 : (float) Eventos::query()->whereKey($event->pk_evento)->value('promocion_porcentaje');
+
+        if ($this->promotionFor($event, $locality) > 0 || $eventPercent > 0 || (! $promotionDisabled && $locality->promocion_porcentaje > 0)) {
+            return null;
+        }
+
+        $package = $this->packages->forLocality($event->pk_evento, $locality->pk_evento_localidad, $paymentType);
+
+        return $package !== null && $package->total < $package->tickets * (float) $locality->precio ? $package : null;
     }
 
     private function basePromotion(EventoVista $event, bool $applyPromotion): int

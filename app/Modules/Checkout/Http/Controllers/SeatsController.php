@@ -150,6 +150,7 @@ class SeatsController extends Controller
             'specials' => $this->catalog->specials($event, $locality),
             'specialsOnEveryTicket' => $this->catalog->specialsOnEveryTicket($evento),
             'promotion' => $this->catalog->promotion($event, $locality),
+            'package' => $this->catalog->package($event, $locality),
             'volumeDiscount' => $volume ? ['from' => $volume->num_boleto, 'amount' => $volume->promocion] : null,
             'rules' => $this->catalog->rules($locality),
             'extraChair' => in_array($evento, $extraChair['events'], true) && in_array($locality->pk_evento_localidad, $extraChair['localities'], true)
@@ -274,6 +275,7 @@ class SeatsController extends Controller
             'price' => $this->catalog->listPrice($event, $locality),
             'remaining' => min($max, $availability->remaining($event->pk_evento, $functionId, $locality->pk_evento_localidad, (int) $locality->capacidad)),
             'promotion' => $this->catalog->promotion($event, $locality),
+            'package' => $this->catalog->package($event, $locality),
             'rules' => $this->catalog->rules($locality),
         ])->values()->all();
     }

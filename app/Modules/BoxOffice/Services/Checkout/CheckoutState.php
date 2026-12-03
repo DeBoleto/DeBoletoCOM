@@ -69,6 +69,23 @@ final class CheckoutState
         return count(array_filter($this->lines, fn (TicketLine $line) => $line->courtesy));
     }
 
+    /**
+     * Boletos que se cobraron con precio de paquete ("2 por $1,000").
+     */
+    public function packagedCount(): int
+    {
+        return count(array_filter($this->lines, fn (TicketLine $line) => $line->package !== null));
+    }
+
+    /**
+     * Texto de la promoción solo si de verdad se aplicó: con NxM cuando salió
+     * al menos una cortesía y con paquete cuando se completó al menos uno.
+     */
+    public function appliedPromotionText(): string
+    {
+        return $this->courtesyCount() > 0 || $this->packagedCount() > 0 ? $this->promotionText : '';
+    }
+
     public function paidCount(): int
     {
         return count($this->lines) - $this->courtesyCount();

@@ -104,8 +104,9 @@
                                 </div>
 
                                 <template v-else>
-                                    <div v-if="activeInfo.promotion || activeInfo.volumeDiscount" class="promo-strip">
+                                    <div v-if="activeInfo.promotion || activeInfo.package || activeInfo.volumeDiscount" class="promo-strip">
                                         <span v-if="activeInfo.promotion" class="promo-chip">🎉 Promoción {{ activeInfo.promotion.label }} en esta zona</span>
+                                        <span v-else-if="activeInfo.package" class="promo-chip">🎉 Promoción {{ activeInfo.package.label }} en esta zona</span>
                                         <span v-if="activeInfo.volumeDiscount" class="promo-chip">
                                             Desde {{ activeInfo.volumeDiscount.from }} boletos, {{ money(activeInfo.volumeDiscount.amount) }} menos c/u
                                         </span>
@@ -951,8 +952,11 @@ function submit() {
 
     for (const group of groups.value) {
         const promotion = infos[group.key]?.promotion;
+        const pack = infos[group.key]?.package;
         if (promotion && group.tickets.length < promotionMinimum(promotion.count)) {
             notify(`Elige al menos ${promotionMinimum(promotion.count)} boletos en ${group.name} para aprovechar la promoción ${promotion.label}.`, "info");
+        } else if (pack && group.tickets.length < pack.tickets) {
+            notify(`Elige al menos ${pack.tickets} boletos en ${group.name} para aprovechar la promoción ${pack.label}.`, "info");
         }
     }
 

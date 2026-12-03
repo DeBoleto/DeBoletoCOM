@@ -17,6 +17,7 @@ final class TicketLine
         public readonly bool $courtesy = false,
         public readonly ?int $specialLocalityId = null,
         public readonly ?string $specialLocalityName = null,
+        public readonly ?string $package = null,
     ) {}
 
     public static function courtesy(int $localityId, string $localityName, string $seat, ?int $specialId = null, ?string $specialName = null): self
@@ -26,14 +27,14 @@ final class TicketLine
 
     public function withSeat(string $seat, float $price, float $serviceFee, float $paymentFee): self
     {
-        return new self($this->localityId, $this->localityName, $seat, $price, $serviceFee, $paymentFee, $this->courtesy);
+        return new self($this->localityId, $this->localityName, $seat, $price, $serviceFee, $paymentFee, $this->courtesy, package: $this->package);
     }
 
     public function withPrice(float $price): self
     {
         return new self(
             $this->localityId, $this->localityName, $this->seat, $price, $this->serviceFee, $this->paymentFee,
-            $this->courtesy, $this->specialLocalityId, $this->specialLocalityName,
+            $this->courtesy, $this->specialLocalityId, $this->specialLocalityName, $this->package,
         );
     }
 
@@ -64,6 +65,7 @@ final class TicketLine
             'courtesy' => $this->courtesy,
             'special_locality_id' => $this->specialLocalityId,
             'special_locality_name' => $this->specialLocalityName,
+            'package' => $this->package,
         ];
     }
 
@@ -79,6 +81,7 @@ final class TicketLine
             (bool) $data['courtesy'],
             isset($data['special_locality_id']) ? (int) $data['special_locality_id'] : null,
             $data['special_locality_name'] ?? null,
+            $data['package'] ?? null,
         );
     }
 }

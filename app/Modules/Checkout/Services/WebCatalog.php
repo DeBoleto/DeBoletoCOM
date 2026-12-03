@@ -11,6 +11,7 @@ use App\Modules\Events\Models\EventosLocalidadesPromos;
 use App\Modules\Events\Models\Views\EventoFuncionVista;
 use App\Modules\Events\Models\Views\EventoVista;
 use App\Modules\Events\Support\SaleOpening;
+use App\Modules\Orders\Enums\PaymentType;
 use App\Modules\Tickets\Models\EventoEstacionamientoBoleto;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\Exceptions\HttpResponseException;
@@ -158,6 +159,16 @@ class WebCatalog
             : ($promotion + 1).'x'.$promotion;
 
         return ['count' => $promotion, 'label' => $label];
+    }
+
+    /**
+     * Paquete "N boletos por $X" que aplica en línea a la localidad.
+     *
+     * @return array{tickets: int, total: float, label: string}|null
+     */
+    public function package(EventoVista $event, EventosLocalidades $locality): ?array
+    {
+        return $this->pricing->package($event, $locality, PaymentType::Web)?->toArray();
     }
 
     /**

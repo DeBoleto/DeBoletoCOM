@@ -67,6 +67,7 @@ final class Quote
                     'type' => $line->specialLocalityName,
                     'price' => round($line->price, 2),
                     'courtesy' => $line->courtesy,
+                    'package' => $line->package,
                 ];
             }, $this->lines),
             'subtotal' => round($this->subtotal, 2),

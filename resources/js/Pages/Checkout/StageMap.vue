@@ -70,9 +70,10 @@
                             </p>
                         </div>
 
-                        <div v-if="eventPromotion || activeInfo?.promotion || activeInfo?.volumeDiscount" class="promo-strip">
+                        <div v-if="eventPromotion || activeInfo?.promotion || activeInfo?.package || activeInfo?.volumeDiscount" class="promo-strip">
                             <span v-if="eventPromotion" class="promo-chip">🎉 Promoción {{ eventPromotion }} en todas las zonas</span>
                             <span v-else-if="activeInfo?.promotion" class="promo-chip">🎉 Promoción {{ activeInfo.promotion.label }} en esta zona</span>
+                            <span v-else-if="activeInfo?.package" class="promo-chip">🎉 Promoción {{ activeInfo.package.label }} en esta zona</span>
                             <span v-if="activeInfo?.volumeDiscount" class="promo-chip">
                                 Desde {{ activeInfo.volumeDiscount.from }} boletos, {{ money(activeInfo.volumeDiscount.amount) }} menos c/u
                             </span>
@@ -793,8 +794,11 @@ async function submit() {
     for (const group of groups.value) {
         if (!infos[group.key]) await loadSection(group.key);
         const promotion = infos[group.key]?.promotion;
+        const pack = infos[group.key]?.package;
         if (promotion && group.tickets.length < promotionMinimum(promotion.count)) {
             notify(`Elige al menos ${promotionMinimum(promotion.count)} boletos en ${group.name} para aprovechar la promoción ${promotion.label}.`, "info");
+        } else if (pack && group.tickets.length < pack.tickets) {
+            notify(`Elige al menos ${pack.tickets} boletos en ${group.name} para aprovechar la promoción ${pack.label}.`, "info");
         }
     }
 

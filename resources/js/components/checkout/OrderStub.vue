@@ -19,6 +19,7 @@
                         </span>
                         <span class="line-price" :class="{ 'line-price--free': line.courtesy }">
                             <span v-if="line.courtesy" class="line-promo">Promoción</span>
+                            <span v-else-if="line.package" class="line-promo">{{ line.package }}</span>
                             {{ money(line.courtesy ? 0 : line.price) }}
                         </span>
                     </li>

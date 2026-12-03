@@ -4,6 +4,7 @@ namespace App\Modules\Events\Support;
 
 use App\Modules\Events\Models\Eventos;
 use App\Modules\Events\Models\EventosLocalidades;
+use App\Modules\Orders\Enums\PaymentType;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
 
@@ -13,23 +14,26 @@ use Illuminate\Support\Facades\Cache;
  * localidad reemplaza al del evento y los porcentajes del evento y de la
  * localidad se suman al precio. Los eventos sin promociones configurados en
  * boxoffice.rules.promotion_disabled_events solo conservan el "N+1 x N" de la
- * localidad.
+ * localidad. Las zonas sin otra promoción muestran su paquete ("2 por $1,000",
+ * ver TicketPackages) si sale más barato que el precio normal.
  */
 class EventPromotions
 {
+    public function __construct(private readonly TicketPackages $packages) {}
+
     /**
      * @return array{general: string|null, zones: array<int, array{label: string, own: bool}>, badge: array{label: string, scope: 'general'|'zones'}|null}
      */
-    public function forEvent(int $eventId): array
+    public function forEvent(int $eventId, PaymentType $channel = PaymentType::Web): array
     {
-        return $this->forEvents([$eventId])[$eventId] ?? self::none();
+        return $this->forEvents([$eventId], $channel)[$eventId] ?? self::none();
     }
 
     /**
      * @param  list<int>  $eventIds
      * @return array<int, array{general: string|null, zones: array<int, array{label: string, own: bool}>, badge: array{label: string, scope: 'general'|'zones'}|null}>
      */
-    public function forEvents(array $eventIds): array
+    public function forEvents(array $eventIds, PaymentType $channel = PaymentType::Web): array
     {
         if ($eventIds === []) {
             return [];
@@ -43,10 +47,14 @@ class EventPromotions
         $localities = EventosLocalidades::query()
             ->whereIn('pk_evento', $eventIds)
             ->orderBy('pk_evento_localidad')
-            ->get(['pk_evento_localidad', 'pk_evento', 'promocion', 'promocion_porcentaje'])
+            ->get(['pk_evento_localidad', 'pk_evento', 'precio', 'promocion', 'promocion_porcentaje'])
             ->groupBy('pk_evento');
 
-        return $events->map(fn (Eventos $event) => $this->summary($event, $localities->get($event->pk_evento, collect())))->all();
+        return $events->map(fn (Eventos $event) => $this->summary(
+            $event,
+            $localities->get($event->pk_evento, collect()),
+            $this->packages->forEvent($event->pk_evento, $channel),
+        ))->all();
     }
 
     /**
@@ -127,8 +135,9 @@ class EventPromotions
 
     /**
      * @param  Collection<int, EventosLocalidades>  $localities
+     * @param  array<int|string, TicketPackage>  $packages
      */
-    private function summary(Eventos $event, Collection $localities): array
+    private function summary(Eventos $event, Collection $localities, array $packages = []): array
     {
         $disabled = in_array($event->pk_evento, config('boxoffice.rules.promotion_disabled_events'), true);
         $eventCount = $disabled ? 0 : (int) $event->promocion;
@@ -143,9 +152,22 @@ class EventPromotions
                 [$eventPercent, $disabled ? 0.0 : (float) $locality->promocion_porcentaje],
             );
 
+            $package = $label === null ? ($packages[$locality->pk_evento_localidad] ?? $packages['all'] ?? null) : null;
+
+            if ($package !== null && $package->total < $package->tickets * (float) $locality->precio) {
+                $label = $package->label();
+            }
+
             if ($label !== null) {
                 $zones[$locality->pk_evento_localidad] = ['label' => $label, 'own' => $label !== $general];
             }
+        }
+
+        $labels = array_values(array_unique(array_column($zones, 'label')));
+
+        if ($general === null && isset($packages['all']) && count($zones) === $localities->count() && $labels === [$packages['all']->label()]) {
+            $general = $packages['all']->label();
+            $zones = array_map(fn (array $zone) => ['label' => $zone['label'], 'own' => false], $zones);
         }
 
         $own = array_values(array_unique(array_column(array_filter($zones, fn (array $zone) => $zone['own']), 'label')));

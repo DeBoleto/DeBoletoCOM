@@ -30,6 +30,7 @@
                     <div class="mb-2 flex items-center justify-between text-sm text-bo-slate">
                         <span>{{ totals.paid }} {{ totals.paid === 1 ? "boleto pagado" : "boletos pagados" }}</span>
                         <span v-if="totals.courtesies">{{ totals.courtesies }} {{ totals.courtesies === 1 ? "cortesía" : "cortesías" }} {{ payment.promotionText }}</span>
+                        <span v-else-if="totals.packaged">{{ totals.packaged }} con paquete {{ payment.promotionText }}</span>
                     </div>
                     <ul class="max-h-72 divide-y divide-bo-line overflow-y-auto text-sm">
                         <li v-for="(line, index) in payment.lines" :key="index" class="flex items-center justify-between gap-4 py-2">
@@ -41,6 +42,10 @@
                             <span v-if="line.courtesy" class="flex shrink-0 items-center gap-2">
                                 <span class="rounded-full bg-fuchsia-100 px-2 py-0.5 text-xs font-bold text-fuchsia-700">{{ payment.promotionText || "Promoción" }}</span>
                                 <span class="tabular font-semibold text-fuchsia-700">{{ money(0) }}</span>
+                            </span>
+                            <span v-else-if="line.package" class="flex shrink-0 items-center gap-2">
+                                <span class="rounded-full bg-fuchsia-100 px-2 py-0.5 text-xs font-bold text-fuchsia-700">{{ line.package }}</span>
+                                <span class="tabular">{{ money(line.price) }}</span>
                             </span>
                             <span v-else class="tabular shrink-0">{{ money(line.price) }}</span>
                         </li>

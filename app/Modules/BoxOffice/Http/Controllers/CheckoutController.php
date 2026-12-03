@@ -95,7 +95,7 @@ class CheckoutController extends Controller
             ])->values(),
             'stage' => $byQuantity ? null : $this->catalog->stage($event, $localities),
             'race' => $event->isRace() ? ['questions' => $this->race->questionnaire($evento)] : null,
-            'promotions' => $promotions->forEvent($evento),
+            'promotions' => $promotions->forEvent($evento, PaymentType::Cash),
             'paymentTypes' => $this->paymentTypes($request->user()),
             'discounts' => config('boxoffice.allowed_discounts'),
             'extraChair' => $this->extraChair($event),
@@ -258,6 +258,7 @@ class CheckoutController extends Controller
                 'type' => $line->specialLocalityName,
                 'price' => $line->price,
                 'courtesy' => $line->courtesy,
+                'package' => $line->package,
             ], $state->lines, array_keys($state->lines)),
             'totals' => [
                 'subtotal' => $state->subtotal(),
@@ -266,6 +267,7 @@ class CheckoutController extends Controller
                 'total' => $state->total(),
                 'paid' => $state->paidCount(),
                 'courtesies' => $state->courtesyCount(),
+                'packaged' => $state->packagedCount(),
             ],
         ];
     }

@@ -51,6 +51,7 @@ class SectionsStateBuilder
                     $line = new TicketLine(
                         $line->localityId, $line->localityName, 'NA_NA'.$index, $line->price, $line->serviceFee,
                         $line->paymentFee, $line->courtesy, $line->specialLocalityId, $line->specialLocalityName,
+                        $line->package,
                     );
                 }
 

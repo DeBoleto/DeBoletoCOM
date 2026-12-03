@@ -132,6 +132,18 @@ trait LegacyCheckoutSchema
             $table->integer('num_boleto');
         });
 
+        Schema::create('eventos_localidades_paquetes', function (Blueprint $table) {
+            $table->increments('pk_evento_localidad_paquete');
+            $table->integer('pk_evento');
+            $table->integer('pk_evento_localidad')->nullable();
+            $table->integer('boletos');
+            $table->decimal('precio_total', 14, 2);
+            $table->integer('canal')->default(3);
+            $table->dateTime('fecha_inicio')->nullable();
+            $table->dateTime('fecha_fin')->nullable();
+            $table->integer('eliminado')->default(0);
+        });
+
         Schema::create('eventos_periodos_ventas', function (Blueprint $table) {
             $table->increments('pk_evento_periodo_venta');
             $table->integer('pk_evento');
