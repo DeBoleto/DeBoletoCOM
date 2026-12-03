@@ -1159,9 +1159,10 @@ function mount(host, options) {
         Object.keys(byZone).forEach(function (zid) {
             var list = byZone[zid], whole = list.filter(function (r) { return r.table && r.table.sale === "table"; });
             if (!whole.length) return;
-            var zn = (zone(zid) || {name: "sin zona"}).name, other = list.filter(function (r) { return whole.indexOf(r) < 0; });
+            // Puede mezclar mesas completas y mesas por silla; los asientos que no son de una mesa no, porque al venderlos se partirían como mesa.
+            var zn = (zone(zid) || {name: "sin zona"}).name, other = list.filter(function (r) { return !r.table; });
             var sizes = Array.from(new Set(whole.map(function (r) { return liveSeats(r).length; }))).sort(function (a, b) { return a - b; });
-            if (other.length) out.push({lvl: "err", text: "La zona " + zn + " tiene mesas que se venden completas y otros asientos: pon esas mesas en una zona propia (su precio es el de la mesa)", rows: other.map(function (r) { return r.id; })});
+            if (other.length) out.push({lvl: "err", text: "La zona " + zn + " tiene mesas que se venden completas y asientos que no son de una mesa: pon esos asientos en otra zona", rows: other.map(function (r) { return r.id; })});
             if (sizes.length > 1) out.push({lvl: "err", text: "Las mesas completas de la zona " + zn + " deben tener las mismas sillas (hay de " + sizes.join(" y ") + ")", rows: whole.map(function (r) { return r.id; })});
         });
         return out;
