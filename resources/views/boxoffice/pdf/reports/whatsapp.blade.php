@@ -7,9 +7,10 @@
     @foreach ($functions as $item)
         <div class="function">
             @include('boxoffice.pdf.partials.function-info', ['function' => $item['function']])
+            <p class="section-title">Desglose de Ventas</p>
             <table class="breakdown">
                 <thead>
-                    <tr><th>Localidad</th><th class="right">Compras</th><th class="right">Boletos</th><th class="right">Costo de envío</th></tr>
+                    <tr><th>Zona</th><th class="right">Total Compras</th><th class="right">Total Boletos</th><th class="right">Total</th></tr>
                 </thead>
                 <tbody>
                     @forelse ($item['rows'] as $row)

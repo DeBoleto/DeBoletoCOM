@@ -34,24 +34,38 @@ class ReportTemplatesTest extends TestCase
 
     public function test_all_report_pdfs_render(): void
     {
-        $line = ['locality' => 'ORO', 'price' => 500.0, 'capacity' => 100, 'sold' => 10, 'courtesies' => 2, 'blocked' => 1, 'toSell' => 3, 'toCollect' => 1500.0, 'available' => 84, 'saleAmount' => 5000.0, 'pendingAmount' => 43500.0, 'total' => 16, 'percentage' => 12.0];
+        $line = ['locality' => 'ORO', 'price' => 500.0, 'capacity' => 100, 'sold' => 10, 'courtesies' => 2, 'blocked' => 1, 'used' => 13, 'toSell' => 3, 'toCollect' => 1500.0, 'available' => 87, 'saleAmount' => 5000.0, 'pendingAmount' => 43500.0, 'total' => 16, 'percentage' => 13.0];
         $totals = array_map(fn ($value) => is_numeric($value) ? $value : 0, $line);
-        $payment = ['title' => 'Efectivo', 'show_card' => true, 'card_label' => 'Terminal', 'rows' => [['locality' => 'ORO', 'quantity' => 2, 'unit_price' => 500.0, 'amount' => 1000.0, 'service' => 60.0, 'card' => 30.0, 'total' => 1090.0]], 'totals' => ['quantity' => 2, 'amount' => 1000.0, 'service' => 60.0, 'card' => 30.0, 'total' => 1090.0]];
+        $paymentRow = ['type' => 'Efectivo', 'locality' => 'ORO', 'quantity' => 2, 'unit_price' => 500.0, 'amount' => 1000.0, 'service' => 60.0, 'card' => 30.0, 'commissions' => 90.0, 'total' => 1090.0, 'defender' => 85.0];
+        $payment = ['title' => 'Tabla Venta en Taquilla (Terminal Bancaria)', 'web' => false, 'show_card' => true, 'card_label' => 'Comisión Terminal', 'rows' => [$paymentRow], 'totals' => array_diff_key($paymentRow, ['type' => 0, 'locality' => 0, 'unit_price' => 0])];
+        $detailed = [
+            'function' => $this->function(),
+            'sales' => [['label' => 'Taquilla - Efectivo', 'tickets' => 2, 'amount' => 1000.0], ['label' => 'Website - Por recibir pago', 'tickets' => 0, 'amount' => 0.0]],
+            'general' => ['rows' => [['locality' => 'ORO', 'quantity' => 2, 'courtesies' => 1, 'blocked' => 0, 'unit_price' => 500.0, 'service' => 60.0, 'online' => 10.0, 'amount' => 1000.0, 'commissions' => 70.0, 'total' => 1070.0]], 'totals' => ['quantity' => 2, 'courtesies' => 1, 'service' => 60.0, 'online' => 10.0, 'amount' => 1000.0, 'commissions' => 70.0, 'total' => 1070.0]],
+            'payments' => ['Terminal' => $payment, 'Web' => ['rows' => [], 'web' => true] + $payment],
+            'commissionSummary' => ['service' => 60.0, 'card' => 30.0, 'online' => 10.0],
+            'defender' => 85.0,
+        ];
+        $parkingRow = ['locality' => 'ORO', 'total' => 4, 'price' => 50.0, 'commission' => 5.0, 'amount' => 200.0, 'commissions' => 20.0, 'grandTotal' => 220.0];
+        $eventTotals = ['tickets' => 100, 'sold' => 10, 'available' => 90];
 
         $outputs = [
-            $this->render('general', ['functions' => [['function' => $this->function(), 'lines' => [$line], 'sold' => 10, 'courtesies' => 2, 'reserved' => 1, 'people' => 12, 'hasCapacity' => true, 'totals' => $totals]]]),
-            $this->render('detailed', ['functions' => [[
-                'function' => $this->function(),
-                'general' => ['rows' => [['locality' => 'ORO', 'quantity' => 2, 'courtesies' => 1, 'blocked' => 0, 'unit_price' => 500.0, 'service' => 60.0, 'online' => 10.0, 'amount' => 1000.0, 'commissions' => 70.0, 'total' => 1070.0]], 'totals' => ['quantity' => 2, 'courtesies' => 1, 'service' => 60.0, 'online' => 10.0, 'amount' => 1000.0, 'commissions' => 70.0, 'total' => 1070.0]],
-                'payments' => ['Cash' => $payment, 'Web' => ['rows' => []] + $payment],
-            ]]]),
+            $this->render('general', ['functions' => [['function' => $this->function(), 'lines' => [$line], 'sold' => 10, 'courtesies' => 2, 'reserved' => 1, 'people' => 13, 'hasCapacity' => true, 'totals' => $totals]]]),
+            $this->render('general-defender', ['functions' => [['function' => $this->function(), 'lines' => [['locality' => 'ORO', 'price' => 500.0, 'capacity' => 100, 'sold' => 3, 'saleAmount' => 1500.0, 'defender' => 120.0]], 'sold' => 3, 'people' => 3, 'totals' => ['capacity' => 100, 'sold' => 3, 'saleAmount' => 1500.0, 'defender' => 120.0]]]]),
+            $this->render('detailed', ['functions' => [$detailed]]),
+            $this->render('detailed', ['functions' => [$detailed], 'hideCardCommission' => true]),
+            $this->render('detailed', ['functions' => [$detailed], 'defenderReport' => true]),
             $this->render('payments', ['rows' => [['date' => '01/11/2026', 'description' => 'Anticipo', 'reason' => 'Orden de pago', 'comments' => '', 'amount' => 5000.0]], 'total' => 5000.0]),
-            $this->render('whatsapp', ['functions' => [['function' => $this->function(), 'rows' => [['locality' => 'ORO', 'purchases' => 3, 'tickets' => 5, 'cost' => 45.0]], 'totals' => ['purchases' => 3, 'tickets' => 5, 'cost' => 45.0]]]]),
-            $this->render('parking', ['rows' => [['locality' => 'ORO', 'total' => 4]], 'total' => 4]),
+            $this->render('whatsapp', ['functions' => [['function' => $this->function(), 'rows' => [['locality' => 'ORO', 'purchases' => 3, 'tickets' => 5, 'cost' => 45.0]], 'totals' => ['purchases' => 3, 'tickets' => 5, 'cost' => 45.0]]], 'eventTotals' => $eventTotals]),
+            $this->render('parking', ['rows' => [$parkingRow], 'total' => 4, 'totals' => ['total' => 4, 'amount' => 200.0, 'commissions' => 20.0, 'grandTotal' => 220.0], 'functions' => [['function' => $this->function(), 'sold' => 4, 'people' => 4]], 'eventTotals' => $eventTotals]),
             $this->render('daily', [
-                'sections' => [['title' => 'Efectivo', 'rows' => [['purchase' => 9, 'time' => '10:30', 'seat' => null, 'locality' => 'ORO', 'tickets' => 2, 'amount' => 1000.0, 'commission' => 60.0]], 'totals' => ['tickets' => 2, 'amount' => 1000.0, 'commission' => 60.0]]],
-                'localities' => [['locality' => 'ORO', 'tickets' => 2, 'amount' => 1000.0, 'commission' => 60.0]],
-                'totals' => ['tickets' => 2, 'amount' => 1000.0, 'commission' => 60.0],
+                'sections' => [
+                    ['title' => 'Efectivo', 'rows' => [['purchase' => 9, 'time' => '10:30', 'seat' => null, 'locality' => 'ORO', 'tickets' => 2, 'amount' => 1000.0, 'commission' => 60.0, 'total' => 1060.0]], 'totals' => ['tickets' => 2, 'amount' => 1000.0, 'commission' => 60.0, 'total' => 1060.0]],
+                    ['title' => 'En línea', 'rows' => [], 'totals' => ['tickets' => 0, 'amount' => 0, 'commission' => 0, 'total' => 0]],
+                ],
+                'localities' => [['locality' => 'ORO', 'tickets' => 2, 'amount' => 1000.0, 'commission' => 60.0, 'total' => 1060.0]],
+                'totals' => ['tickets' => 2, 'amount' => 1000.0, 'commission' => 60.0, 'total' => 1060.0],
+                'periodLabel' => 'Fecha de corte',
             ]),
         ];
 

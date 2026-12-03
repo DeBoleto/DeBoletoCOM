@@ -79,9 +79,23 @@
             <tr><td class="label">Estado y Ciudad</td><td class="value">{{ $event->ciudad }}, {{ $event->estado }}</td></tr>
             <tr><td class="label">Lugar</td><td class="value">{{ $event->escenario }}</td></tr>
             <tr><td class="label">Dirección</td><td class="value">{{ $event->direccion }}</td></tr>
-            @if (! empty($period))<tr><td class="label">Periodo</td><td class="value">{{ $period }}</td></tr>@endif
+            @if (! empty($period))<tr><td class="label">{{ $periodLabel ?? 'Periodo' }}</td><td class="value">{{ $period }}</td></tr>@endif
         </table>
     @endif
+    @isset($eventTotals)
+        <table class="breakdown">
+            <thead>
+                <tr><th>Total Boletos</th><th>Total Boletos Vendidos</th><th>Total Boletos Disponibles</th></tr>
+            </thead>
+            <tbody>
+                <tr>
+                    <td class="tabular">{{ number_format($eventTotals['tickets']) }}</td>
+                    <td class="tabular">{{ number_format($eventTotals['sold']) }}</td>
+                    <td class="tabular">{{ number_format($eventTotals['available']) }}</td>
+                </tr>
+            </tbody>
+        </table>
+    @endisset
 
     @yield('content')
 </body>

@@ -239,4 +239,112 @@ class EventReportQuery
 
         return ['registered' => $registered, 'pending' => $pending];
     }
+
+    /**
+     * "Desglose de Ventas" del reporte detallado (deboletox): boletos pagados
+     * entregados y su monto por función y tipo de venta.
+     */
+    public function salesByType(int $eventId, bool $defenderOnly = false): Collection
+    {
+        return DB::table('eventos_funciones_boletos as b')
+            ->join('eventos_compras as c', 'c.pk_evento_compra', '=', 'b.pk_evento_compra')
+            ->where('b.pk_evento', $eventId)
+            ->where('b.ocultar', 0)
+            ->where('b.cortesia', 0)
+            ->where('b.pk_evento_funcion_boleto_status', TicketStatus::Issued->value)
+            ->where('c.estatus', 0)
+            ->when($defenderOnly, fn (Builder $query) => $query->where('c.total_defender', '>', 0))
+            ->groupBy('b.pk_evento_funcion', 'c.pk_evento_compra_tipo')
+            ->select(['b.pk_evento_funcion', 'c.pk_evento_compra_tipo'])
+            ->selectRaw('COUNT(*) as tickets')
+            ->selectRaw('SUM(b.precio) as amount')
+            ->get();
+    }
+
+    /**
+     * Compras web pendientes de pago (transferencia / SPEI) por función:
+     * boletos apartados y monto por cobrar.
+     */
+    public function pendingWebPayments(int $eventId, bool $defenderOnly = false): Collection
+    {
+        $tickets = DB::table('eventos_funciones_boletos')
+            ->selectRaw('pk_evento_compra, COUNT(*) as tickets')
+            ->where('pk_evento', $eventId)
+            ->where('cortesia', 0)
+            ->groupBy('pk_evento_compra');
+
+        return DB::table('eventos_compras as c')
+            ->leftJoinSub($tickets, 't', 't.pk_evento_compra', '=', 'c.pk_evento_compra')
+            ->where('c.pk_evento', $eventId)
+            ->where('c.pk_evento_compra_tipo', PaymentType::Web->value)
+            ->where('c.estatus', 4)
+            ->when($defenderOnly, fn (Builder $query) => $query->where('c.total_defender', '>', 0))
+            ->groupBy('c.pk_evento_funcion')
+            ->select('c.pk_evento_funcion')
+            ->selectRaw('COALESCE(SUM(t.tickets), 0) as tickets')
+            ->selectRaw('COALESCE(SUM(c.total_compra), 0) as amount')
+            ->get();
+    }
+
+    /**
+     * "Desglose de Comisiones" (deboletox): comisión DeBoleto y de terminal de
+     * las compras con boletos entregados, y comisión de pago en línea de las
+     * compras pagadas, por función. Cada compra cuenta una vez.
+     */
+    public function commissionTotals(int $eventId, bool $defenderOnly = false): Collection
+    {
+        $issued = DB::table('eventos_funciones_boletos')
+            ->select('pk_evento_compra')
+            ->where('pk_evento', $eventId)
+            ->where('ocultar', 0)
+            ->where('pk_evento_funcion_boleto_status', TicketStatus::Issued->value);
+
+        $purchases = DB::table('eventos_compras as c')
+            ->where('c.pk_evento', $eventId)
+            ->when($defenderOnly, fn (Builder $query) => $query->where('c.total_defender', '>', 0));
+
+        $withTickets = (clone $purchases)
+            ->whereIn('c.pk_evento_compra', $issued)
+            ->groupBy('c.pk_evento_funcion')
+            ->select('c.pk_evento_funcion')
+            ->selectRaw('COALESCE(SUM(c.total_comision_aplicacion), 0) as service')
+            ->selectRaw('COALESCE(SUM(c.total_comision_tarjeta), 0) as card')
+            ->get()
+            ->keyBy('pk_evento_funcion');
+
+        $online = (clone $purchases)
+            ->where('c.estatus', 0)
+            ->groupBy('c.pk_evento_funcion')
+            ->select('c.pk_evento_funcion')
+            ->selectRaw('COALESCE(SUM(c.total_comision_pago_linea), 0) as online')
+            ->pluck('online', 'pk_evento_funcion');
+
+        return $withTickets->keys()->merge($online->keys())->unique()->mapWithKeys(fn ($function) => [(int) $function => [
+            'service' => (float) ($withTickets->get($function)->service ?? 0),
+            'card' => (float) ($withTickets->get($function)->card ?? 0),
+            'online' => (float) ($online->get($function) ?? 0),
+        ]]);
+    }
+
+    /**
+     * Ticket Defender cobrado por función, localidad y precio: suma de
+     * total_defender de las compras con boletos entregados en esa línea.
+     */
+    public function defenderTotals(int $eventId): Collection
+    {
+        $lines = DB::table('eventos_funciones_boletos as b')
+            ->join('eventos_compras as c', 'c.pk_evento_compra', '=', 'b.pk_evento_compra')
+            ->where('b.pk_evento', $eventId)
+            ->where('b.cortesia', 0)
+            ->where('b.pk_evento_funcion_boleto_status', TicketStatus::Issued->value)
+            ->where('c.total_defender', '>', 0)
+            ->distinct()
+            ->select(['b.pk_evento_funcion', 'b.pk_evento_localidad', 'b.precio', 'c.pk_evento_compra', 'c.total_defender']);
+
+        return DB::query()->fromSub($lines, 'd')
+            ->groupBy('pk_evento_funcion', 'pk_evento_localidad', 'precio')
+            ->select(['pk_evento_funcion', 'pk_evento_localidad', 'precio'])
+            ->selectRaw('SUM(total_defender) as defender')
+            ->get();
+    }
 }

@@ -6,7 +6,9 @@ use App\Modules\BoxOffice\Queries\EventReportQuery;
 use App\Modules\BoxOffice\Queries\SalesBreakdownQuery;
 use App\Modules\Events\Enums\CommissionType;
 use App\Modules\Events\Models\EventoLocalidadAsiento;
+use App\Modules\Events\Models\Eventos;
 use App\Modules\Events\Models\EventosLocalidades;
+use App\Modules\Events\Models\EventosTotales;
 use App\Modules\Events\Models\Views\EventoFuncionVista;
 use App\Modules\Events\Models\Views\EventoVista;
 use App\Modules\Orders\Enums\PaymentType;
@@ -67,7 +69,7 @@ class EventReportBuilder
                     foreach ($otherPrices as $price) {
                         $sold = $paid($price, TicketStatus::Issued->value);
                         $toSell = $capacity - $sold;
-                        $lines[] = $this->generalLine($locality, $price, $capacity, $sold, $courtesies, $blocked, $toSell, $toSell * $seatPrice, -$sold, $soldAmount, $toSell * $seatPrice, $sold + $blocked + $toSell);
+                        $lines[] = $this->generalLine($locality, $price, $capacity, $sold, $courtesies, $blocked, $toSell, $toSell * $seatPrice, max(0, $capacity - $sold), $soldAmount, $toSell * $seatPrice, $sold + $blocked + $toSell, $sold);
                     }
 
                     continue;
@@ -98,9 +100,11 @@ class EventReportBuilder
                     $hasCapacity = false;
                 }
 
+                $used = $sold + $courtesies + $blocked;
                 $lines[] = $this->generalLine(
                     $locality, $locality->precio, $capacity, $sold, $courtesies, $blocked, $pending,
-                    $pending * $locality->precio, $available, $saleAmount, (max(0, $available) * $locality->precio) + ($pending * $locality->precio), $total,
+                    $pending * $locality->precio, $capacity > 0 ? max(0, $capacity - $used) : 0, $saleAmount,
+                    (max(0, $available) * $locality->precio) + ($pending * $locality->precio), $total, $used,
                 );
 
                 array_push($lines, ...$otherLines->values()->all());
@@ -115,11 +119,81 @@ class EventReportBuilder
                 'sold' => $soldTotal,
                 'courtesies' => $courtesyTotal,
                 'reserved' => $reserved,
-                'people' => $soldTotal + $courtesyTotal,
+                'people' => $soldTotal + $courtesyTotal + $reserved,
                 'hasCapacity' => $hasCapacity,
-                'totals' => $this->sumColumns($lines, ['capacity', 'sold', 'courtesies', 'blocked', 'toSell', 'toCollect', 'available', 'saleAmount', 'pendingAmount', 'total']),
+                'totals' => $this->sumColumns($lines, ['capacity', 'sold', 'courtesies', 'blocked', 'used', 'toSell', 'toCollect', 'available', 'saleAmount', 'pendingAmount', 'total']),
             ];
         })->all();
+    }
+
+    /**
+     * Reporte general de Ticket Defender (deboletox ReporteGeneralPorcentajesTD):
+     * por zona y precio, aforo, boletos vendidos en compras con Defender, venta
+     * y Defender cobrado.
+     */
+    public function generalDefender(EventoVista $event): array
+    {
+        $aggregates = $this->query->ticketAggregates($event->pk_evento, true);
+        $all = $this->query->ticketAggregates($event->pk_evento);
+        $defender = $this->query->defenderTotals($event->pk_evento);
+        $localities = $this->localities($event);
+
+        return $this->openFunctions($event)->map(function (EventoFuncionVista $function) use ($aggregates, $all, $defender, $localities) {
+            $rows = $aggregates->where('pk_evento_funcion', $function->pk_evento_funcion)
+                ->filter(fn ($row) => $row->cortesia === 0 && $row->pk_evento_funcion_boleto_status === TicketStatus::Issued->value);
+            $charged = $defender->where('pk_evento_funcion', $function->pk_evento_funcion);
+            $lines = [];
+
+            foreach ($localities as $locality) {
+                $mine = $rows->where('pk_evento_localidad', $locality->pk_evento_localidad);
+                $prices = $mine->pluck('precio')->push((float) $locality->precio)->unique()->sort(fn ($a, $b) => $a == $locality->precio ? -1 : ($b == $locality->precio ? 1 : $a <=> $b));
+
+                foreach ($prices as $price) {
+                    $sold = (int) $mine->filter(fn ($row) => $row->precio == $price)->sum('total');
+
+                    if ($price != $locality->precio && $sold === 0) {
+                        continue;
+                    }
+
+                    $lines[] = [
+                        'locality' => $locality->evento_localidad,
+                        'price' => (float) $price,
+                        'capacity' => $price == $locality->precio ? (int) ($locality->capacidad ?? 0) : $sold,
+                        'sold' => $sold,
+                        'saleAmount' => $sold * (float) $price,
+                        'defender' => (float) $charged->filter(fn ($row) => (int) $row->pk_evento_localidad === $locality->pk_evento_localidad && $row->precio == $price)->sum('defender'),
+                    ];
+                }
+            }
+
+            $sold = (int) collect($lines)->sum('sold');
+            $courtesies = (int) $all->where('pk_evento_funcion', $function->pk_evento_funcion)
+                ->filter(fn ($row) => $row->cortesia === 1 && $row->pk_evento_funcion_boleto_status !== TicketStatus::Blocked->value)
+                ->sum('total');
+
+            return [
+                'function' => $function,
+                'lines' => $lines,
+                'sold' => $sold,
+                'people' => $sold + $courtesies,
+                'totals' => $this->sumColumns($lines, ['capacity', 'sold', 'saleAmount', 'defender']),
+            ];
+        })->all();
+    }
+
+    /**
+     * Totales del evento (eventos_totales) que deboletox muestra al inicio de
+     * los reportes de estacionamiento y WhatsApp.
+     *
+     * @return array{tickets: int, sold: int, available: int}
+     */
+    public function eventTotals(EventoVista $event): array
+    {
+        $totals = EventosTotales::query()->find($event->pk_evento);
+        $tickets = (int) ($totals->total_boletos ?? 0);
+        $sold = (int) ($totals->total_boletos_vendidos ?? 0);
+
+        return ['tickets' => $tickets, 'sold' => $sold, 'available' => $tickets - $sold];
     }
 
     /**
@@ -130,6 +204,10 @@ class EventReportBuilder
     public function detailed(EventoVista $event, bool $defenderOnly = false, bool $paidWebOnly = false): array
     {
         $aggregates = $this->query->ticketAggregates($event->pk_evento, $defenderOnly);
+        $salesByType = $this->query->salesByType($event->pk_evento, $defenderOnly);
+        $pendingWeb = $this->query->pendingWebPayments($event->pk_evento, $defenderOnly)->keyBy('pk_evento_funcion');
+        $commissions = $this->query->commissionTotals($event->pk_evento, $defenderOnly);
+        $defenderRate = (float) config('boxoffice.defender_report_rate', 0.08);
         $localities = $this->localities($event)->keyBy('pk_evento_localidad');
         $tables = $this->tableLocalities($event);
         $webRate = (float) EventosComprasTipos::query()->whereKey(PaymentType::Web->value)->value('comision_porcentaje');
@@ -144,7 +222,7 @@ class EventReportBuilder
             );
         }
 
-        return $this->openFunctions($event)->map(function (EventoFuncionVista $function) use ($event, $aggregates, $localities, $tables, $webRate, $byType, $valuedCourtesyFrom) {
+        return $this->openFunctions($event)->map(function (EventoFuncionVista $function) use ($event, $aggregates, $localities, $tables, $webRate, $byType, $valuedCourtesyFrom, $salesByType, $pendingWeb, $commissions, $defenderOnly, $defenderRate) {
             $rows = $aggregates->where('pk_evento_funcion', $function->pk_evento_funcion);
             $general = [];
 
@@ -187,16 +265,43 @@ class EventReportBuilder
             $payments = [];
             foreach ($byType as $typeValue => $typeRows) {
                 $type = PaymentType::from($typeValue);
-                $payments[$type->name] = $this->paymentTable($event, $type, $typeRows->where('pk_evento_funcion', $function->pk_evento_funcion), $localities, $tables);
+
+                if ($defenderOnly && $type !== PaymentType::Web) {
+                    continue;
+                }
+
+                $payments[$type->name] = $this->paymentTable($event, $type, $typeRows->where('pk_evento_funcion', $function->pk_evento_funcion), $localities, $tables, $defenderOnly ? $defenderRate : null);
             }
+
+            $byTypeHere = $salesByType->where('pk_evento_funcion', $function->pk_evento_funcion)->keyBy('pk_evento_compra_tipo');
+            $sale = fn (PaymentType $type, string $label) => [
+                'label' => $label,
+                'tickets' => (int) ($byTypeHere->get($type->value)->tickets ?? 0),
+                'amount' => (float) ($byTypeHere->get($type->value)->amount ?? 0),
+            ];
+            $pending = $pendingWeb->get($function->pk_evento_funcion);
+            $functionCommissions = $commissions->get($function->pk_evento_funcion, ['service' => 0.0, 'card' => 0.0, 'online' => 0.0]);
 
             return [
                 'function' => $function,
+                'sales' => [
+                    $sale(PaymentType::Cash, 'Taquilla - Efectivo'),
+                    $sale(PaymentType::Terminal, 'Taquilla - Tarjeta'),
+                    $sale(PaymentType::Transfer, 'Taquilla - Transferencia'),
+                    $sale(PaymentType::Web, 'Website - Pago en línea'),
+                    ['label' => 'Website - Por recibir pago', 'tickets' => (int) ($pending->tickets ?? 0), 'amount' => (float) ($pending->amount ?? 0)],
+                ],
                 'general' => [
                     'rows' => $general,
                     'totals' => $this->sumColumns($general, ['quantity', 'courtesies', 'service', 'online', 'amount', 'commissions', 'total']),
                 ],
                 'payments' => $payments,
+                'commissionSummary' => [
+                    'service' => $functionCommissions['service'],
+                    'card' => in_array($event->pk_evento, config('boxoffice.rules.report_no_card_commission_events', []), true) ? 0.0 : $functionCommissions['card'],
+                    'online' => $functionCommissions['online'],
+                ],
+                'defender' => $defenderOnly ? (float) ($payments[PaymentType::Web->name]['totals']['defender'] ?? 0) : null,
             ];
         })->all();
     }
@@ -229,11 +334,38 @@ class EventReportBuilder
         })->all();
     }
 
+    /**
+     * Reporte de estacionamiento (deboletox ReporteGeneralEstacionamientos):
+     * pases por localidad del boleto con precio y comisión del evento.
+     */
     public function parking(EventoVista $event): array
     {
-        $rows = $this->query->parking($event->pk_evento)->map(fn ($row) => ['locality' => $row->evento_localidad, 'total' => (int) $row->total]);
+        $prices = Eventos::query()->whereKey($event->pk_evento)->first(['estacionamiento_precio', 'estacionamiento_comision']);
+        $price = (float) ($prices?->getAttribute('estacionamiento_precio') ?? 0);
+        $commission = (float) ($prices?->getAttribute('estacionamiento_comision') ?? 0);
 
-        return ['rows' => $rows->all(), 'total' => $this->query->parkingTotal($event->pk_evento)];
+        $rows = $this->query->parking($event->pk_evento)->map(fn ($row) => [
+            'locality' => $row->evento_localidad,
+            'total' => (int) $row->total,
+            'price' => $price,
+            'commission' => $commission,
+            'amount' => $price * (int) $row->total,
+            'commissions' => $commission * (int) $row->total,
+            'grandTotal' => ($price + $commission) * (int) $row->total,
+        ])->values()->all();
+        $sold = $this->query->parkingTotal($event->pk_evento);
+
+        return [
+            'rows' => $rows,
+            'total' => $sold,
+            'totals' => $this->sumColumns($rows, ['total', 'amount', 'commissions', 'grandTotal']),
+            'functions' => $this->openFunctions($event)->map(fn (EventoFuncionVista $function) => [
+                'function' => $function,
+                'sold' => $sold,
+                'people' => $sold,
+            ])->all(),
+            'eventTotals' => $this->eventTotals($event),
+        ];
     }
 
     /**
@@ -299,15 +431,15 @@ class EventReportBuilder
                     'tickets' => (int) $row->tickets,
                     'amount' => (float) $row->amount,
                     'commission' => (float) $row->commission,
+                    'total' => (float) $row->amount + (float) $row->commission,
                 ])->values();
 
                 return [
-                    'title' => $type->label(),
+                    'title' => $type === PaymentType::Web ? 'En línea' : $type->label(),
                     'rows' => $mine->all(),
-                    'totals' => $this->sumColumns($mine->all(), ['tickets', 'amount', 'commission']),
+                    'totals' => $this->sumColumns($mine->all(), ['tickets', 'amount', 'commission', 'total']),
                 ];
             })
-            ->filter(fn (array $section) => $section['rows'] !== [])
             ->values();
 
         $byLocality = $rows->groupBy('evento_localidad')->map(fn (Collection $group, string $locality) => [
@@ -315,21 +447,22 @@ class EventReportBuilder
             'tickets' => (int) $group->sum('tickets'),
             'amount' => (float) $group->sum('amount'),
             'commission' => (float) $group->sum('commission'),
+            'total' => (float) $group->sum('amount') + (float) $group->sum('commission'),
         ])->values();
 
         return [
             'sections' => $byType->all(),
             'localities' => $byLocality->all(),
-            'totals' => $this->sumColumns($byLocality->all(), ['tickets', 'amount', 'commission']),
+            'totals' => $this->sumColumns($byLocality->all(), ['tickets', 'amount', 'commission', 'total']),
         ];
     }
 
     /**
      * Tabla de una forma de pago con la comisión según la regla legacy.
      */
-    private function paymentTable(EventoVista $event, PaymentType $type, Collection $rows, Collection $localities, Collection $tables): array
+    private function paymentTable(EventoVista $event, PaymentType $type, Collection $rows, Collection $localities, Collection $tables, ?float $defenderRate = null): array
     {
-        $lines = $rows->map(function ($row) use ($event, $type, $localities, $tables) {
+        $lines = $rows->map(function ($row) use ($event, $type, $localities, $tables, $defenderRate) {
             $locality = $localities->get((int) $row->pk_evento_localidad);
             $price = (float) $row->precio;
             $quantity = (int) $row->total_vendidos;
@@ -341,22 +474,32 @@ class EventReportBuilder
                 : 0.0;
 
             return [
+                'type' => $type->label(),
                 'locality' => $row->evento_localidad,
                 'quantity' => $quantity,
                 'unit_price' => $price,
                 'amount' => $quantity * $price,
                 'service' => $service,
                 'card' => $card,
+                'commissions' => $service + $card,
                 'total' => ($quantity * $price) + $service + $card,
+                'defender' => $defenderRate === null ? null : (($quantity * $price) + $service) * $defenderRate,
             ];
         })->values()->all();
 
         return [
-            'title' => $type->label(),
+            'title' => match ($type) {
+                PaymentType::Cash => 'Tabla Venta en Taquilla (Efectivo)',
+                PaymentType::Terminal => 'Tabla Venta en Taquilla (Terminal Bancaria)',
+                PaymentType::Transfer => 'Tabla Venta en Taquilla (Transferencia Bancaria)',
+                PaymentType::Web => 'Tabla Venta en Web (DeBoleto.com)',
+                default => $type->label(),
+            },
+            'web' => $type === PaymentType::Web,
             'show_card' => in_array($type, [PaymentType::Terminal, PaymentType::Web], true),
-            'card_label' => $type === PaymentType::Web ? 'Pago en línea' : 'Terminal',
+            'card_label' => $type === PaymentType::Web ? 'Comisión en Línea' : 'Comisión Terminal',
             'rows' => $lines,
-            'totals' => $this->sumColumns($lines, ['quantity', 'amount', 'service', 'card', 'total']),
+            'totals' => $this->sumColumns($lines, ['quantity', 'amount', 'service', 'card', 'commissions', 'total', 'defender']),
         ];
     }
 
@@ -403,8 +546,14 @@ class EventReportBuilder
             + ($webPurchases * (float) config('boxoffice.gateway_fixed_fee', 2.5));
     }
 
-    private function generalLine(EventosLocalidades $locality, float $price, int $capacity, int $sold, int $courtesies, int $blocked, int $toSell, float $toCollect, int $available, float $saleAmount, float $pendingAmount, int $total): array
+    /**
+     * Línea del reporte general con las columnas de deboletox: "Usados" son
+     * vendidos + cortesías + reservados y el % de venta se mide sobre ellos.
+     */
+    private function generalLine(EventosLocalidades $locality, float $price, int $capacity, int $sold, int $courtesies, int $blocked, int $toSell, float $toCollect, int $available, float $saleAmount, float $pendingAmount, int $total, ?int $used = null): array
     {
+        $used ??= $sold + $courtesies + $blocked;
+
         return [
             'locality' => $locality->evento_localidad,
             'price' => $price,
@@ -418,7 +567,8 @@ class EventReportBuilder
             'saleAmount' => $saleAmount,
             'pendingAmount' => $pendingAmount,
             'total' => $total,
-            'percentage' => $capacity > 0 ? round(($sold + $courtesies) / $capacity * 100, 1) : null,
+            'used' => $used,
+            'percentage' => $capacity > 0 ? round($used * 100 / $capacity, 2) : 0.0,
         ];
     }
 

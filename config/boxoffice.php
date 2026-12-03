@@ -124,6 +124,9 @@ return [
         // Reportes: la comisión no se reduce por el % de descuento del boleto.
         'commission_discount_exempt' => ['events' => [866], 'categories' => [5]],
 
+        // Reporte detallado: eventos que muestran en $0.00 la comisión de terminal bancaria.
+        'report_no_card_commission_events' => [501, 509, 510, 511, 512, 514, 515, 516, 517, 518, 519, 520, 521],
+
         // Excel de participantes de carreras: catálogos por evento.
         'race_registration' => [
             'default' => [
@@ -277,6 +280,9 @@ return [
     // Boleto digital en PDF de taquilla y del panel (diseño de deboletox).
     // Los eventos FullPass (pk_evento_tipo) usan su logo y color, y algunas
     // categorías tienen su propio color de franja.
+    // Reporte detallado de Ticket Defender: comisión sobre venta + comisión DeBoleto.
+    'defender_report_rate' => 0.08,
+
     'digital_pdf' => [
         'color' => '#2ba17c',
         'fullpass_type' => 3,

@@ -97,14 +97,14 @@ class ReportsController extends Controller
         $event = $this->event($evento);
 
         [$view, $title, $data] = match ($tipo) {
-            'general' => ['general', 'Reporte general', ['functions' => $this->reports->general($event)]],
-            'general-td' => ['general', 'Reporte general (Defender)', ['functions' => $this->reports->general($event, defenderOnly: true)]],
-            'detallado' => ['detailed', 'Reporte detallado', ['functions' => $this->reports->detailed($event)]],
-            'detallado-td' => ['detailed', 'Reporte detallado (Defender)', ['functions' => $this->reports->detailed($event, defenderOnly: true)]],
-            'ventas' => ['detailed', 'Reporte de ventas', ['functions' => $this->reports->detailed($event, paidWebOnly: true)]],
-            'pagos' => ['payments', 'Pagos del evento', $this->reports->payments($event)],
-            'whatsapp' => ['whatsapp', 'Envíos por WhatsApp', ['functions' => $this->reports->whatsapp($event)]],
-            'estacionamiento' => ['parking', 'Estacionamiento', $this->reports->parking($event)],
+            'general' => ['general', 'Reporte general de ventas', ['functions' => $this->reports->general($event)]],
+            'general-td' => ['general-defender', 'Reporte general de ventas (Ticket Defender)', ['functions' => $this->reports->generalDefender($event)]],
+            'detallado' => ['detailed', 'Reporte detallado de ventas', ['functions' => $this->reports->detailed($event)]],
+            'detallado-td' => ['detailed', 'Reporte detallado de ventas (Ticket Defender)', ['functions' => $this->reports->detailed($event, defenderOnly: true), 'defenderReport' => true]],
+            'ventas' => ['detailed', 'Reporte detallado de ventas', ['functions' => $this->reports->detailed($event, paidWebOnly: true), 'hideCardCommission' => true]],
+            'pagos' => ['payments', 'Reporte de pagos del evento', $this->reports->payments($event)],
+            'whatsapp' => ['whatsapp', 'Reporte general de envíos por WhatsApp', ['functions' => $this->reports->whatsapp($event), 'eventTotals' => $this->reports->eventTotals($event)]],
+            'estacionamiento' => ['parking', 'Reporte general de estacionamiento', $this->reports->parking($event)],
         };
 
         return $this->pdf("boxoffice.pdf.reports.{$view}", $event, $title, $data + [
@@ -130,7 +130,7 @@ class ReportsController extends Controller
         $event = $this->event((int) $validated['evento']);
         $day = Carbon::createFromFormat('Y-m-d', $validated['fecha'], config('boxoffice.timezone'))->startOfDay();
 
-        return $this->pdf('boxoffice.pdf.reports.daily', $event, 'Ventas del día', $this->reports->daily($event, $day), "ventas-dia-{$event->pk_evento}", SpanishDate::long($day));
+        return $this->pdf('boxoffice.pdf.reports.daily', $event, 'Corte general del día', $this->reports->daily($event, $day) + ['periodLabel' => 'Fecha de corte'], "ventas-dia-{$event->pk_evento}", SpanishDate::long($day));
     }
 
     public function entries(Request $request): Response
@@ -216,7 +216,7 @@ class ReportsController extends Controller
         return Pdf::loadView($view, $data + [
             'title' => $title,
             'event' => $event,
-            'period' => $period ?? SpanishDate::long(now(config('boxoffice.timezone'))),
+            'period' => $period,
             'generatedAt' => Carbon::now(config('boxoffice.timezone')),
         ])->setPaper('letter', 'landscape')->stream($filename.'.pdf');
     }
