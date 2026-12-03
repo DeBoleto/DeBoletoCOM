@@ -89,6 +89,26 @@ class RaceTicketTest extends TestCase
         );
     }
 
+    public function test_profile_ticket_links_open_without_logging_in(): void
+    {
+        $this->seedSeatMapEvent();
+        $customer = $this->createCustomer();
+        $this->paidPurchase($customer->pk_usuario, 1);
+
+        $this->get('/perfil/boleto/digital/RACE1')->assertOk()->assertInertia(fn (Assert $page) => $page
+            ->component('Profile/Ticket')
+            ->where('owner', false)
+        );
+        $this->get('/perfil/boleto/carrera/RACE1')->assertOk()->assertInertia(fn (Assert $page) => $page->component('Profile/Ticket'));
+        $this->get('/perfil/boleto/digital/NOEXISTE')->assertNotFound();
+
+        $this->actingAs($customer, 'customer')->get('/perfil/boleto/digital/RACE1')
+            ->assertOk()->assertInertia(fn (Assert $page) => $page->where('owner', true));
+        $this->get('/boleto/digital/RACE1')
+            ->assertOk()->assertInertia(fn (Assert $page) => $page->component('Profile/Ticket')->where('owner', true));
+        $this->get('/perfil/mis-compras')->assertOk();
+    }
+
     private function paidPurchase(int $customerId, int $tickets): int
     {
         $purchaseId = DB::table('eventos_compras')->insertGetId([

@@ -19,13 +19,17 @@ Route::middleware(['web', 'throttle:30,1'])->controller(CustomerAuthController::
 Route::middleware(['web', EnsureCustomer::class])->prefix('perfil')->name('profile.')->controller(ProfileController::class)->group(function () {
     Route::get('/', fn () => redirect()->route('profile.purchases'))->name('index');
     Route::get('mis-compras', 'purchases')->name('purchases');
-    Route::get('boleto/digital/{codigo}', 'ticket')->name('ticket');
-    Route::get('boleto/carrera/{codigo}', 'ticket')->name('race');
     Route::get('compras/{codigo}/boletos.pdf', 'pdf')->name('purchase.pdf');
     Route::get('mis-datos', 'account')->name('account');
     Route::put('mis-datos', 'updateAccount')->middleware('throttle:10,1')->name('account.update');
     Route::get('metodos-pago', 'cards')->name('cards');
     Route::delete('metodos-pago/{card}', 'deleteCard')->middleware('throttle:10,1')->name('cards.delete');
+});
+
+// Boleto digital del perfil: abre sin sesión para quien tenga el enlace.
+Route::middleware('web')->prefix('perfil')->name('profile.')->controller(ProfileController::class)->group(function () {
+    Route::get('boleto/digital/{codigo}', 'ticket')->name('ticket');
+    Route::get('boleto/carrera/{codigo}', 'ticket')->name('race');
 });
 
 // Boleto digital por enlace (WhatsApp y correo); el código de la compra es la llave.

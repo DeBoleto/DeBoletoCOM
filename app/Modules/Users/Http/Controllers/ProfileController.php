@@ -43,12 +43,16 @@ class ProfileController extends Controller
         ]);
     }
 
+    /**
+     * El código de la compra es la llave: cualquiera con el enlace ve los
+     * boletos, sin iniciar sesión.
+     */
     public function ticket(string $codigo): Response|RedirectResponse
     {
-        $purchase = $this->tickets->ownedBy($this->customer(), $codigo);
+        $purchase = $this->tickets->byCode($codigo);
         abort_if($purchase === null, 404);
 
-        return $this->renderPass($purchase, owner: true);
+        return $this->renderPass($purchase, owner: $this->isOwner($purchase));
     }
 
     /**
@@ -60,13 +64,7 @@ class ProfileController extends Controller
         $purchase = $this->tickets->byCode($codigo);
         abort_if($purchase === null, 404);
 
-        $customer = Auth::guard('customer')->user();
-
-        if ($customer instanceof Usuarios && $purchase->pk_usuario === $customer->pk_usuario) {
-            return redirect()->route('profile.ticket', $codigo);
-        }
-
-        return $this->renderPass($purchase, owner: false);
+        return $this->renderPass($purchase, owner: $this->isOwner($purchase));
     }
 
     public function qr(string $codigo, int $boleto): JsonResponse
@@ -204,6 +202,13 @@ class ProfileController extends Controller
         abort_unless($purchase !== null && $this->tickets->unavailable($purchase) === null, 404);
 
         return $purchase;
+    }
+
+    private function isOwner(EventosCompras $purchase): bool
+    {
+        $customer = Auth::guard('customer')->user();
+
+        return $customer instanceof Usuarios && $purchase->pk_usuario === $customer->pk_usuario;
     }
 
     private function customer(): Usuarios
