@@ -67,10 +67,6 @@
                 <img :src="qrSrc" :alt="`Código de acceso del boleto ${ticket.id}`" width="170" height="170" />
             </div>
             <span class="race-folio">Folio: {{ ticket.id }}</span>
-            <span v-if="timer" class="race-timer">
-                <span class="race-pulse" aria-hidden="true" />
-                Se renueva en {{ timer }}
-            </span>
         </template>
     </section>
 </template>
@@ -83,7 +79,6 @@ const props = defineProps({
     purchase: { type: Object, required: true },
     ticket: { type: Object, required: true },
     qrSrc: { type: String, default: null },
-    timer: { type: String, default: null },
     scanned: { type: Boolean, default: false },
 });
 
@@ -334,27 +329,6 @@ const place = computed(() => {
     font-variant-numeric: tabular-nums;
 }
 
-.race-timer {
-    display: inline-flex;
-    align-items: center;
-    gap: 8px;
-    padding: 6px 20px;
-    border-radius: var(--radius-full);
-    background: #e6f6f1;
-    color: var(--race-green);
-    font-size: 14px;
-    font-weight: 700;
-    font-variant-numeric: tabular-nums;
-}
-
-.race-pulse {
-    width: 8px;
-    height: 8px;
-    border-radius: 50%;
-    background: var(--race-green);
-    animation: race-pulse 1.6s ease-in-out infinite;
-}
-
 .race-done {
     display: grid;
     justify-items: center;
@@ -370,17 +344,5 @@ const place = computed(() => {
 .race-done span {
     color: #6b7280;
     font-size: var(--text-sm);
-}
-
-@keyframes race-pulse {
-    50% {
-        opacity: 0.3;
-    }
-}
-
-@media (prefers-reduced-motion: reduce) {
-    .race-pulse {
-        animation: none;
-    }
 }
 </style>

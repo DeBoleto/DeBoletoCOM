@@ -20,7 +20,6 @@ class RaceTicketTest extends TestCase
         parent::setUp();
 
         $this->withoutVite();
-        config(['profile.dynamic_qr_url' => '']);
         $this->createLegacyCheckoutTables();
         $this->createRaceTables();
     }

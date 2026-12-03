@@ -67,17 +67,6 @@ class ProfileController extends Controller
         return $this->renderPass($purchase, owner: $this->isOwner($purchase));
     }
 
-    public function qr(string $codigo, int $boleto): JsonResponse
-    {
-        $purchase = $this->tickets->byCode($codigo);
-        abort_unless($purchase !== null && $this->tickets->unavailable($purchase) === null && $this->tickets->owns($purchase, $boleto), 404);
-
-        return response()->json([
-            'qr' => $this->tickets->dynamicQr($boleto),
-            'expiresIn' => (int) config('profile.dynamic_qr_seconds'),
-        ])->header('Cache-Control', 'no-store');
-    }
-
     public function scans(string $codigo): JsonResponse
     {
         $purchase = $this->tickets->byCode($codigo);
@@ -187,7 +176,6 @@ class ProfileController extends Controller
 
         return Inertia::render('Profile/Ticket', $this->tickets->pass($purchase) + [
             'owner' => $owner,
-            'qrSeconds' => (int) config('profile.dynamic_qr_seconds'),
             'scanPollSeconds' => (int) config('profile.scan_poll_seconds'),
             'wallet' => [
                 'apple' => $this->apple->enabled() ? route('ticket.wallet.apple', $purchase->codigo) : null,

@@ -35,7 +35,6 @@ Route::middleware('web')->prefix('perfil')->name('profile.')->controller(Profile
 // Boleto digital por enlace (WhatsApp y correo); el código de la compra es la llave.
 Route::middleware('web')->prefix('boleto/digital/{codigo}')->controller(ProfileController::class)->group(function () {
     Route::get('/', 'sharedTicket')->name('ticket.shared');
-    Route::get('qr/{boleto}', 'qr')->whereNumber('boleto')->middleware('throttle:60,1')->name('ticket.qr');
     Route::get('estado', 'scans')->middleware('throttle:30,1')->name('ticket.scans');
     Route::get('wallet/apple', 'appleWallet')->middleware('throttle:10,1')->name('ticket.wallet.apple');
     Route::get('wallet/google', 'googleWallet')->middleware('throttle:10,1')->name('ticket.wallet.google');

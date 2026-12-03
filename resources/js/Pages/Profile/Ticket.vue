@@ -16,8 +16,7 @@
                         :event="event"
                         :purchase="purchase"
                         :ticket="ticket"
-                        :qr-src="qr[ticket.id]?.src ?? ticket.qr"
-                        :timer="qr[ticket.id]?.expiresAt ? remaining(ticket.id) : null"
+                        :qr-src="ticket.qr"
                         :scanned="scanned.has(ticket.id) && ticket.kind === 'ticket'"
                     />
                     <template v-else>
@@ -76,12 +75,8 @@
                             </template>
                             <template v-else-if="ticket.id">
                                 <div class="pass-qr">
-                                    <img :src="qr[ticket.id]?.src ?? ticket.qr" :alt="`Código de acceso del boleto ${ticket.id}`" width="180" height="180" />
+                                    <img :src="ticket.qr" :alt="`Código de acceso del boleto ${ticket.id}`" width="180" height="180" />
                                 </div>
-                                <p v-if="qr[ticket.id]?.expiresAt" class="pass-timer">
-                                    <span class="pass-pulse" aria-hidden="true" />
-                                    Se renueva en {{ remaining(ticket.id) }}
-                                </p>
                                 <p class="pass-id">{{ ticket.id }}</p>
                             </template>
                         </div>
@@ -147,7 +142,7 @@
 </template>
 
 <script setup>
-import { computed, onMounted, onUnmounted, reactive, ref } from "vue";
+import { computed, onMounted, onUnmounted, ref } from "vue";
 import { Head } from "@inertiajs/vue3";
 import { getJson } from "@/components/checkout/api.js";
 import RacePass from "@/components/profile/RacePass.vue";
@@ -158,7 +153,6 @@ const props = defineProps({
     tickets: { type: Array, default: () => [] },
     sponsors: { type: Array, default: () => [] },
     owner: { type: Boolean, default: false },
-    qrSeconds: { type: Number, default: 300 },
     scanPollSeconds: { type: Number, default: 35 },
     wallet: { type: Object, default: () => ({ apple: null, google: null }) },
 });
@@ -182,44 +176,13 @@ function mobilePlatform() {
 
 const track = ref(null);
 const current = ref(0);
-const now = ref(Date.now());
 const scanned = ref(new Set(props.tickets.filter((ticket) => ticket.scanned && ticket.kind === "ticket").map((ticket) => ticket.id)));
-const qr = reactive({});
 
-let clock;
 let scanTimer;
-
-const ticketIds = [...new Set(props.tickets.filter((ticket) => ticket.id && ticket.kind === "ticket").map((ticket) => ticket.id))];
-
-async function refreshQr(id) {
-    if (scanned.value.has(id)) return;
-
-    const { ok, data } = await getJson(route("ticket.qr", { codigo: props.purchase.code, boleto: id }));
-    if (!ok || !data?.qr) return;
-
-    qr[id] = { src: data.qr, expiresAt: Date.now() + (data.expiresIn ?? props.qrSeconds) * 1000 };
-}
-
-function refreshExpired() {
-    for (const id of ticketIds) {
-        if (!qr[id] || qr[id].expiresAt <= Date.now()) refreshQr(id);
-    }
-}
 
 async function pollScans() {
     const { ok, data } = await getJson(route("ticket.scans", props.purchase.code));
     if (ok && Array.isArray(data?.scanned)) scanned.value = new Set(data.scanned);
-}
-
-function tick() {
-    if (document.hidden) return;
-    now.value = Date.now();
-    refreshExpired();
-}
-
-function remaining(id) {
-    const seconds = Math.max(0, Math.round((qr[id].expiresAt - now.value) / 1000));
-    return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
 }
 
 function onScroll() {
@@ -241,7 +204,7 @@ function onKey(event) {
 
 function share() {
     const url = route("ticket.shared", props.purchase.code);
-    const text = `🏃 ¡Aquí está mi boleto digital para la carrera ${props.event.name}!\n\nPuedes verlo en este enlace:\n🔗 ${url}\n\n(No compartas capturas de pantalla, el código QR es dinámico).`;
+    const text = `🏃 ¡Aquí está mi boleto digital para la carrera ${props.event.name}!\n\nPuedes verlo en este enlace:\n🔗 ${url}`;
     const whatsapp = () => window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, "_blank", "noopener");
 
     if (platform && navigator.share) {
@@ -256,20 +219,16 @@ function share() {
 
 function onVisible() {
     if (!document.hidden) {
-        tick();
         pollScans();
     }
 }
 
 onMounted(() => {
-    refreshExpired();
-    clock = window.setInterval(tick, 1000);
     scanTimer = window.setInterval(() => !document.hidden && pollScans(), props.scanPollSeconds * 1000);
     document.addEventListener("visibilitychange", onVisible);
 });
 
 onUnmounted(() => {
-    window.clearInterval(clock);
     window.clearInterval(scanTimer);
     document.removeEventListener("visibilitychange", onVisible);
 });
@@ -516,24 +475,6 @@ onUnmounted(() => {
     image-rendering: pixelated;
 }
 
-.pass-timer {
-    display: inline-flex;
-    align-items: center;
-    gap: 8px;
-    color: #374151;
-    font-size: var(--text-xs);
-    font-weight: 700;
-    font-variant-numeric: tabular-nums;
-}
-
-.pass-pulse {
-    width: 8px;
-    height: 8px;
-    border-radius: 50%;
-    background: #10b981;
-    animation: pass-pulse 1.6s ease-in-out infinite;
-}
-
 .pass-id {
     color: #9ca3af;
     font-size: var(--text-xs);
@@ -707,18 +648,6 @@ onUnmounted(() => {
 .pass-dot:focus-visible {
     outline: 2px solid var(--color-brand);
     outline-offset: 2px;
-}
-
-@keyframes pass-pulse {
-    50% {
-        opacity: 0.3;
-    }
-}
-
-@media (prefers-reduced-motion: reduce) {
-    .pass-pulse {
-        animation: none;
-    }
 }
 
 @media (max-width: 767px) {

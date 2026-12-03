@@ -18,9 +18,6 @@ use App\Modules\Tickets\Models\EventosFuncionesBoletos;
 use App\Modules\Users\Models\Usuarios;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
-use Illuminate\Support\Facades\Http;
-use Illuminate\Support\Facades\Log;
-use Throwable;
 
 /**
  * Compras y boletos digitales del perfil del cliente, con las reglas de
@@ -182,38 +179,6 @@ class DigitalTickets
             ->pluck('pk_evento_funcion_boleto')
             ->values()
             ->all();
-    }
-
-    public function owns(EventosCompras $purchase, int $ticketId): bool
-    {
-        return EventosFuncionesBoletos::query()
-            ->visibles()
-            ->where('pk_evento_compra', $purchase->pk_evento_compra)
-            ->whereKey($ticketId)
-            ->exists();
-    }
-
-    /**
-     * QR dinámico del servicio de acceso (cambia cada pocos minutos para que
-     * no sirvan las capturas). Si el servicio no responde se usa el QR fijo.
-     */
-    public function dynamicQr(int $ticketId): string
-    {
-        $base = rtrim((string) config('profile.dynamic_qr_url'), '/');
-
-        if ($base !== '') {
-            try {
-                $response = Http::timeout(5)->get($base.'/qr', ['boleto' => $ticketId]);
-
-                if ($response->successful() && ($image = $this->imageFrom($response->body())) !== null) {
-                    return $image;
-                }
-            } catch (Throwable $exception) {
-                Log::warning('No respondió el servicio de QR dinámico.', ['boleto' => $ticketId, 'error' => $exception->getMessage()]);
-            }
-        }
-
-        return Barcode::qrDataUri($ticketId, 320);
     }
 
     /**
@@ -383,18 +348,5 @@ class DigitalTickets
         $value = trim((string) $value);
 
         return $value === '' ? null : $value;
-    }
-
-    private function imageFrom(string $html): ?string
-    {
-        if (preg_match('/src=["\'](data:image\/(?:png|svg\+xml|jpeg|gif);base64,[A-Za-z0-9+\/=]+)["\']/i', $html, $match)) {
-            return $match[1];
-        }
-
-        if (preg_match('/<svg\b.*<\/svg>/is', $html, $match)) {
-            return 'data:image/svg+xml;base64,'.base64_encode($match[0]);
-        }
-
-        return null;
     }
 }
