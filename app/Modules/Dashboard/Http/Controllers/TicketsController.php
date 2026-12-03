@@ -4,7 +4,9 @@ namespace App\Modules\Dashboard\Http\Controllers;
 
 use App\Http\Controllers\Controller;
 use App\Modules\BoxOffice\Services\Printing\TicketPrintService;
+use App\Modules\Dashboard\Exports\CsvRowsExport;
 use App\Modules\Dashboard\Exports\RowsExport;
+use App\Modules\Dashboard\Services\DailySalesCsv;
 use App\Modules\Dashboard\Services\OlmecasBlocking;
 use App\Modules\Dashboard\Services\TicketAdministration;
 use App\Modules\Events\Enums\CommissionType;
@@ -139,37 +141,51 @@ class TicketsController extends Controller
         return Excel::download(new RowsExport($rows), 'boletos-'.$evento.'.xlsx');
     }
 
-    public function exportByDate(Request $request): BinaryFileResponse
+    /**
+     * CSV de ventas por día o rango de fechas de todos los eventos (el
+     * "Descargar CSV" del listado de eventos de deboletox). Acepta desde/hasta
+     * (Y-m-d) o los parámetros de deboletox: date, o datea y dateb (d-m-Y).
+     */
+    public function exportByDate(Request $request, DailySalesCsv $sales): BinaryFileResponse
     {
-        $day = Carbon::createFromFormat('Y-m-d', $request->validate(['fecha' => ['required', 'date_format:Y-m-d']])['fecha'], config('boxoffice.timezone'));
+        [$from, $to] = $this->exportRange($request);
 
-        $rows = DB::table('eventos_funciones_boletos as b')
-            ->join('eventos as e', 'e.pk_evento', '=', 'b.pk_evento')
-            ->join('eventos_localidades as l', 'l.pk_evento_localidad', '=', 'b.pk_evento_localidad')
-            ->join('eventos_compras as c', 'c.pk_evento_compra', '=', 'b.pk_evento_compra')
-            ->join('eventos_compras_tipos as t', 't.pk_evento_compra_tipo', '=', 'c.pk_evento_compra_tipo')
-            ->leftJoin('usuarios as u', 'u.pk_usuario', '=', 'b.creacion_pk_usuario')
-            ->where('b.creacion_fecha', '>=', $day->copy()->startOfDay()->toDateTimeString())
-            ->where('b.creacion_fecha', '<', $day->copy()->addDay()->startOfDay()->toDateTimeString())
-            ->orderBy('b.pk_evento_funcion_boleto')
-            ->get(['e.pk_evento', 'e.evento', 'b.pk_evento_funcion_boleto', 'l.evento_localidad', 'b.asiento', 'b.precio', 'b.comision_deboleto', 'b.cortesia', 'b.pk_evento_compra', 't.evento_compra_tipo', 'b.creacion_fecha', 'u.correo'])
-            ->map(fn ($row) => [
-                'Evento' => $row->evento,
-                'Id evento' => (int) $row->pk_evento,
-                'Folio' => (int) $row->pk_evento_funcion_boleto,
-                'Zona' => $row->evento_localidad,
-                'Asiento' => $row->asiento,
-                'Precio' => (float) $row->precio,
-                'Comisión' => (float) $row->comision_deboleto,
-                'Tipo de boleto' => $row->cortesia ? 'Cortesía' : 'Venta',
-                'Folio de compra' => (int) $row->pk_evento_compra,
-                'Forma de pago' => $row->evento_compra_tipo,
-                'Fecha' => $row->creacion_fecha,
-                'Registró' => $row->correo,
-            ])
-            ->all();
+        return Excel::download(
+            new CsvRowsExport($sales->rows($from, $to), DailySalesCsv::COLUMNS),
+            'BOLETOS_POR_DIA.csv',
+            \Maatwebsite\Excel\Excel::CSV,
+            ['Content-Type' => 'text/csv'],
+        );
+    }
 
-        return Excel::download(new RowsExport($rows, ['Evento', 'Folio']), "boletos-{$day->toDateString()}.xlsx");
+    /**
+     * @return array{0: Carbon, 1: Carbon}
+     */
+    private function exportRange(Request $request): array
+    {
+        $zone = config('boxoffice.timezone');
+
+        if ($request->hasAny(['date', 'datea'])) {
+            $validated = $request->validate([
+                'date' => ['required_without:datea', 'date_format:d-m-Y'],
+                'datea' => ['required_without:date', 'date_format:d-m-Y'],
+                'dateb' => ['required_with:datea', 'date_format:d-m-Y'],
+            ]);
+            $from = Carbon::createFromFormat('d-m-Y', $validated['date'] ?? $validated['datea'], $zone);
+            $to = Carbon::createFromFormat('d-m-Y', $validated['date'] ?? $validated['dateb'], $zone);
+        } else {
+            $validated = $request->validate([
+                'desde' => ['required', 'date_format:Y-m-d'],
+                'hasta' => ['nullable', 'date_format:Y-m-d', 'after_or_equal:desde'],
+            ]);
+            $from = Carbon::createFromFormat('Y-m-d', $validated['desde'], $zone);
+            $to = Carbon::createFromFormat('Y-m-d', $validated['hasta'] ?? $validated['desde'], $zone);
+        }
+
+        abort_if($to->lt($from), 422, 'La fecha final debe ser igual o posterior a la inicial.');
+        abort_if($from->diffInDays($to) > 366, 422, 'El rango no puede ser mayor a un año.');
+
+        return [$from->startOfDay(), $to->startOfDay()];
     }
 
     public function enablePrinting(Request $request, int $compra): RedirectResponse

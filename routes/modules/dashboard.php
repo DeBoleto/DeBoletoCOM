@@ -59,6 +59,7 @@ Route::middleware(['web', ShareBoxOfficeData::class.':admin'])
                 });
                 Route::post('eventos/{evento}/bloqueos-olmecas', [TicketsController::class, 'olmecas'])->whereNumber('evento')->name('events.olmecas');
                 Route::get('eventos/boletos-por-fecha', [TicketsController::class, 'exportByDate'])->name('tickets.by-date');
+                Route::get('eventos-excel/ticket', [TicketsController::class, 'exportByDate'])->name('tickets.by-date.legacy');
 
                 Route::get('eventos/{evento}/reembolsos', [RefundsController::class, 'index'])->whereNumber('evento')->name('refunds.index');
                 Route::get('eventos/{evento}/reembolsos/excel', [RefundsController::class, 'export'])->whereNumber('evento')->name('refunds.export');
