@@ -286,4 +286,13 @@ return [
         ],
     ],
 
+    // App de escaneo (POST api/app/tickets/counter): como en deboletox acepta
+    // eventos activos (2) o con estatus 4, registra los accesos con el usuario
+    // de la app y los bonos de acceso salen con el nombre de su evento.
+    'scanner_app' => [
+        'event_statuses' => [2, 4],
+        'user_id' => (int) env('SCANNER_APP_USER_ID', 107078),
+        'bond_event' => env('SCANNER_APP_BOND_EVENT', 'Naranjeros vs Las olmecas'),
+    ],
+
 ];
