@@ -28,7 +28,7 @@
                                 <div class="ticket-row">
                                     <span class="ticket-seat">{{ ticket.label }}</span>
                                     <span v-if="ticket.sub" class="ticket-sub">{{ ticket.sub }}</span>
-                                    <span v-if="ticket.promotion" class="ticket-promo">{{ ticket.promotion }}</span>
+                                    <span v-if="ticket.promotion || ticket.package" class="ticket-promo">{{ ticket.promotion ?? ticket.package }}</span>
                                     <span class="ticket-price" :class="{ 'ticket-price--free': ticket.promotion }">{{ money(ticket.price) }}</span>
                                     <button
                                         type="button"

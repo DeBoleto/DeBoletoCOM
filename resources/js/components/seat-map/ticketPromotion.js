@@ -38,3 +38,40 @@ export function promotionLabel(promotion) {
     if (!promotion) return "";
     return promotion === FOUR_FOR_TWO ? "4x2" : `${promotion + 1}x${promotion}`;
 }
+
+/**
+ * Precio de cada boleto con el paquete "N por $X", con las mismas reglas que
+ * TicketPackage (PHP): solo los paquetes completos llevan precio de paquete y
+ * el último boleto de cada paquete absorbe los centavos. Devuelve null en los
+ * boletos que van a precio normal.
+ */
+export function packagePrices(count, pack) {
+    if (!pack || pack.tickets < 2) return Array.from({ length: count }, () => null);
+
+    const covered = Math.floor(count / pack.tickets) * pack.tickets;
+    const unit = Math.floor((pack.total / pack.tickets) * 100) / 100;
+    const last = Math.round((pack.total - unit * (pack.tickets - 1)) * 100) / 100;
+
+    return Array.from({ length: count }, (_, index) => {
+        if (index >= covered) return null;
+        return index % pack.tickets === pack.tickets - 1 ? last : unit;
+    });
+}
+
+/**
+ * Aplica el paquete a una lista de boletos ya armada: solo cuentan los
+ * boletos regulares (sin tipo especial ni promoción NxM).
+ */
+export function applyPackage(tickets, pack) {
+    const regular = tickets.filter((ticket) => !ticket.special && !ticket.promotion);
+    const prices = packagePrices(regular.length, pack);
+
+    regular.forEach((ticket, index) => {
+        if (prices[index] !== null) {
+            ticket.price = prices[index];
+            ticket.package = pack.label;
+        }
+    });
+
+    return tickets;
+}

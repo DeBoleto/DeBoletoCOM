@@ -64,7 +64,7 @@ class CheckoutController extends Controller
         return redirect()->route('boxoffice.tickets.checkout.selection', $evento);
     }
 
-    public function selection(Request $request, EventPromotions $promotions, int $evento): Response
+    public function selection(Request $request, EventPromotions $promotions, TicketPricing $pricing, int $evento): Response
     {
         $event = $this->sellableEvent($evento);
         $localities = $this->catalog->localities($evento);
@@ -87,6 +87,7 @@ class CheckoutController extends Controller
                 'price' => $locality->precio,
                 'capacity' => $locality->capacidad,
                 'promotion' => (int) $locality->promocion,
+                'package' => $pricing->package($event, $locality, PaymentType::Cash)?->toArray(),
                 'specials' => $locality->especiales->map(fn (EventosLocalidadesEspeciales $special) => [
                     'id' => $special->pk_evento_localidad_especiales,
                     'name' => $special->evento_localidad,

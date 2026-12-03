@@ -354,7 +354,7 @@ import RaceParticipants from "@/components/checkout/process/RaceParticipants.vue
 import { getJson, money, postJson } from "@/components/checkout/api.js";
 import { seatGapMessage, seatGaps as findSeatGaps } from "@/components/seat-map/seatGap.js";
 import { asSaleUnit, selectionKeys, unitLabel, wholeTables } from "@/components/seat-map/tableSale.js";
-import { freeTickets, promotionMinimum, promotionSequence } from "@/components/seat-map/ticketPromotion.js";
+import { applyPackage, freeTickets, promotionMinimum, promotionSequence } from "@/components/seat-map/ticketPromotion.js";
 import { realtimeEnabled, useSeatUpdates } from "@/composables/useSeatUpdates.js";
 
 const props = defineProps({
@@ -586,7 +586,7 @@ function mapGroups() {
                 unitPrice,
                 specials,
                 extraChairPrice: info?.extraChair?.price ?? 0,
-                tickets: seats.map((seat, index) => {
+                tickets: applyPackage(seats.map((seat, index) => {
                     const specialKey = seat ?? `Boleto${index + 1}`;
                     const specialsAllowed = specials.length > 0 && (info.specialsOnEveryTicket || index % 2 === 1);
                     const special = specialsAllowed ? pick.specials[specialKey] ?? null : null;
@@ -607,7 +607,7 @@ function mapGroups() {
                         extraChairAvailable: Boolean(info?.extraChair) && seat !== null,
                         extraChair: seat !== null && pick.extraChairs.includes(seat),
                     };
-                }),
+                }), info?.extraChair ? null : info?.package),
             };
         });
 }
@@ -625,7 +625,7 @@ function quantityGroups() {
             unitPrice: locality.price,
             specials: [],
             extraChairPrice: 0,
-            tickets: Array.from({ length: quantities[locality.id] }, (_, ticket) => {
+            tickets: applyPackage(Array.from({ length: quantities[locality.id] }, (_, ticket) => {
                 const free = next(locality.promotion?.count ?? 0);
 
                 return {
@@ -640,7 +640,7 @@ function quantityGroups() {
                     extraChairAvailable: false,
                     extraChair: false,
                 };
-            }),
+            }), locality.package),
         }));
 }
 

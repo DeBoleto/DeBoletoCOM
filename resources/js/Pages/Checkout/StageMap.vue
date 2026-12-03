@@ -269,7 +269,7 @@ import SeatTooltip from "@/components/seat-map/SeatTooltip.vue";
 import { venueAreas, venueLabels, venueMainStage, venueObjects, venueSeats } from "@/components/seat-map/venueLayout.js";
 import { seatGapMessage, seatGaps as findSeatGaps } from "@/components/seat-map/seatGap.js";
 import { asSaleUnit, selectionKeys, unitLabel, wholeTables } from "@/components/seat-map/tableSale.js";
-import { freeTickets, promotionMinimum } from "@/components/seat-map/ticketPromotion.js";
+import { applyPackage, freeTickets, promotionMinimum } from "@/components/seat-map/ticketPromotion.js";
 import { zoneSeatColors } from "@/components/seat-map/seatColors.js";
 import SiteHeader from "@/components/SiteHeader.vue";
 import MobileBottomNav from "@/components/MobileBottomNav.vue";
@@ -449,7 +449,7 @@ const groups = computed(() =>
                 unitPrice,
                 specials,
                 extraChairPrice: info?.extraChair?.price ?? 0,
-                tickets: list.map((seat, index) => {
+                tickets: applyPackage(list.map((seat, index) => {
                     const specialKey = seat ?? `Boleto${index + 1}`;
                     const specialsAllowed = specials.length > 0 && (info.specialsOnEveryTicket || index % 2 === 1);
                     const special = specialsAllowed ? pick.specials[specialKey] ?? null : null;
@@ -470,7 +470,7 @@ const groups = computed(() =>
                         extraChairAvailable: Boolean(info?.extraChair) && seat !== null,
                         extraChair: seat !== null && pick.extraChairs.includes(seat),
                     };
-                }),
+                }), info?.extraChair ? null : info?.package),
             };
         }),
 );

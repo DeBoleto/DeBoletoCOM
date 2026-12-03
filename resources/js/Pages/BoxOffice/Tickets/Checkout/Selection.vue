@@ -202,6 +202,10 @@
                                             <span class="rounded-full bg-fuchsia-100 px-1.5 text-xs font-bold text-fuchsia-700">{{ line.promotion }}</span>
                                             <span class="tabular font-semibold text-fuchsia-700">{{ money(0) }}</span>
                                         </span>
+                                        <span v-else-if="line.package" class="flex shrink-0 items-center gap-2">
+                                            <span class="rounded-full bg-fuchsia-100 px-1.5 text-xs font-bold text-fuchsia-700">{{ line.package }}</span>
+                                            <span class="tabular">{{ money(line.price) }}</span>
+                                        </span>
                                         <span v-else class="tabular shrink-0">{{ money(line.price) }}</span>
                                     </li>
                                 </ul>
@@ -257,7 +261,7 @@ import RaceParticipantsForm from "@/components/BoxOffice/RaceParticipantsForm.vu
 import PaymentDialog from "@/components/BoxOffice/PaymentDialog.vue";
 import SeatPicker from "@/components/BoxOffice/SeatPicker.vue";
 import { money } from "@/components/BoxOffice/format.js";
-import { freeTickets, promotionLabel, promotionSequence } from "@/components/seat-map/ticketPromotion.js";
+import { applyPackage, freeTickets, promotionLabel, promotionSequence } from "@/components/seat-map/ticketPromotion.js";
 
 const props = defineProps({
     event: { type: Object, required: true },
@@ -397,6 +401,10 @@ function promotionOf(locality) {
     return promotion.value ? 1 : props.event.promotion ?? 0;
 }
 
+function packageOf(locality) {
+    return discount.value || promotionOf(locality) > 0 ? null : locality?.package ?? null;
+}
+
 const previewGroups = computed(() => {
     if (props.event.mode === "quantities") {
         const next = promotionSequence({ fourForTwo: false });
@@ -409,7 +417,7 @@ const previewGroups = computed(() => {
                 return {
                     key: locality.id,
                     name: locality.name,
-                    lines: Array.from({ length: quantities[locality.id] }, (_, index) => {
+                    lines: applyPackage(Array.from({ length: quantities[locality.id] }, (_, index) => {
                         const free = next(count);
 
                         return {
@@ -418,7 +426,7 @@ const previewGroups = computed(() => {
                             price: free ? 0 : discounted(locality.price),
                             promotion: free ? promotionLabel(count) : null,
                         };
-                    }),
+                    }), packageOf(locality)),
                 };
             });
     }
@@ -428,7 +436,8 @@ const previewGroups = computed(() => {
         .map((zone) => {
             const count = discount.value ? 0 : promotionOf(zone.locality);
             const free = freeTickets(zone.tickets.length, count);
-            const lines = zone.tickets.map((ticket, index) => {
+            const extraChairZone = props.extraChair?.localities?.includes(zone.locality.id);
+            const lines = applyPackage(zone.tickets.map((ticket, index) => {
                 const special = zone.locality.specials.find((item) => item.id === specials[ticket.key]);
 
                 return {
@@ -436,8 +445,9 @@ const previewGroups = computed(() => {
                     label: special ? `${ticket.label} (${special.name})` : ticket.label,
                     price: free[index] ? 0 : special ? special.price : discounted(zone.locality.price),
                     promotion: free[index] ? promotionLabel(count) : null,
+                    special: Boolean(special),
                 };
-            });
+            }), extraChairZone ? null : packageOf(zone.locality));
 
             extraChairs.value
                 .filter((key) => key.startsWith(`${zone.key}|`))
