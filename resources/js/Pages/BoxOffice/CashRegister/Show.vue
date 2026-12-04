@@ -40,7 +40,7 @@
                     </template>
                     <template v-else>
                         <p class="tabular font-semibold">{{ register.closedAt }}</p>
-                        <p class="text-sm text-bo-slate">Autorizó {{ register.authorizer?.name }}</p>
+                        <span class="mt-1 inline-flex rounded-full px-2 py-0.5 text-xs font-semibold" :class="reviewClass">{{ register.review.label }}</span>
                     </template>
                 </div>
             </section>
@@ -109,12 +109,18 @@
                     <p class="tabular text-xl font-semibold" :class="differenceClass(register.difference)">{{ signedMoney(register.difference) }}</p>
                 </div>
                 <p v-if="register.closingComment" class="text-sm text-bo-slate sm:col-span-3">Comentario: {{ register.closingComment }}</p>
+                <div class="rounded-lg border px-4 py-3 text-sm sm:col-span-3" :class="reviewBoxClass">
+                    <p class="font-semibold">{{ register.review.label }}</p>
+                    <p v-if="register.review.by" class="text-bo-slate">{{ register.review.by.name }} · {{ register.review.at }}</p>
+                    <p v-else class="text-bo-slate">Un administrador revisará este corte.</p>
+                    <p v-if="register.review.observation" class="mt-1">{{ register.review.observation }}</p>
+                </div>
             </section>
 
             <form v-else class="flex flex-col gap-5 rounded-xl border border-bo-line bg-bo-card p-5 print:hidden" @submit.prevent="close">
                 <div>
                     <h2 class="text-lg font-semibold">Cierre de caja</h2>
-                    <p class="text-sm text-bo-slate">Cuenta el efectivo físico de la caja. El cierre lo autoriza un supervisor con su correo y contraseña.</p>
+                    <p class="text-sm text-bo-slate">Cuenta el efectivo físico de la caja y ciérrala. Después un administrador revisa el corte y le da el visto bueno o le deja una observación.</p>
                 </div>
 
                 <div class="grid gap-4 sm:grid-cols-3">
@@ -152,34 +158,6 @@
                     <textarea v-model="form.comentario" rows="2" maxlength="500" class="rounded-lg border-bo-line text-sm font-normal focus:border-bo-green focus:ring-bo-green" />
                 </label>
 
-                <fieldset class="grid gap-4 rounded-lg border border-bo-line p-4 sm:grid-cols-2">
-                    <legend class="px-1 text-sm font-semibold">Autorización del supervisor</legend>
-                    <label class="flex flex-col gap-1.5 text-sm font-semibold">
-                        Correo
-                        <input
-                            v-model="form.autoriza_correo"
-                            type="email"
-                            autocomplete="off"
-                            required
-                            class="rounded-lg border-bo-line py-2.5 text-sm font-normal focus:border-bo-green focus:ring-bo-green"
-                            :aria-invalid="!!form.errors.autoriza_correo"
-                        />
-                        <span v-if="form.errors.autoriza_correo" class="text-xs font-normal text-bo-sold" role="alert">{{ form.errors.autoriza_correo }}</span>
-                    </label>
-                    <label class="flex flex-col gap-1.5 text-sm font-semibold">
-                        Contraseña
-                        <input
-                            v-model="form.autoriza_password"
-                            type="password"
-                            autocomplete="new-password"
-                            required
-                            class="rounded-lg border-bo-line py-2.5 text-sm font-normal focus:border-bo-green focus:ring-bo-green"
-                            :aria-invalid="!!form.errors.autoriza_password"
-                        />
-                        <span v-if="form.errors.autoriza_password" class="text-xs font-normal text-bo-sold" role="alert">{{ form.errors.autoriza_password }}</span>
-                    </label>
-                </fieldset>
-
                 <div class="flex flex-col-reverse gap-3 sm:flex-row sm:justify-between">
                     <Link :href="route('boxoffice.tickets.index')" class="rounded-lg border border-bo-line px-4 py-2.5 text-center font-semibold hover:border-bo-slate">
                         Seguir vendiendo
@@ -216,7 +194,10 @@ const props = defineProps({
     totals: { type: Object, required: true },
 });
 
-const form = useForm({ efectivo_contado: "", comentario: "", autoriza_correo: "", autoriza_password: "" });
+const form = useForm({ efectivo_contado: "", comentario: "" });
+
+const reviewClass = computed(() => ["bg-bo-paper text-bo-pending", "bg-bo-green-soft text-bo-green-dark", "bg-bo-sold-soft text-bo-sold"][props.register.review?.status ?? 0]);
+const reviewBoxClass = computed(() => ["border-bo-line bg-bo-paper", "border-bo-green bg-bo-green-soft", "border-bo-sold bg-bo-sold-soft"][props.register.review?.status ?? 0]);
 
 const cards = computed(() => [
     { label: "Efectivo", value: props.totals.cash },
@@ -238,10 +219,8 @@ function differenceClass(value) {
 }
 
 function close() {
-    form.post(route("boxoffice.cash.close"), {
-        preserveScroll: true,
-        onFinish: () => form.reset("autoriza_password"),
-    });
+    if (!window.confirm("¿Cerrar la caja? Ya no podrás vender con ella.")) return;
+    form.post(route("boxoffice.cash.close"), { preserveScroll: true });
 }
 
 function print() {

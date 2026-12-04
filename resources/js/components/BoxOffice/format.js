@@ -48,6 +48,7 @@ const ITEM_ICONS = {
     eventos: "calendar",
     "tickets-unlock": "lock",
     actualizar: "refresh",
+    "cortes-caja": "cash",
 };
 
 export function iconForItem(section, fallback) {

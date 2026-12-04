@@ -211,6 +211,7 @@ const AREAS = {
             "escenarios",
             "tickets-unlock",
             "actualizar",
+            "cortes-caja",
         ],
     },
 };

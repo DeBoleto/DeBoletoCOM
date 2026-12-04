@@ -1,0 +1,191 @@
+<?php
+
+namespace Tests\Feature\Admin;
+
+use App\Modules\BoxOffice\Models\CajaApertura;
+use App\Modules\Users\Models\Usuarios;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
+use Inertia\Testing\AssertableInertia as Assert;
+use Tests\Support\LegacyCheckoutSchema;
+use Tests\TestCase;
+
+class CashCutReviewTest extends TestCase
+{
+    use LegacyCheckoutSchema, RefreshDatabase;
+
+    private const REVIEWER_MENU = [[
+        'label' => 'Caja',
+        'icon' => null,
+        'items' => [['label' => 'Cortes de caja', 'url' => '/dashboard/cortes-caja', 'section' => 'cortes-caja']],
+    ]];
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        config(['boxoffice.enforce_menu_privileges' => false]);
+        $this->withoutVite();
+        $this->createLegacyCheckoutTables();
+        $this->createCashRegisterTables();
+    }
+
+    public function test_the_cashier_closes_the_register_without_a_supervisor(): void
+    {
+        $cashier = $this->createCustomer(['pk_usuario_tipo' => 2, 'correo' => 'cajero@deboleto.mx']);
+        $register = $this->register($cashier, ['estatus' => CajaApertura::STATUS_OPEN, 'monto_apertura' => 500]);
+
+        $this->actingAs($cashier, 'boxoffice')->withSession(['backoffice.menu.boxoffice' => []])
+            ->post('/boxoffice/caja/cerrar', ['efectivo_contado' => 480, 'comentario' => 'Faltan 20'])
+            ->assertRedirect("/boxoffice/caja/cortes/{$register}")
+            ->assertSessionHasNoErrors();
+
+        $row = DB::table('cajas_aperturas')->where('pk_caja_apertura', $register)->first();
+        $this->assertSame(CajaApertura::STATUS_CLOSED, (int) $row->estatus);
+        $this->assertSame(CajaApertura::REVIEW_PENDING, (int) $row->revision_estatus);
+        $this->assertNull($row->cierre_pk_usuario_autoriza);
+        $this->assertEquals(-20, (float) $row->diferencia);
+
+        $this->actingAs($cashier, 'boxoffice')->withSession(['backoffice.menu.boxoffice' => []])
+            ->get("/boxoffice/caja/cortes/{$register}")
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page->where('register.review.label', 'Pendiente de revisión'));
+    }
+
+    public function test_the_administrator_lists_the_cuts_of_a_day_and_reviews_them(): void
+    {
+        $admin = $this->createCustomer(['pk_usuario_tipo' => 1, 'correo' => 'admin@deboleto.mx']);
+        $cashier = $this->createCustomer(['pk_usuario_tipo' => 2, 'correo' => 'cajero@deboleto.mx', 'nombre' => 'Luis']);
+        $pending = $this->register($cashier, ['apertura_fecha' => '2026-12-03 09:00:00', 'total_efectivo' => 1000, 'total_ventas' => 1500, 'diferencia' => -10]);
+        $approved = $this->register($cashier, ['apertura_fecha' => '2026-12-03 15:00:00', 'revision_estatus' => 1, 'revision_pk_usuario' => $admin->pk_usuario]);
+        $this->register($cashier, ['apertura_fecha' => '2026-12-02 09:00:00']);
+
+        $this->asAdmin($admin)->get('/dashboard/cortes-caja?desde=2026-12-03')
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('Admin/CashCuts/Index')
+                ->has('cuts', 2)
+                ->where('summary.pending', 1)
+                ->where('summary.sales', 1500)
+                ->where('summary.difference', -10)
+                ->where('cashiers.0.id', $cashier->pk_usuario));
+
+        $this->asAdmin($admin)->get('/dashboard/cortes-caja?desde=2026-12-03&estado=pendiente')
+            ->assertInertia(fn (Assert $page) => $page->has('cuts', 1)->where('cuts.0.id', $pending));
+
+        $this->asAdmin($admin)->post("/dashboard/cortes-caja/{$pending}/observacion", ['observacion' => ''])
+            ->assertSessionHasErrors('observacion');
+
+        $this->asAdmin($admin)->post("/dashboard/cortes-caja/{$pending}/observacion", ['observacion' => 'Faltan $10 en efectivo'])
+            ->assertSessionHas('success');
+        $this->assertDatabaseHas('cajas_aperturas', [
+            'pk_caja_apertura' => $pending, 'revision_estatus' => CajaApertura::REVIEW_OBSERVED,
+            'revision_pk_usuario' => $admin->pk_usuario, 'revision_observacion' => 'Faltan $10 en efectivo',
+        ]);
+
+        $this->asAdmin($admin)->post("/dashboard/cortes-caja/{$pending}/visto-bueno", ['comentario' => 'Repuso el faltante'])
+            ->assertSessionHas('success');
+        $this->assertDatabaseHas('cajas_aperturas', ['pk_caja_apertura' => $pending, 'revision_estatus' => CajaApertura::REVIEW_APPROVED, 'revision_observacion' => 'Repuso el faltante']);
+        $this->assertDatabaseHas('activity_log', ['event' => 'CORTE_VISTO_BUENO', 'causer_id' => $admin->pk_usuario]);
+
+        $this->asAdmin($admin)->get("/dashboard/cortes-caja/{$approved}")
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page->component('Admin/CashCuts/Show')->where('cut.review.label', 'Visto bueno')->where('cut.canReview', true));
+    }
+
+    public function test_open_registers_and_own_cuts_cannot_be_reviewed(): void
+    {
+        $admin = $this->createCustomer(['pk_usuario_tipo' => 1, 'correo' => 'admin@deboleto.mx']);
+        $open = $this->register($admin, ['estatus' => CajaApertura::STATUS_OPEN]);
+        $own = $this->register($admin);
+
+        $this->asAdmin($admin)->post("/dashboard/cortes-caja/{$open}/visto-bueno")->assertSessionHasErrors('observacion');
+        $this->asAdmin($admin)->post("/dashboard/cortes-caja/{$own}/visto-bueno")->assertSessionHasErrors('observacion');
+        $this->assertSame(0, DB::table('cajas_aperturas')->where('revision_estatus', '>', 0)->count());
+    }
+
+    public function test_only_administrators_or_users_with_the_privilege_can_review(): void
+    {
+        $cashier = $this->createCustomer(['pk_usuario_tipo' => 2, 'correo' => 'cajero@deboleto.mx']);
+        $supervisor = $this->createCustomer(['pk_usuario_tipo' => 2, 'correo' => 'supervisor@deboleto.mx']);
+        $register = $this->register($cashier);
+
+        $this->actingAs($cashier, 'admin')->withSession(['backoffice.menu.admin' => []])
+            ->get('/dashboard/cortes-caja')
+            ->assertForbidden();
+
+        $this->actingAs($supervisor, 'admin')->withSession(['backoffice.menu.admin' => self::REVIEWER_MENU])
+            ->post("/dashboard/cortes-caja/{$register}/visto-bueno")
+            ->assertSessionHas('success');
+        $this->assertDatabaseHas('cajas_aperturas', ['pk_caja_apertura' => $register, 'revision_pk_usuario' => $supervisor->pk_usuario]);
+    }
+
+    public function test_administrators_see_the_menu_entry_without_the_privilege(): void
+    {
+        $admin = $this->createCustomer(['pk_usuario_tipo' => 1, 'correo' => 'admin@deboleto.mx']);
+
+        $this->asAdmin($admin)->get('/dashboard/cortes-caja')
+            ->assertInertia(fn (Assert $page) => $page->where('backoffice.menu.0.items.0.url', '/dashboard/cortes-caja'));
+    }
+
+    private function asAdmin(Usuarios $user): static
+    {
+        return $this->actingAs($user, 'admin')->withSession(['backoffice.menu.admin' => []]);
+    }
+
+    private function register(Usuarios $cashier, array $attributes = []): int
+    {
+        return DB::table('cajas_aperturas')->insertGetId($attributes + [
+            'pk_usuario' => $cashier->pk_usuario,
+            'estatus' => CajaApertura::STATUS_CLOSED,
+            'apertura_fecha' => now(config('boxoffice.timezone'))->toDateTimeString(),
+            'cierre_fecha' => now(config('boxoffice.timezone'))->toDateTimeString(),
+            'monto_apertura' => 0,
+            'efectivo_contado' => 0,
+            'diferencia' => 0,
+        ]);
+    }
+
+    private function createCashRegisterTables(): void
+    {
+        Schema::create('cajas_aperturas', function (Blueprint $table) {
+            $table->increments('pk_caja_apertura');
+            $table->integer('pk_usuario');
+            $table->string('caja')->nullable();
+            $table->integer('estatus');
+            $table->dateTime('apertura_fecha');
+            $table->decimal('monto_apertura', 14, 2)->default(0);
+            $table->string('comentario_apertura')->nullable();
+            $table->dateTime('cierre_fecha')->nullable();
+            $table->integer('cierre_pk_usuario_autoriza')->nullable();
+            foreach (['total_compras', 'total_boletos'] as $column) {
+                $table->integer($column)->default(0);
+            }
+            foreach (['total_efectivo', 'total_terminal', 'total_transferencia', 'total_ventas', 'efectivo_esperado'] as $column) {
+                $table->decimal($column, 14, 2)->default(0);
+            }
+            $table->decimal('efectivo_contado', 14, 2)->nullable();
+            $table->decimal('diferencia', 14, 2)->nullable();
+            $table->string('comentario_cierre')->nullable();
+            $table->integer('revision_estatus')->default(0);
+            $table->integer('revision_pk_usuario')->nullable();
+            $table->dateTime('revision_fecha')->nullable();
+            $table->string('revision_observacion', 1000)->nullable();
+            $table->integer('creacion_pk_usuario')->nullable();
+            $table->dateTime('creacion_fecha')->nullable();
+            $table->integer('modificacion_pk_usuario')->nullable();
+            $table->dateTime('modificacion_fecha')->nullable();
+            $table->boolean('eliminado')->default(0);
+        });
+
+        Schema::create('cajas_aperturas_compras', function (Blueprint $table) {
+            $table->increments('pk_caja_apertura_compra');
+            $table->integer('pk_caja_apertura');
+            $table->integer('pk_evento_compra');
+            $table->integer('creacion_pk_usuario')->nullable();
+            $table->dateTime('creacion_fecha')->nullable();
+        });
+    }
+}

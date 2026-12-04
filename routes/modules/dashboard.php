@@ -9,6 +9,7 @@ use App\Modules\BoxOffice\Http\Middleware\EnsureMenuPrivilege;
 use App\Modules\BoxOffice\Http\Middleware\ShareBoxOfficeData;
 use App\Modules\Dashboard\Enums\StaffType;
 use App\Modules\Dashboard\Http\Controllers\AuthController;
+use App\Modules\Dashboard\Http\Controllers\CashCutsController;
 use App\Modules\Dashboard\Http\Controllers\EventsController;
 use App\Modules\Dashboard\Http\Controllers\FormatMapperController;
 use App\Modules\Dashboard\Http\Controllers\HomeController;
@@ -19,6 +20,7 @@ use App\Modules\Dashboard\Http\Controllers\TicketsController;
 use App\Modules\Dashboard\Http\Controllers\UserAccessController;
 use App\Modules\Dashboard\Http\Controllers\UserDocumentsController;
 use App\Modules\Dashboard\Http\Controllers\VenuesController;
+use App\Modules\Dashboard\Http\Middleware\EnsureCashCutReviewer;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Route;
 
@@ -94,6 +96,17 @@ Route::middleware(['web', ShareBoxOfficeData::class.':admin'])
                     });
                 });
             });
+
+            Route::middleware(EnsureCashCutReviewer::class)
+                ->prefix('cortes-caja')
+                ->name('cash-cuts.')
+                ->controller(CashCutsController::class)
+                ->group(function () {
+                    Route::get('/', 'index')->name('index');
+                    Route::get('{apertura}', 'show')->whereNumber('apertura')->name('show');
+                    Route::post('{apertura}/visto-bueno', 'approve')->whereNumber('apertura')->name('approve');
+                    Route::post('{apertura}/observacion', 'observe')->whereNumber('apertura')->name('observe');
+                });
 
             Route::middleware(EnsureMenuPrivilege::class.':tickets-unlock,eventos')
                 ->get('tickets-unlock', fn () => redirect()->route('admin.events.index')->with('success', 'Abre un evento y entra a "Boletos" para desbloquear su impresión.'))

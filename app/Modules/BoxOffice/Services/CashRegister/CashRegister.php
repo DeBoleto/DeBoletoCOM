@@ -115,9 +115,13 @@ class CashRegister
         ];
     }
 
-    public function close(CajaApertura $register, Usuarios $authorizer, float $countedCash, ?string $comment): CajaApertura
+    /**
+     * Cierra la caja con el efectivo que declara el cajero. El corte queda
+     * pendiente de revisión en el panel.
+     */
+    public function close(CajaApertura $register, float $countedCash, ?string $comment): CajaApertura
     {
-        return DB::transaction(function () use ($register, $authorizer, $countedCash, $comment) {
+        return DB::transaction(function () use ($register, $countedCash, $comment) {
             $locked = CajaApertura::query()->lockForUpdate()->findOrFail($register->pk_caja_apertura);
 
             if (! $locked->isOpen()) {
@@ -130,7 +134,6 @@ class CashRegister
             $locked->forceFill([
                 'estatus' => CajaApertura::STATUS_CLOSED,
                 'cierre_fecha' => Carbon::now(LegacyModel::legacyTimezone()),
-                'cierre_pk_usuario_autoriza' => $authorizer->pk_usuario,
                 'total_compras' => $totals['purchases'],
                 'total_boletos' => $totals['tickets'],
                 'total_efectivo' => $totals['cash'],
@@ -141,6 +144,7 @@ class CashRegister
                 'efectivo_contado' => $counted,
                 'diferencia' => Money::round($counted - $totals['expectedCash']),
                 'comentario_cierre' => $comment,
+                'revision_estatus' => CajaApertura::REVIEW_PENDING,
             ])->save();
 
             return $locked;

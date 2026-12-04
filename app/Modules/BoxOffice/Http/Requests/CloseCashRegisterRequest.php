@@ -16,8 +16,6 @@ class CloseCashRegisterRequest extends FormRequest
         return [
             'efectivo_contado' => ['required', 'numeric', 'min:0', 'max:9999999'],
             'comentario' => ['nullable', 'string', 'max:500'],
-            'autoriza_correo' => ['required', 'string', 'email', 'max:150'],
-            'autoriza_password' => ['required', 'string', 'max:255'],
         ];
     }
 
@@ -25,8 +23,6 @@ class CloseCashRegisterRequest extends FormRequest
     {
         return [
             'efectivo_contado' => 'efectivo contado',
-            'autoriza_correo' => 'correo del supervisor',
-            'autoriza_password' => 'contraseña del supervisor',
         ];
     }
 }

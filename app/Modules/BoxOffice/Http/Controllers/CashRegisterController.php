@@ -6,8 +6,8 @@ use App\Http\Controllers\Controller;
 use App\Modules\BoxOffice\Http\Requests\CloseCashRegisterRequest;
 use App\Modules\BoxOffice\Http\Requests\OpenCashRegisterRequest;
 use App\Modules\BoxOffice\Models\CajaApertura;
+use App\Modules\BoxOffice\Services\CashRegister\CashCutReview;
 use App\Modules\BoxOffice\Services\CashRegister\CashRegister;
-use App\Modules\BoxOffice\Services\CashRegister\CloseAuthorizer;
 use App\Modules\Users\Models\Usuarios;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -61,7 +61,7 @@ class CashRegisterController extends Controller
         return $this->render($register);
     }
 
-    public function close(CloseCashRegisterRequest $request, CloseAuthorizer $authorizer): RedirectResponse
+    public function close(CloseCashRegisterRequest $request): RedirectResponse
     {
         $register = $this->registers->current($request->user());
 
@@ -69,19 +69,18 @@ class CashRegisterController extends Controller
             return redirect()->route('boxoffice.cash.open')->with('error', 'No tienes una caja abierta.');
         }
 
-        $supervisor = $authorizer->authorize($request->user(), $request->validated('autoriza_correo'), $request->validated('autoriza_password'));
-        $closed = $this->registers->close($register, $supervisor, (float) $request->validated('efectivo_contado'), $request->validated('comentario'));
+        $closed = $this->registers->close($register, (float) $request->validated('efectivo_contado'), $request->validated('comentario'));
 
-        return redirect()->route('boxoffice.cash.closed', $closed->pk_caja_apertura)->with('success', 'Caja cerrada.');
+        return redirect()->route('boxoffice.cash.closed', $closed->pk_caja_apertura)->with('success', 'Caja cerrada. El corte queda pendiente de revisión.');
     }
 
-    public function closed(Request $request, int $apertura): Response
+    public function closed(Request $request, CashCutReview $review, int $apertura): Response
     {
         $register = CajaApertura::query()->activas()->where('estatus', CajaApertura::STATUS_CLOSED)->findOrFail($apertura);
         $user = $request->user();
 
         abort_unless(
-            $register->pk_usuario === $user->pk_usuario || $register->cierre_pk_usuario_autoriza === $user->pk_usuario || $user->isAdministrator(),
+            $register->pk_usuario === $user->pk_usuario || $register->revision_pk_usuario === $user->pk_usuario || $review->canReview($user),
             403,
         );
 
@@ -90,7 +89,7 @@ class CashRegisterController extends Controller
 
     private function render(CajaApertura $register): Response
     {
-        $register->loadMissing(['cajero', 'autoriza']);
+        $register->loadMissing(['cajero', 'revisor']);
         $summary = $this->registers->summary($register);
 
         return Inertia::render('BoxOffice/CashRegister/Show', [
@@ -106,7 +105,13 @@ class CashRegisterController extends Controller
                 'countedCash' => $register->efectivo_contado,
                 'difference' => $register->diferencia,
                 'cashier' => $this->person($register->cajero),
-                'authorizer' => $register->autoriza ? $this->person($register->autoriza) : null,
+                'review' => [
+                    'status' => (int) $register->revision_estatus,
+                    'label' => $register->reviewLabel(),
+                    'by' => $register->revisor ? $this->person($register->revisor) : null,
+                    'at' => $register->revision_fecha?->format('d/m/Y H:i'),
+                    'observation' => $register->revision_observacion,
+                ],
             ],
             'purchases' => $summary['purchases']->values(),
             'totals' => $summary['totals'],

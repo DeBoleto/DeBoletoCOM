@@ -2,6 +2,7 @@
 
 namespace App\Modules\BoxOffice\Http\Middleware;
 
+use App\Modules\BoxOffice\Services\CashRegister\CashCutReview;
 use App\Modules\BoxOffice\Services\MenuBuilder;
 use App\Modules\Users\Models\Usuarios;
 use Closure;
@@ -33,7 +34,7 @@ class ShareBoxOfficeData
                         'name' => $user->nombreCompleto(),
                         'email' => $user->correo,
                     ] : null,
-                    'menu' => $user ? $this->menu->for($user, $area) : [],
+                    'menu' => $user ? $this->menuFor($user, $area) : [],
                 ];
             },
             'flash' => fn () => [
@@ -43,5 +44,34 @@ class ShareBoxOfficeData
         ]);
 
         return $next($request);
+    }
+
+    /**
+     * Los administradores ven "Cortes de caja" en el panel aunque no tengan
+     * asignado el privilegio de menú.
+     *
+     * @return list<array<string, mixed>>
+     */
+    private function menuFor(Usuarios $user, string $area): array
+    {
+        $menu = $this->menu->for($user, $area);
+
+        if ($area !== 'admin' || ! $user->isAdministrator()) {
+            return $menu;
+        }
+
+        $sections = collect($menu)->flatMap(fn (array $category) => array_column($category['items'], 'section'));
+
+        if ($sections->contains(CashCutReview::SECTION)) {
+            return $menu;
+        }
+
+        $menu[] = [
+            'label' => 'Caja',
+            'icon' => null,
+            'items' => [['label' => 'Cortes de caja', 'url' => '/dashboard/'.CashCutReview::SECTION, 'section' => CashCutReview::SECTION]],
+        ];
+
+        return $menu;
     }
 }
