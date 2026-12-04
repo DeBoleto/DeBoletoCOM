@@ -18,14 +18,6 @@
 
             <div class="pay-page">
                 <aside class="brand-panel" aria-label="Resumen de tu compra">
-                    <div class="hold-card" :class="{ 'is-urgent': urgent }">
-                        <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="13" r="8" /><path d="M12 9v4l2 2M9 2h6" /></svg>
-                        <div>
-                            <p class="hold-card-label">Apartamos tus lugares por</p>
-                            <p class="hold-card-clock">{{ clock }} min</p>
-                        </div>
-                    </div>
-
                     <div>
                         <p class="panel-event">{{ event.name }}</p>
                         <p v-if="when" class="panel-meta panel-meta--first">{{ when }}</p>
@@ -645,7 +637,12 @@ main {
 }
 
 .progress-bar {
+    position: sticky;
+    top: var(--header-height);
+    z-index: 40;
     border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+    background: rgba(10, 10, 15, 0.94);
+    backdrop-filter: blur(12px);
     color: #f0f0f8;
 }
 
@@ -752,34 +749,6 @@ main {
     border-radius: 24px;
     background: var(--panel);
     color: #ffffff;
-}
-
-.hold-card {
-    display: flex;
-    align-items: center;
-    gap: 14px;
-    padding: 14px 16px;
-    border-radius: 16px;
-    background: rgba(255, 255, 255, 0.1);
-    color: #7fe0bd;
-}
-
-.hold-card.is-urgent {
-    background: rgba(248, 113, 113, 0.22);
-    color: #fecaca;
-}
-
-.hold-card-label {
-    color: var(--panel-text);
-    font-size: 14px;
-}
-
-.hold-card-clock {
-    color: #ffffff;
-    font-size: 26px;
-    font-weight: 800;
-    font-variant-numeric: tabular-nums;
-    letter-spacing: -0.01em;
 }
 
 .panel-event {
@@ -1504,6 +1473,49 @@ main {
 
     .breakdown-total dd {
         font-size: 30px;
+    }
+
+    .seat-chips {
+        flex-direction: column;
+        gap: 0;
+        border-radius: 14px;
+        background: #ffffff;
+        overflow: hidden;
+    }
+
+    .seat-chip {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
+        grid-template-areas:
+            "label price"
+            "kicker price";
+        align-items: center;
+        column-gap: 12px;
+        min-width: 0;
+        padding: 12px 16px;
+        border-radius: 0;
+    }
+
+    .seat-chip + .seat-chip {
+        border-top: 1px solid var(--line);
+    }
+
+    .seat-chip-label {
+        grid-area: label;
+        font-size: 17px;
+    }
+
+    .seat-chip-kicker {
+        grid-area: kicker;
+    }
+
+    .seat-chip-price {
+        grid-area: price;
+        color: var(--ink);
+        font-size: 15px;
+        font-weight: 700;
+        font-variant-numeric: tabular-nums;
+        text-align: right;
     }
 }
 
