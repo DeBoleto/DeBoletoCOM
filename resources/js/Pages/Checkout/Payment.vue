@@ -921,6 +921,7 @@ main {
 
 .pay-heading h1 {
     margin-top: 6px;
+    color: var(--ink);
     font-size: 32px;
     font-weight: 800;
     letter-spacing: -0.02em;
@@ -970,6 +971,7 @@ main {
 }
 
 .step-title {
+    color: var(--ink);
     display: flex;
     align-items: center;
     gap: 12px;
@@ -1030,10 +1032,18 @@ main {
 .saved-card input,
 .check input {
     flex-shrink: 0;
+    color: var(--brand-dark);
+    border-color: var(--line-strong);
     width: 20px;
     height: 20px;
     margin: 2px 0 0;
     accent-color: var(--brand-dark);
+}
+
+.option input:focus,
+.saved-card input:focus,
+.check input:focus {
+    --tw-ring-color: rgba(15, 122, 90, 0.35);
 }
 
 .saved-cards {
