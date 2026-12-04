@@ -504,28 +504,8 @@
                                         <span class="zone-name">{{
                                             zone.name
                                         }}</span>
-                                        <span class="zone-price">
-                                            <span
-                                                :class="{
-                                                    'old-price':
-                                                        hasDiscount(zone),
-                                                }"
-                                                >${{
-                                                    formatPrice(
-                                                        zone.originalPrice,
-                                                    )
-                                                }}</span
-                                            >
-                                            <span
-                                                v-if="hasDiscount(zone)"
-                                                class="current-price"
-                                                >${{
-                                                    formatPrice(
-                                                        zone.discountPrice,
-                                                    )
-                                                }}</span
-                                            >
-                                        </span>
+                                        <!-- Precio + comisión de DeBoleto; al pasar o tocar, el desglose. -->
+                                        <ZonePrice :zone="zone" />
                                     </div>
                                 </div>
                             </div>
@@ -639,6 +619,7 @@ import RegisterModal from "@/components/RegisterModal.vue";
 import EventMap from "@/components/EventMap.vue";
 import NearbyEventsStrip from "@/components/NearbyEventsStrip.vue";
 import KitIcon from "@/components/KitIcon.vue";
+import ZonePrice from "@/components/ZonePrice.vue";
 
 const props = defineProps({
     event: { type: Object, required: true },
@@ -731,11 +712,14 @@ const chosenFunction = computed(() => {
 });
 
 const fromPrice = computed(() => {
+    // Con comisión cuando el detalle la trae, igual que la lista de zonas.
     const prices = (props.event.zones ?? [])
         .map((zone) =>
-            Number(zone.discountPrice) > 0
-                ? Number(zone.discountPrice)
-                : Number(zone.originalPrice),
+            zone.totalPrice != null
+                ? Number(zone.totalPrice)
+                : Number(zone.discountPrice) > 0
+                  ? Number(zone.discountPrice)
+                  : Number(zone.originalPrice),
         )
         .filter((price) => Number.isFinite(price) && price > 0);
     return prices.length ? Math.min(...prices) : null;
@@ -881,10 +865,6 @@ function getMonth(iso) {
 
 function formatPrice(val) {
     return Number(val).toLocaleString("es-MX");
-}
-
-function hasDiscount(zone) {
-    return zone.originalPrice !== zone.discountPrice;
 }
 
 const sortedZones = computed(() => {
@@ -1582,25 +1562,6 @@ main {
     font-weight: 600;
     color: var(--color-text-primary);
     flex: 1;
-}
-
-.zone-price {
-    display: flex;
-    align-items: center;
-    gap: var(--space-2);
-    flex-shrink: 0;
-}
-
-.old-price {
-    font-size: var(--text-sm);
-    color: var(--color-text-muted);
-    text-decoration: line-through;
-}
-
-.current-price {
-    font-size: var(--text-base);
-    font-weight: 700;
-    color: var(--color-text-primary);
 }
 
 .sponsors-title {

@@ -390,6 +390,10 @@ Route::get('/evento/{slug}', function ($slug) use ($getData, $imageUrl) {
             'name' => $z['nombre'],
             'originalPrice' => $z['precio_original'],
             'discountPrice' => $z['precio_descuento'],
+            // Comisión de DeBoleto en línea por boleto y precio + comisión (los escriben
+            // deboletoadmin y el organizador); null si el detalle aún no los trae.
+            'fee' => isset($z['comision']) ? (float) $z['comision'] : null,
+            'totalPrice' => isset($z['total_comision']) ? (float) $z['total_comision'] : null,
             'hasPromotion' => $z['tiene_promocion'],
         ], $event['zonas'] ?? []),
     ];
