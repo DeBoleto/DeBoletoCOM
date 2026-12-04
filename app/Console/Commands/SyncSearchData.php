@@ -3,6 +3,7 @@
 namespace App\Console\Commands;
 
 use Illuminate\Console\Command;
+use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Redis;
 
@@ -42,12 +43,21 @@ class SyncSearchData extends Command
         return self::SUCCESS;
     }
 
+    /**
+     * Los eventos ocultos (ocultar = 1) solo se ven con el link de su detalle: no van en el
+     * listado. ocultar en NULL cuenta como visible, igual que en deboletoadmin.
+     */
+    private function visible(Builder $query): void
+    {
+        $query->where('ocultar', 0)->orWhereNull('ocultar');
+    }
+
     private function fetchEvents(): array
     {
         try {
             $rows = DB::table('view_eventos')
                 ->where('pk_evento_status', 2)
-                ->where('ocultar', '0')
+                ->where($this->visible(...))
                 ->orderBy('inicio_fecha', 'ASC')
                 ->get();
 
@@ -62,7 +72,7 @@ class SyncSearchData extends Command
             return DB::table('eventos')
                 ->where('pk_evento_status', 2)
                 ->where('eliminado', 0)
-                ->where('ocultar', '0')
+                ->where($this->visible(...))
                 ->orderBy('inicio_fecha', 'ASC')
                 ->get()
                 ->toArray();
