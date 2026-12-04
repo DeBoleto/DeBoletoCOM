@@ -93,7 +93,7 @@ class DashboardQuery
             ->where('e.pk_evento_tipo', Eventos::TYPE_EVENT)
             ->orderByDesc('e.inicio_fecha')
             ->select([
-                'e.pk_evento', 'e.evento', 'e.imagen', 'e.direccion', 'e.inicio_fecha',
+                'e.pk_evento', 'e.evento', 'e.imagen', 'e.direccion', 'e.inicio_fecha', 'e.pk_evento_categoria',
                 'es.escenario', 'c.ciudad', 's.estado',
             ]);
     }

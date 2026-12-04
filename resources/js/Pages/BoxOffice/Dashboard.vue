@@ -61,7 +61,7 @@
                             </dl>
                         </Deferred>
 
-                        <div class="flex gap-2">
+                        <div class="flex flex-wrap gap-2">
                             <a
                                 v-if="hasRoute('boxoffice.reports.show')"
                                 :href="route('boxoffice.reports.show', { tipo: 'general', evento: event.id })"
@@ -81,6 +81,14 @@
                             >
                                 <BoIcon name="file" :size="16" />
                                 Pagos
+                            </a>
+                            <a
+                                v-if="event.race && canExportParticipants && hasRoute('boxoffice.reports.participants.export')"
+                                :href="route('boxoffice.reports.participants.export', { evento: event.id })"
+                                class="inline-flex items-center gap-1.5 rounded-lg border border-bo-line px-3 py-2 text-sm font-medium hover:border-bo-slate"
+                            >
+                                <BoIcon name="users" :size="16" />
+                                Participantes
                             </a>
                         </div>
                     </div>
@@ -123,6 +131,7 @@ const props = defineProps({
     history: { type: Array, default: () => [] },
     balances: { type: Object, default: () => ({}) },
     canSeePayments: { type: Boolean, default: false },
+    canExportParticipants: { type: Boolean, default: false },
 });
 
 const tabs = [
