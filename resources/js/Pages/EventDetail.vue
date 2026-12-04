@@ -508,6 +508,13 @@
                                         <ZonePrice :zone="zone" />
                                     </div>
                                 </div>
+                                <p class="zone-fees-note">
+                                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                                        <circle cx="12" cy="12" r="10" />
+                                        <path d="M12 16v-4M12 8h.01" />
+                                    </svg>
+                                    Aplican comisiones
+                                </p>
                             </div>
 
                             <div class="sidebar-block location-block">
@@ -1538,6 +1545,15 @@ main {
 
 .zone-list--cols-2 {
     grid-template-columns: 1fr 1fr;
+}
+
+.zone-fees-note {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    margin-top: var(--space-3);
+    font-size: var(--text-xs);
+    color: var(--color-text-secondary);
 }
 
 .venue-name {

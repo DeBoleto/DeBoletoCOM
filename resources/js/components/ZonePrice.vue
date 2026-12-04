@@ -70,7 +70,7 @@
                             <dt>
                                 Comisión DeBoleto
                                 <small
-                                    >Cargo por servicio y pago en línea</small
+                                    >Cargo por servicio</small
                                 >
                             </dt>
                             <dd>+ ${{ money(zone.fee ?? 0) }}</dd>
