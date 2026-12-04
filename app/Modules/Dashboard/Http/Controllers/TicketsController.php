@@ -17,6 +17,7 @@ use App\Modules\Orders\Enums\PaymentType;
 use App\Modules\Orders\Models\EventosCompras;
 use App\Modules\Tickets\Models\EventosFuncionesBoletos;
 use Illuminate\Database\Query\Builder;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
@@ -79,6 +80,34 @@ class TicketsController extends Controller
         $this->tickets->delete($ticket, $request->user());
 
         return back()->with('success', "Boleto {$boleto} eliminado.");
+    }
+
+    /**
+     * Datos de una compra para confirmar su eliminación desde el listado de eventos.
+     */
+    public function purchase(int $compra): JsonResponse
+    {
+        $purchase = EventosCompras::query()->find($compra);
+
+        if ($purchase === null) {
+            return response()->json(['message' => "No existe la compra con folio {$compra}."], 404);
+        }
+
+        $type = PaymentType::tryFrom((int) $purchase->pk_evento_compra_tipo);
+
+        return response()->json([
+            'id' => (int) $purchase->pk_evento_compra,
+            'event' => Eventos::query()->whereKey($purchase->pk_evento)->value('evento'),
+            'tickets' => $purchase->boletos()->count(),
+            'payment' => $type?->label() ?? 'Desconocido',
+        ]);
+    }
+
+    public function destroyPurchase(Request $request, int $compra): RedirectResponse
+    {
+        $count = $this->tickets->deletePurchase(EventosCompras::query()->findOrFail($compra), $request->user());
+
+        return back()->with('success', "Se ha eliminado la compra {$compra} con {$count} boletos registrados.");
     }
 
     public function unlock(Request $request, int $evento, int $boleto): RedirectResponse

@@ -50,7 +50,56 @@
                     Descargar CSV de ventas
                 </a>
             </fieldset>
+
+            <button type="button" class="inline-flex items-center justify-center gap-2 rounded-lg border border-bo-sold/40 bg-bo-card px-3 py-2 text-sm font-semibold text-bo-sold hover:bg-bo-sold-soft" @click="openFolio">
+                <BoIcon name="close" :size="16" />
+                Eliminar folio
+            </button>
         </div>
+
+        <dialog
+            ref="folioDialog"
+            class="m-auto w-[calc(100%-2rem)] max-w-md rounded-2xl border border-bo-line bg-bo-paper p-0 text-bo-ink shadow-2xl backdrop:bg-bo-ink/60"
+            aria-labelledby="folio-dialog-title"
+            @close="resetFolio"
+        >
+            <div class="flex items-center justify-between gap-3 border-b border-bo-line bg-bo-card px-5 py-4">
+                <h2 id="folio-dialog-title" class="text-lg font-semibold">Eliminar folio de compra</h2>
+                <button type="button" class="rounded-md p-1.5 text-bo-slate hover:bg-bo-paper hover:text-bo-ink" aria-label="Cerrar" @click="folioDialog.close()">
+                    <BoIcon name="close" :size="20" />
+                </button>
+            </div>
+
+            <form v-if="!folioInfo" class="space-y-4 p-5" @submit.prevent="lookupFolio">
+                <label class="block text-sm text-bo-slate">
+                    Folio de compra
+                    <input v-model.trim="folio" type="text" inputmode="numeric" pattern="[0-9]+" required autofocus class="tabular mt-1 block w-full rounded-lg border-bo-line py-2 focus:border-bo-green focus:ring-bo-green" />
+                </label>
+                <p v-if="folioError" class="text-sm text-bo-sold" role="alert">{{ folioError }}</p>
+                <div class="flex justify-end gap-2">
+                    <button type="button" class="rounded-lg px-3 py-2 text-sm font-medium text-bo-slate hover:text-bo-ink" @click="folioDialog.close()">Cancelar</button>
+                    <button type="submit" :disabled="folioBusy" class="rounded-lg bg-bo-ink px-3 py-2 text-sm font-semibold text-white disabled:opacity-60">Buscar compra</button>
+                </div>
+            </form>
+
+            <div v-else class="space-y-4 p-5">
+                <dl class="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-sm">
+                    <dt class="text-bo-slate">Folio</dt>
+                    <dd class="tabular font-medium">{{ folioInfo.id }}</dd>
+                    <dt class="text-bo-slate">Evento</dt>
+                    <dd class="font-medium">{{ folioInfo.event ?? "Sin evento" }}</dd>
+                    <dt class="text-bo-slate">Boletos</dt>
+                    <dd class="tabular font-medium">{{ folioInfo.tickets }}</dd>
+                    <dt class="text-bo-slate">Pagada con</dt>
+                    <dd class="font-medium">{{ folioInfo.payment }}</dd>
+                </dl>
+                <p class="rounded-lg bg-bo-sold-soft px-3 py-2 text-sm text-bo-sold">Se borrarán la compra y sus {{ folioInfo.tickets }} boletos. Esta acción no se puede deshacer.</p>
+                <div class="flex justify-end gap-2">
+                    <button type="button" class="rounded-lg px-3 py-2 text-sm font-medium text-bo-slate hover:text-bo-ink" @click="folioInfo = null">Otro folio</button>
+                    <button type="button" :disabled="folioBusy" class="rounded-lg bg-bo-sold px-3 py-2 text-sm font-semibold text-white disabled:opacity-60" @click="deleteFolio">Eliminar compra</button>
+                </div>
+            </div>
+        </dialog>
 
         <EmptyState v-if="events.data.length === 0" title="Sin eventos" text="Ningún evento coincide con la búsqueda." />
 
@@ -135,6 +184,51 @@ const csvUrl = computed(() => {
     if (!csvTo.value || csvTo.value < csvFrom.value) return null;
     return route("admin.tickets.by-date", { desde: csvFrom.value, hasta: csvTo.value });
 });
+const folioDialog = ref(null);
+const folio = ref("");
+const folioInfo = ref(null);
+const folioError = ref("");
+const folioBusy = ref(false);
+
+function openFolio() {
+    resetFolio();
+    folioDialog.value.showModal();
+}
+
+function resetFolio() {
+    folio.value = "";
+    folioInfo.value = null;
+    folioError.value = "";
+    folioBusy.value = false;
+}
+
+async function lookupFolio() {
+    folioBusy.value = true;
+    folioError.value = "";
+    try {
+        const response = await fetch(route("admin.folios.show", folio.value), { headers: { Accept: "application/json" } });
+        const data = await response.json();
+        if (!response.ok) {
+            folioError.value = data.message ?? "No se pudo consultar la compra.";
+            return;
+        }
+        folioInfo.value = data;
+    } catch {
+        folioError.value = "No se pudo consultar la compra. Intenta de nuevo.";
+    } finally {
+        folioBusy.value = false;
+    }
+}
+
+function deleteFolio() {
+    folioBusy.value = true;
+    router.delete(route("admin.folios.destroy", folioInfo.value.id), {
+        preserveScroll: true,
+        onSuccess: () => folioDialog.value.close(),
+        onFinish: () => (folioBusy.value = false),
+    });
+}
+
 const flagNames = ["venta_web", "promocion", "msi", "transfer"];
 const labels = { venta_web: "Venta web", promocion: "2x1", msi: "Meses sin intereses", transfer: "Transferencia" };
 

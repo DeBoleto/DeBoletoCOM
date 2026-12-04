@@ -50,6 +50,39 @@ class TicketAdministration
     }
 
     /**
+     * Elimina una compra completa con todos sus boletos (el "Eliminar folio"
+     * del listado de eventos de deboletox). Devuelve cuántos boletos borró.
+     */
+    public function deletePurchase(EventosCompras $purchase, Usuarios $actor): int
+    {
+        return DB::transaction(function () use ($purchase, $actor) {
+            $tickets = $purchase->boletos()->lockForUpdate()->get();
+
+            foreach ($tickets as $ticket) {
+                $snapshot = $ticket->toArray();
+                $ticket->delete();
+
+                activity('boletos')
+                    ->causedBy($actor)
+                    ->withProperties(['boleto' => $snapshot])
+                    ->event('TICKET_ELIMINADO')
+                    ->log("Eliminó el boleto {$ticket->pk_evento_funcion_boleto}");
+            }
+
+            $snapshot = $purchase->toArray();
+            $purchase->delete();
+
+            activity('compras')
+                ->causedBy($actor)
+                ->withProperties(['compra' => $snapshot, 'boletos' => $tickets->count()])
+                ->event('COMPRA_ELIMINADA')
+                ->log("Eliminó la compra {$purchase->pk_evento_compra} con {$tickets->count()} boletos");
+
+            return $tickets->count();
+        });
+    }
+
+    /**
      * Permite volver a imprimir los boletos de una compra.
      */
     public function enablePrinting(EventosCompras $purchase, Usuarios $actor): int
