@@ -2,6 +2,7 @@
 
 namespace App\Modules\Dashboard\Services;
 
+use App\Modules\BoxOffice\Models\CajaAperturaCompra;
 use App\Modules\BoxOffice\Services\Checkout\PurchaseTotals;
 use App\Modules\Events\Enums\CommissionType;
 use App\Modules\Events\Models\Eventos;
@@ -35,6 +36,7 @@ class TicketAdministration
                 $remaining = $purchase->boletos()->count();
 
                 if ($remaining === 0) {
+                    $this->detachFromCashRegister($purchase);
                     $purchase->delete();
                 } else {
                     $this->recalculate($purchase, $ticket->pk_evento_localidad);
@@ -70,11 +72,12 @@ class TicketAdministration
             }
 
             $snapshot = $purchase->toArray();
+            $cashRegister = $this->detachFromCashRegister($purchase);
             $purchase->delete();
 
             activity('compras')
                 ->causedBy($actor)
-                ->withProperties(['compra' => $snapshot, 'boletos' => $tickets->count()])
+                ->withProperties(['compra' => $snapshot, 'boletos' => $tickets->count(), 'caja' => $cashRegister])
                 ->event('COMPRA_ELIMINADA')
                 ->log("Eliminó la compra {$purchase->pk_evento_compra} con {$tickets->count()} boletos");
 
@@ -115,6 +118,23 @@ class TicketAdministration
 
             activity('compras')->causedBy($actor)->event('COMPRA_A_EFECTIVO')->log("Convirtió la compra {$purchase->pk_evento_compra} a pago en efectivo");
         });
+    }
+
+    /**
+     * Quita la compra de las aperturas de caja de taquilla; su llave foránea
+     * impide borrar la compra mientras exista el registro.
+     *
+     * @return list<array<string, mixed>>
+     */
+    private function detachFromCashRegister(EventosCompras $purchase): array
+    {
+        $records = CajaAperturaCompra::query()->where('pk_evento_compra', $purchase->pk_evento_compra)->get();
+
+        if ($records->isNotEmpty()) {
+            CajaAperturaCompra::query()->whereKey($records->modelKeys())->delete();
+        }
+
+        return $records->toArray();
     }
 
     private function recalculate(EventosCompras $purchase, int $localityId): void

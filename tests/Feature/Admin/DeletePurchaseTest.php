@@ -2,8 +2,12 @@
 
 namespace Tests\Feature\Admin;
 
+use App\Modules\Dashboard\Services\TicketAdministration;
+use App\Modules\Tickets\Models\EventosFuncionesBoletos;
+use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Tests\Support\LegacyCheckoutSchema;
 use Tests\TestCase;
 
@@ -18,6 +22,7 @@ class DeletePurchaseTest extends TestCase
         config(['boxoffice.enforce_menu_privileges' => false]);
         $this->createLegacyCheckoutTables();
         $this->seedSeatMapEvent();
+        $this->createCashRegisterPurchases();
     }
 
     public function test_the_purchase_info_and_deletion_remove_all_its_tickets(): void
@@ -41,6 +46,41 @@ class DeletePurchaseTest extends TestCase
         $this->assertSame(2, DB::table('activity_log')->where('event', 'TICKET_ELIMINADO')->count());
     }
 
+    public function test_box_office_sales_are_removed_from_the_cash_register_before_deleting(): void
+    {
+        $admin = $this->createCustomer(['pk_usuario_tipo' => 1, 'correo' => 'admin@deboleto.mx']);
+        $this->purchase(1, ['A1', 'A2']);
+        $this->purchase(2, ['A3']);
+        DB::table('cajas_aperturas_compras')->insert([
+            ['pk_caja_apertura' => 5, 'pk_evento_compra' => 1],
+            ['pk_caja_apertura' => 5, 'pk_evento_compra' => 2],
+        ]);
+
+        $this->asAdmin($admin)->delete('/dashboard/eventos/folios/1')
+            ->assertRedirect()
+            ->assertSessionHas('success', 'Se ha eliminado la compra 1 con 2 boletos registrados.');
+
+        $this->assertDatabaseMissing('eventos_compras', ['pk_evento_compra' => 1]);
+        $this->assertDatabaseMissing('cajas_aperturas_compras', ['pk_evento_compra' => 1]);
+        $this->assertDatabaseHas('cajas_aperturas_compras', ['pk_evento_compra' => 2]);
+
+        $log = DB::table('activity_log')->where('event', 'COMPRA_ELIMINADA')->first();
+        $this->assertSame(5, json_decode($log->properties, true)['caja'][0]['pk_caja_apertura']);
+    }
+
+    public function test_deleting_the_last_ticket_of_a_box_office_sale_removes_it_from_the_cash_register(): void
+    {
+        $this->purchase(1, ['A1']);
+        DB::table('cajas_aperturas_compras')->insert(['pk_caja_apertura' => 5, 'pk_evento_compra' => 1]);
+        $ticket = EventosFuncionesBoletos::query()->where('pk_evento_compra', 1)->firstOrFail();
+
+        app(TicketAdministration::class)
+            ->delete($ticket, $this->createCustomer(['pk_usuario_tipo' => 1, 'correo' => 'admin@deboleto.mx']));
+
+        $this->assertDatabaseMissing('eventos_compras', ['pk_evento_compra' => 1]);
+        $this->assertDatabaseMissing('cajas_aperturas_compras', ['pk_evento_compra' => 1]);
+    }
+
     public function test_unknown_folios_are_reported(): void
     {
         $admin = $this->createCustomer(['pk_usuario_tipo' => 1, 'correo' => 'admin@deboleto.mx']);
@@ -57,6 +97,17 @@ class DeletePurchaseTest extends TestCase
 
         $this->delete('/dashboard/eventos/folios/1')->assertRedirect();
         $this->assertDatabaseHas('eventos_compras', ['pk_evento_compra' => 1]);
+    }
+
+    private function createCashRegisterPurchases(): void
+    {
+        Schema::create('cajas_aperturas_compras', function (Blueprint $table) {
+            $table->increments('pk_caja_apertura_compra');
+            $table->integer('pk_caja_apertura');
+            $table->integer('pk_evento_compra');
+            $table->integer('creacion_pk_usuario')->nullable();
+            $table->dateTime('creacion_fecha')->nullable();
+        });
     }
 
     private function asAdmin($admin): static
