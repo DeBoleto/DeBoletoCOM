@@ -35,6 +35,21 @@
                     <div class="info-bar-inner">
                         <div class="info-text">
                             <h1 class="event-title">{{ event.name }}</h1>
+                            <p v-if="titlePlace" class="event-meta event-place">
+                                <svg
+                                    width="16"
+                                    height="16"
+                                    viewBox="0 0 24 24"
+                                    fill="none"
+                                    stroke="currentColor"
+                                    stroke-width="2"
+                                    aria-hidden="true"
+                                >
+                                    <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z" />
+                                    <circle cx="12" cy="10" r="3" />
+                                </svg>
+                                <span>{{ titlePlace }}</span>
+                            </p>
                             <p
                                 v-if="formattedMainDate || event.venue"
                                 class="event-meta"
@@ -681,6 +696,10 @@ const canBuy = computed(
 const saleOpen = ref(!props.saleOpening);
 const canBuyNow = computed(() => canBuy.value && saleOpen.value);
 
+const titlePlace = computed(() =>
+    [props.event.venueName, props.event.city].map((part) => (part ?? "").trim()).filter(Boolean).join(", "),
+);
+
 const functionPlace = computed(() => {
     const region = [props.event.city, props.event.state].filter(Boolean).join(", ");
     return [props.event.venueName, region].filter(Boolean).join(" - ");
@@ -1022,6 +1041,10 @@ main {
     gap: var(--space-2);
     font-size: var(--text-base);
     color: var(--color-text-secondary);
+}
+
+.event-place {
+    margin-bottom: var(--space-1);
 }
 
 .event-meta svg {
