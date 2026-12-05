@@ -2,7 +2,9 @@
 
 namespace App\Modules\BoxOffice\Queries;
 
+use App\Modules\BoxOffice\Services\Reports\EventReportBuilder;
 use App\Modules\Events\Models\Eventos;
+use App\Modules\Events\Models\Views\EventoVista;
 use App\Modules\Users\Models\Usuarios;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Collection;
@@ -13,6 +15,8 @@ use Illuminate\Support\Facades\DB;
  */
 class DashboardQuery
 {
+    public function __construct(private readonly EventReportBuilder $reports) {}
+
     /**
      * Eventos visibles en el inicio. Empresarios ven sus eventos (10); el resto
      * de perfiles, excepto vendedores, ve los 5 más recientes.
@@ -44,7 +48,9 @@ class DashboardQuery
     }
 
     /**
-     * Totales vendidos (funciones abiertas) y pagos registrados por evento.
+     * Vendido, pagado y disponible por evento. "Vendido" es la columna Venta
+     * del reporte general sumada en todas las funciones abiertas, así que
+     * aplica sus reglas: solo boletos entregados, sin cortesías ni ocultos.
      *
      * @param  list<int>  $eventIds
      * @return array<int, array{sold: float, paid: float, available: float}>
@@ -55,15 +61,7 @@ class DashboardQuery
             return [];
         }
 
-        $sold = DB::table('eventos_funciones_boletos as b')
-            ->join('eventos_compras as c', 'c.pk_evento_compra', '=', 'b.pk_evento_compra')
-            ->join('eventos_funciones as f', 'f.pk_evento_funcion', '=', 'c.pk_evento_funcion')
-            ->whereIn('c.pk_evento', $eventIds)
-            ->where('b.ocultar', 0)
-            ->where('f.cerrado', 0)
-            ->groupBy('c.pk_evento')
-            ->selectRaw('c.pk_evento as event_id, COALESCE(SUM(b.precio), 0) as total')
-            ->pluck('total', 'event_id');
+        $events = EventoVista::query()->whereKey($eventIds)->get()->keyBy('pk_evento');
 
         $paid = DB::table('gastos')
             ->whereIn('id_evento', $eventIds)
@@ -71,14 +69,17 @@ class DashboardQuery
             ->selectRaw('id_evento as event_id, COALESCE(SUM(monto), 0) as total')
             ->pluck('total', 'event_id');
 
-        return collect($eventIds)->mapWithKeys(function (int $eventId) use ($sold, $paid) {
-            $soldAmount = (float) ($sold[$eventId] ?? 0);
+        return collect($eventIds)->mapWithKeys(function (int $eventId) use ($events, $paid) {
+            $event = $events->get($eventId);
+            $soldAmount = $event === null
+                ? 0.0
+                : round((float) collect($this->reports->general($event))->sum(fn (array $function) => $function['totals']['saleAmount']), 2);
             $paidAmount = (float) ($paid[$eventId] ?? 0);
 
             return [$eventId => [
                 'sold' => $soldAmount,
                 'paid' => $paidAmount,
-                'available' => $soldAmount - $paidAmount,
+                'available' => round($soldAmount - $paidAmount, 2),
             ]];
         })->all();
     }
