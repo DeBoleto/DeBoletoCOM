@@ -74,8 +74,13 @@ return [
     // Horas que tiene el cliente para pagar una transferencia SPEI.
     'transfer_hours' => 6,
 
-    // Minutos que una compra con tarjeta puede esperar la autenticación 3D Secure.
-    'card_payment_minutes' => 30,
+    // Compras con tarjeta esperando pago (estatus 5): la tarea programada las
+    // revisa en OpenPay al cumplir estas horas y solo cierra las que ya se
+    // cobraron; las demás se quedan como están (no se liberan).
+    'card_review_hours' => (int) env('CHECKOUT_CARD_REVIEW_HOURS', 4),
+
+    // Solo entran a esa revisión las compras creadas desde esta fecha.
+    'card_review_since' => env('CHECKOUT_CARD_REVIEW_SINCE', '2026-12-01 00:00:00'),
 
     /*
     |--------------------------------------------------------------------------

@@ -8,5 +8,5 @@ Artisan::command('inspire', function () {
     $this->comment(Inspiring::quote());
 })->purpose('Display an inspiring quote');
 
-Schedule::command('checkout:reconcile')->everyFiveMinutes()->withoutOverlapping();
+Schedule::command('checkout:reconcile')->everyFiveMinutes()->withoutOverlapping()->appendOutputTo(storage_path('logs/checkout-reconcile.log'));
 Schedule::command('checkout:sweep-holds')->everyFifteenSeconds()->withoutOverlapping();

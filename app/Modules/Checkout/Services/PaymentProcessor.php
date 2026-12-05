@@ -119,6 +119,18 @@ class PaymentProcessor
     }
 
     /**
+     * Cierra la compra solo si el cargo ya se cobró; si no, la deja igual.
+     *
+     * @return bool true si esta llamada la marcó como pagada.
+     *
+     * @throws PaymentException cuando no se pudo consultar el cargo.
+     */
+    public function confirmIfPaid(EventosCompras $purchase): bool
+    {
+        return $this->finalizer->markPaid($purchase, $this->gateway->charge((string) $purchase->pk_openpay));
+    }
+
+    /**
      * @return list<array<string, mixed>>
      */
     public function savedCards(Usuarios $customer): array

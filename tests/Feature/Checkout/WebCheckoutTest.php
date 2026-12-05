@@ -473,20 +473,19 @@ class WebCheckoutTest extends TestCase
         $this->assertSame(PurchaseStatus::Paid, $purchase->fresh()->status());
     }
 
-    public function test_reconcile_command_releases_abandoned_payments(): void
+    public function test_reconcile_command_keeps_unpaid_card_payments(): void
     {
+        config(['checkout.card_review_since' => '2000-01-01 00:00:00']);
         $this->actingAs($this->createCustomer(), 'customer')->post('/compra/10/seleccion', $this->selection());
         $this->post('/compra/10/pago', $this->cardPayment(), ['X-Inertia' => 'true']);
         $purchase = EventosCompras::query()->sole();
+        $tickets = EventosFuncionesBoletos::query()->count();
+
+        DB::table('eventos_compras')->update(['creacion_fecha' => Carbon::now('America/Mexico_City')->subHours(5)]);
 
         $this->artisan('checkout:reconcile')->assertSuccessful();
         $this->assertSame(PurchaseStatus::AwaitingPayment, $purchase->fresh()->status());
-
-        DB::table('eventos_compras')->update(['creacion_fecha' => Carbon::now('America/Mexico_City')->subHour()]);
-
-        $this->artisan('checkout:reconcile')->assertSuccessful();
-        $this->assertSame(PurchaseStatus::Rejected, $purchase->fresh()->status());
-        $this->assertSame(0, EventosFuncionesBoletos::query()->count());
+        $this->assertSame($tickets, EventosFuncionesBoletos::query()->count());
     }
 
     public function test_whole_tables_are_chosen_as_a_table_and_issued_per_chair(): void
