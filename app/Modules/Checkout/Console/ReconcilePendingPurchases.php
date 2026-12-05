@@ -52,6 +52,8 @@ class ReconcilePendingPurchases extends Command
         $since = Carbon::parse((string) config('checkout.card_review_since'), LegacyModel::legacyTimezone());
         $dueBefore = $now->copy()->subHours((int) config('checkout.card_review_hours'));
         $counts = ['paid' => 0, 'unchanged' => 0, 'errors' => 0];
+        $toReview = $this->cardPayments($since)->where('creacion_fecha', '<', $dueBefore)->count();
+        $this->info("Compras con tarjeta por revisar: {$toReview}");
 
         $this->cardPayments($since)
             ->where('creacion_fecha', '<', $dueBefore)
@@ -78,7 +80,7 @@ class ReconcilePendingPurchases extends Command
         $this->info("Compras con tarjeta que no se pudieron consultar: {$counts['errors']}");
         $this->info("Compras con tarjeta que aún no cumplen {$this->hours()} horas: {$waiting}");
 
-        Log::info('Revisión de compras con tarjeta en espera de pago', $counts + ['waiting' => $waiting]);
+        Log::info('Revisión de compras con tarjeta en espera de pago', ['to_review' => $toReview] + $counts + ['waiting' => $waiting]);
     }
 
     private function releaseExpiredTransfers(PaymentProcessor $payments, PurchaseFinalizer $finalizer, Carbon $now): void

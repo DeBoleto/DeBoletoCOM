@@ -59,6 +59,7 @@ class ReconcileCardPaymentsTest extends TestCase
         $beforeCutoff = $this->purchase('2026-11-30 22:00:00', ChargeStatus::Completed);
 
         $this->artisan('checkout:reconcile')
+            ->expectsOutput('Compras con tarjeta por revisar: 3')
             ->expectsOutput('Compras con tarjeta marcadas como pagadas: 1')
             ->expectsOutput('Compras con tarjeta que se quedaron igual: 2')
             ->expectsOutput('Compras con tarjeta que no se pudieron consultar: 0')
@@ -75,6 +76,7 @@ class ReconcileCardPaymentsTest extends TestCase
         Carbon::setTestNow(Carbon::parse('2026-12-05 15:00:00', 'America/Mexico_City'));
 
         $this->artisan('checkout:reconcile')
+            ->expectsOutput('Compras con tarjeta por revisar: 3')
             ->expectsOutput('Compras con tarjeta marcadas como pagadas: 1')
             ->expectsOutput('Compras con tarjeta que se quedaron igual: 2')
             ->expectsOutput('Compras con tarjeta que aún no cumplen 4 horas: 0')
