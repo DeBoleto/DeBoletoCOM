@@ -46,6 +46,7 @@
                         <td class="px-4 py-2.5"><span class="block max-w-52 truncate">{{ ticket.buyer }}</span><span class="tabular text-xs text-bo-muted">{{ ticket.date }}</span></td>
                         <td class="px-4 py-2.5">
                             <div class="flex justify-end gap-1">
+                                <Link :href="route('admin.tickets.relocate.tickets', { evento: event.id, compra: ticket.purchase, boleto: ticket.id })" class="rounded-lg px-2.5 py-1.5 font-medium hover:bg-bo-paper">Reubicar</Link>
                                 <button v-if="ticket.printed" type="button" class="rounded-lg px-2.5 py-1.5 font-medium hover:bg-bo-paper" @click="unlock(ticket)">Desbloquear</button>
                                 <button type="button" class="rounded-lg px-2.5 py-1.5 font-medium text-bo-sold hover:bg-bo-sold-soft" @click="remove(ticket)">Eliminar</button>
                             </div>

@@ -61,6 +61,7 @@
                     :function-id="functionId"
                     :stage-route="stageRoute"
                     :show-prices="showPrices"
+                    :max-tickets="maxTickets"
                     @change="pick = $event"
                 />
             </div>
@@ -81,7 +82,7 @@
                     >
                         {{ form.processing ? "Validando…" : submitLabel }}
                     </button>
-                    <Link :href="route(cancelRoute)" class="mt-2 block w-full rounded-lg px-4 py-2 text-center text-sm font-medium text-bo-slate hover:text-bo-ink">
+                    <Link :href="route(cancelRoute, cancelParams)" class="mt-2 block w-full rounded-lg px-4 py-2 text-center text-sm font-medium text-bo-slate hover:text-bo-ink">
                         Cancelar
                     </Link>
                 </div>
@@ -110,6 +111,8 @@ const props = defineProps({
     showPrices: { type: Boolean, default: true },
     paymentTypes: { type: Array, default: () => [] },
     note: { type: String, default: "" },
+    maxTickets: { type: Number, default: 50 },
+    cancelParams: { type: Object, default: undefined },
 });
 
 const picker = ref(null);

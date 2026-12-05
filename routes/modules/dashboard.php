@@ -16,6 +16,7 @@ use App\Modules\Dashboard\Http\Controllers\HomeController;
 use App\Modules\Dashboard\Http\Controllers\PurchasesController;
 use App\Modules\Dashboard\Http\Controllers\RefundsController;
 use App\Modules\Dashboard\Http\Controllers\StaffController;
+use App\Modules\Dashboard\Http\Controllers\TicketRelocationController;
 use App\Modules\Dashboard\Http\Controllers\TicketsController;
 use App\Modules\Dashboard\Http\Controllers\UserAccessController;
 use App\Modules\Dashboard\Http\Controllers\UserDocumentsController;
@@ -58,6 +59,19 @@ Route::middleware(['web', ShareBoxOfficeData::class.':admin'])
                     Route::get('excel', 'export')->name('export');
                     Route::delete('{boleto}', 'destroy')->whereNumber('boleto')->name('destroy');
                     Route::post('{boleto}/desbloquear', 'unlock')->whereNumber('boleto')->name('unlock');
+                });
+                Route::prefix('eventos/{evento}/boletos/reubicar')->whereNumber('evento')->name('tickets.relocate.')->group(function () {
+                    Route::controller(TicketRelocationController::class)->group(function () {
+                        Route::get('folio/{compra}', 'tickets')->whereNumber('compra')->name('tickets');
+                        Route::post('folio/{compra}', 'storeTickets')->whereNumber('compra')->name('tickets.store');
+                        Route::get('asientos', 'seats')->name('seats');
+                        Route::post('asientos', 'storeSeats')->name('seats.store');
+                        Route::get('confirmar', 'confirm')->name('confirm');
+                        Route::post('confirmar', 'store')->name('store');
+                    });
+                    Route::get('asientos/seccion', StageInfoController::class)->name('stage');
+                    Route::get('asientos/mapa', StageVenueController::class)->name('venue');
+                    Route::post('asientos/apartar', StageHoldController::class)->middleware('throttle:120,1')->name('hold');
                 });
                 Route::post('eventos/{evento}/bloqueos-olmecas', [TicketsController::class, 'olmecas'])->whereNumber('evento')->name('events.olmecas');
                 Route::get('eventos/boletos-por-fecha', [TicketsController::class, 'exportByDate'])->name('tickets.by-date');
