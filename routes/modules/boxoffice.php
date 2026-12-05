@@ -125,6 +125,9 @@ Route::middleware(['web', ShareBoxOfficeData::class])
                         Route::post('confirmar', 'store')->name('store');
                         Route::get('listo', 'done')->name('done');
                         Route::get('imprimir', 'print')->name('print');
+                        Route::get('digital', 'digital')->name('digital');
+                        Route::get('zip', 'zip')->name('zip');
+                        Route::post('whatsapp', 'whatsapp')->middleware('throttle:10,1')->name('whatsapp');
                         Route::post('finalizar', 'finish')->name('finish');
                     });
                 });

@@ -6,9 +6,10 @@ use App\Http\Controllers\Controller;
 use App\Modules\BoxOffice\Exceptions\SeatsUnavailableException;
 use App\Modules\BoxOffice\Http\Requests\CreateCourtesiesRequest;
 use App\Modules\BoxOffice\Http\Requests\PickSeatsRequest;
+use App\Modules\BoxOffice\Http\Requests\SendWhatsAppRequest;
 use App\Modules\BoxOffice\Policies\BoxOfficeAbilities;
-use App\Modules\BoxOffice\Services\Checkout\CheckoutState;
 use App\Modules\BoxOffice\Services\Checkout\BoxOfficeSeatHolds;
+use App\Modules\BoxOffice\Services\Checkout\CheckoutState;
 use App\Modules\BoxOffice\Services\Checkout\CheckoutStore;
 use App\Modules\BoxOffice\Services\Checkout\ConfirmationGuard;
 use App\Modules\BoxOffice\Services\Checkout\PurchaseService;
@@ -16,6 +17,7 @@ use App\Modules\BoxOffice\Services\Checkout\SaleCatalog;
 use App\Modules\BoxOffice\Services\Checkout\SeatPickerProps;
 use App\Modules\BoxOffice\Services\Checkout\SeatSelectionResolver;
 use App\Modules\BoxOffice\Services\Checkout\TicketLine;
+use App\Modules\BoxOffice\Services\Delivery\WhatsAppTicketSender;
 use App\Modules\BoxOffice\Services\Printing\TicketPrintService;
 use App\Modules\BoxOffice\Support\EventImage;
 use App\Modules\Events\Models\Eventos;
@@ -25,6 +27,7 @@ use App\Modules\Events\Models\Views\UsuarioEventoVista;
 use App\Modules\Orders\Enums\PaymentType;
 use App\Modules\Orders\Models\EventosCompras;
 use Illuminate\Contracts\View\View;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
@@ -32,9 +35,12 @@ use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
+use RuntimeException;
+use Symfony\Component\HttpFoundation\Response as HttpResponse;
 
 /**
- * Creación de cortesías: evento → función y asientos → confirmación → impresión.
+ * Creación de cortesías: evento → función y asientos → confirmación →
+ * entrega (impresión, PDF, ZIP con un PDF por boleto o WhatsApp).
  */
 class CourtesyCheckoutController extends Controller
 {
@@ -194,6 +200,9 @@ class CourtesyCheckoutController extends Controller
             'purchaseId' => $state->purchaseId,
             'tickets' => count($state->lines),
             'printRoute' => $this->routeName('print'),
+            'digitalRoute' => $this->routeName('digital'),
+            'zipRoute' => $this->routeName('zip'),
+            'whatsappRoute' => $this->routeName('whatsapp'),
             'formats' => $printing->catalog(),
             'defaultFormat' => $event->pk_boleto_formato_tipo,
             'finishRoute' => $this->routeName('finish'),
@@ -212,6 +221,27 @@ class CourtesyCheckoutController extends Controller
         return $printing->printCourtesies($tickets, $request->user(), $format);
     }
 
+    public function digital(Request $request, TicketPrintService $printing, int $evento): HttpResponse
+    {
+        return $printing->digitalPdf($this->createdPurchase($evento), $request->user());
+    }
+
+    public function zip(Request $request, TicketPrintService $printing, int $evento): HttpResponse
+    {
+        return $printing->digitalZip($this->createdPurchase($evento), $request->user());
+    }
+
+    public function whatsapp(SendWhatsAppRequest $request, WhatsAppTicketSender $sender, int $evento): JsonResponse
+    {
+        try {
+            $sender->send($this->createdPurchase($evento), $request->validated('telefono'), $request->user());
+        } catch (RuntimeException $exception) {
+            return response()->json(['message' => $exception->getMessage()], 422);
+        }
+
+        return response()->json(['message' => 'Las cortesías se enviaron por WhatsApp.']);
+    }
+
     public function finish(int $evento): RedirectResponse
     {
         $this->store->forget($evento);
@@ -228,6 +258,15 @@ class CourtesyCheckoutController extends Controller
         $prefix = request()->routeIs('admin.*') ? 'admin.events.courtesies.' : 'boxoffice.courtesies.create.';
 
         return $prefix.$name;
+    }
+
+    private function createdPurchase(int $evento): EventosCompras
+    {
+        $this->event($evento);
+        $state = $this->store->get($evento);
+        abort_unless($state?->isPurchased(), 404);
+
+        return EventosCompras::query()->findOrFail($state->purchaseId);
     }
 
     private function event(int $eventId): EventoVista

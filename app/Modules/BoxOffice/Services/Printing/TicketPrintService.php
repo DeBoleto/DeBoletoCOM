@@ -20,6 +20,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Symfony\Component\HttpFoundation\Response;
+use ZipStream\ZipStream;
 
 class TicketPrintService
 {
@@ -75,12 +76,62 @@ class TicketPrintService
      */
     public function classicDigitalDocument(EventosCompras $purchase, string $strategy = TicketPresenter::DIGITAL): DomPdf
     {
+        return $this->classicPdf($this->classicDigitalData($purchase, $strategy));
+    }
+
+    /**
+     * Un PDF digital por boleto, comprimidos en un ZIP. Marca los boletos
+     * como entregados.
+     */
+    public function digitalZip(EventosCompras $purchase, Usuarios $user): Response
+    {
+        $data = $this->classicDigitalData($purchase, TicketPresenter::DIGITAL);
+        $stream = fopen('php://temp', 'r+b');
+        $zip = new ZipStream(outputStream: $stream, sendHttpHeaders: false, defaultEnableZeroHeader: false);
+
+        foreach ($data['boletos'] as $index => $ticket) {
+            $zip->addFile(
+                fileName: $this->ticketFileName($purchase, $ticket, $index),
+                data: $this->classicPdf(['boletos' => [$ticket]] + $data)->output(),
+            );
+        }
+
+        $zip->finish();
+        rewind($stream);
+        $content = (string) stream_get_contents($stream);
+        fclose($stream);
+
+        $this->markDelivered($purchase->boletos(), $user, printed: false);
+        $this->recordDelivery([$purchase->pk_evento_compra], DeliveryMethod::Digital, $user);
+
+        return response($content, 200, [
+            'Content-Type' => 'application/zip',
+            'Content-Disposition' => 'attachment; filename="compra-'.$purchase->pk_evento_compra.'-boletos.zip"',
+        ]);
+    }
+
+    /**
+     * @param  array<string, mixed>  $ticket
+     */
+    private function ticketFileName(EventosCompras $purchase, array $ticket, int $index): string
+    {
+        $seat = (string) ($ticket['asiento'] ?? '');
+        $seat = $seat === '' || str_starts_with($seat, 'NA_NA') ? '' : '-'.preg_replace('/[^A-Za-z0-9_-]+/', '', $seat);
+
+        return sprintf('compra-%d-boleto-%02d%s.pdf', $purchase->pk_evento_compra, $index + 1, $seat);
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function classicDigitalData(EventosCompras $purchase, string $strategy): array
+    {
         $data = $this->presenter->forPurchase($purchase, $strategy);
         $event = $data['evento'];
         $settings = (array) config('boxoffice.digital_pdf');
         $fullPass = (int) $event->pk_evento_tipo === (int) $settings['fullpass_type'];
 
-        return Pdf::loadView('boxoffice.pdf.digital-ticket-classic', $data + [
+        return $data + [
             'logo' => $this->imageDataUri($fullPass ? 'images/logo_full.png' : 'images/logo-boleto.png'),
             'color' => $fullPass
                 ? $settings['fullpass_color']
@@ -90,7 +141,17 @@ class TicketPrintService
                 ->filter(fn (array $sponsor) => $sponsor['image'] !== null)
                 ->values()
                 ->all(),
-        ])->setOption('isFontSubsettingEnabled', true)->setPaper('letter');
+        ];
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     */
+    private function classicPdf(array $data): DomPdf
+    {
+        return Pdf::loadView('boxoffice.pdf.digital-ticket-classic', $data)
+            ->setOption('isFontSubsettingEnabled', true)
+            ->setPaper('letter');
     }
 
     private function imageDataUri(string $path): ?string
