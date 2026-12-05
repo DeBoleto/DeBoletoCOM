@@ -253,6 +253,7 @@ Route::get('/evento/{slug}', function ($slug) use ($getData, $imageUrl) {
     $sidebarRaw = $sidebarData ? json_decode($sidebarData, true) : [];
 
     $sliderImage = null;
+    $venue = trim((string) ($currentEvent['escenario'] ?? ''));
 
     if (is_array($sidebarRaw)) {
         foreach ($sidebarRaw as $candidate) {
@@ -262,6 +263,7 @@ Route::get('/evento/{slug}', function ($slug) use ($getData, $imageUrl) {
                 $sliderImage = ! empty($candidate['imagen'])
                     ? $imageUrl($candidate['imagen'], true)
                     : null;
+                $venue = $venue !== '' ? $venue : trim((string) ($candidate['escenario'] ?? ''));
                 break;
             }
         }
@@ -374,6 +376,7 @@ Route::get('/evento/{slug}', function ($slug) use ($getData, $imageUrl) {
         'sliderImage' => $sliderImage,
         'hasPromotion' => $event['tiene_promocion'],
         'ventaWeb' => $event['ventaWeb'],
+        'venue' => $venue,
         'venueName' => $event['lugar'] ?? '',
         'latitude' => $event['latitud'] ?? null,
         'longitude' => $event['longitud'] ?? null,

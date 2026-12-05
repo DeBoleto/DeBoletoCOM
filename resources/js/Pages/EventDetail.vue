@@ -51,7 +51,7 @@
                                 <span>{{ titlePlace }}</span>
                             </p>
                             <p
-                                v-if="formattedMainDate || event.venue"
+                                v-if="formattedMainDate"
                                 class="event-meta"
                             >
                                 <template v-if="formattedMainDate">
@@ -696,9 +696,10 @@ const canBuy = computed(
 const saleOpen = ref(!props.saleOpening);
 const canBuyNow = computed(() => canBuy.value && saleOpen.value);
 
-const titlePlace = computed(() =>
-    [props.event.venueName, props.event.city].map((part) => (part ?? "").trim()).filter(Boolean).join(", "),
-);
+const titlePlace = computed(() => {
+    const parts = [props.event.venue, props.event.venueName, props.event.city].map((part) => (part ?? "").trim()).filter(Boolean);
+    return parts.filter((part, index) => parts.findIndex((other) => other.toLocaleLowerCase("es") === part.toLocaleLowerCase("es")) === index).join(", ");
+});
 
 const functionPlace = computed(() => {
     const region = [props.event.city, props.event.state].filter(Boolean).join(", ");
