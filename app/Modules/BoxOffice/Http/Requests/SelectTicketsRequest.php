@@ -30,6 +30,7 @@ class SelectTicketsRequest extends FormRequest
             'tipo_pago' => ['required', 'integer', Rule::in(array_map(fn (PaymentType $type) => $type->value, PaymentType::boxOffice()))],
             'promocion' => ['boolean'],
             'descuento' => ['nullable', 'integer', Rule::in(config('boxoffice.allowed_discounts'))],
+            'codigo' => ['nullable', 'string', 'max:50', 'prohibits:descuento'],
         ];
 
         if ($this->isRace()) {
@@ -107,12 +108,18 @@ class SelectTicketsRequest extends FormRequest
         ];
     }
 
+    public function messages(): array
+    {
+        return ['codigo.prohibits' => 'El código promocional no se combina con el descuento manual. Quita uno de los dos.'];
+    }
+
     public function attributes(): array
     {
         return [
             'funcion' => 'función',
             'tipo_pago' => 'forma de pago',
             'descuento' => 'descuento',
+            'codigo' => 'código promocional',
             'localidad' => 'localidad',
             'seccion' => 'sección',
             'asientos' => 'asientos',
@@ -132,6 +139,13 @@ class SelectTicketsRequest extends FormRequest
         $discount = $this->validated('descuento');
 
         return $discount === null ? null : (int) $discount;
+    }
+
+    public function couponCode(): ?string
+    {
+        $code = trim((string) $this->validated('codigo'));
+
+        return $code === '' ? null : $code;
     }
 
     public function sellsByQuantity(): bool

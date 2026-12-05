@@ -8,6 +8,7 @@ use App\Modules\BoxOffice\Http\Requests\ConfirmSaleRequest;
 use App\Modules\BoxOffice\Http\Requests\SelectTicketsRequest;
 use App\Modules\BoxOffice\Policies\BoxOfficeAbilities;
 use App\Modules\BoxOffice\Services\CashRegister\CashRegister;
+use App\Modules\BoxOffice\Services\Checkout\BoxOfficeCoupon;
 use App\Modules\BoxOffice\Services\Checkout\BoxOfficeSeatHolds;
 use App\Modules\BoxOffice\Services\Checkout\CheckoutState;
 use App\Modules\BoxOffice\Services\Checkout\CheckoutStore;
@@ -20,6 +21,7 @@ use App\Modules\BoxOffice\Services\Checkout\TicketLine;
 use App\Modules\BoxOffice\Services\Checkout\TicketPricing;
 use App\Modules\BoxOffice\Services\Customers\PurchaseCustomer;
 use App\Modules\BoxOffice\Support\EventImage;
+use App\Modules\Checkout\Exceptions\CheckoutException;
 use App\Modules\Checkout\Services\RaceRegistration;
 use App\Modules\Events\Models\Eventos;
 use App\Modules\Events\Models\EventosLocalidades;
@@ -104,6 +106,7 @@ class CheckoutController extends Controller
                 'functionId' => $state->functionId,
                 'paymentType' => $state->paymentType->value,
                 'discount' => $state->discount,
+                'coupon' => $state->coupon['code'] ?? null,
             ] : null,
             'payment' => $state && ! $state->isPurchased() && $request->session()->get(self::OPEN_PAYMENT)
                 ? $this->paymentSummary($event, $state)
@@ -111,7 +114,7 @@ class CheckoutController extends Controller
         ]);
     }
 
-    public function storeSelection(SelectTicketsRequest $request, TicketPricing $pricing, SeatSelectionResolver $seats, int $evento): RedirectResponse
+    public function storeSelection(SelectTicketsRequest $request, TicketPricing $pricing, SeatSelectionResolver $seats, BoxOfficeCoupon $coupons, int $evento): RedirectResponse
     {
         $event = $this->sellableEvent($evento);
         $functionId = (int) $request->validated('funcion');
@@ -129,6 +132,14 @@ class CheckoutController extends Controller
             $request->sellsByQuantity() => $this->quantitiesState($request, $pricing, $event, $functionId, (array) $request->validated('cantidades')),
             default => $this->seatMapState($request, $pricing, $seats, $event, $functionId),
         };
+
+        if ($code = $request->couponCode()) {
+            try {
+                $state = $coupons->apply($state, $code);
+            } catch (CheckoutException $exception) {
+                throw ValidationException::withMessages(['codigo' => $exception->getMessage()]);
+            }
+        }
 
         $this->store->put($state);
 
@@ -252,6 +263,7 @@ class CheckoutController extends Controller
             'paymentType' => ['value' => $state->paymentType->value, 'label' => $state->paymentType->label()],
             'promotionText' => $state->promotionText,
             'discount' => $state->discount,
+            'coupon' => $state->coupon,
             'confirmToken' => (string) Str::uuid(),
             'lines' => array_map(fn (TicketLine $line, int $index) => [
                 'label' => $names[$index] ?? ($line->isGeneralAdmission() ? 'Boleto '.($index + 1) : $line->seat),

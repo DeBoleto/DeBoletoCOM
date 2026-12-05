@@ -13,6 +13,7 @@ final class CheckoutState
      * @param  list<TicketLine>  $lines
      * @param  array<int, int|null>  $capacities  Cupo de cada sección del mapa por localidad cuando la compra abarca varias zonas.
      * @param  list<array{locality_id: int, answers: list<array{question_id: int, option_id: int|null, value: string}>}>  $participants  Participantes de una carrera (ver RaceRegistration).
+     * @param  array{id: int, code: string, description: string, discount: float}|null  $coupon  Código promocional aplicado.
      */
     public function __construct(
         public readonly int $eventId,
@@ -28,6 +29,7 @@ final class CheckoutState
         public readonly ?int $purchaseId = null,
         public readonly array $capacities = [],
         public readonly array $participants = [],
+        public readonly ?array $coupon = null,
     ) {}
 
     public function withPurchase(int $purchaseId): self
@@ -35,7 +37,19 @@ final class CheckoutState
         return new self(
             $this->eventId, $this->functionId, $this->paymentType, $this->lines, $this->localityId,
             $this->sectionId, $this->capacity, $this->promotion, $this->discount, $this->promotionText, $purchaseId,
-            $this->capacities, $this->participants,
+            $this->capacities, $this->participants, $this->coupon,
+        );
+    }
+
+    /**
+     * @param  list<TicketLine>  $lines  Boletos con el descuento del código ya repartido.
+     */
+    public function withCoupon(array $lines, array $coupon): self
+    {
+        return new self(
+            $this->eventId, $this->functionId, $this->paymentType, $lines, $this->localityId,
+            $this->sectionId, $this->capacity, $this->promotion, $this->discount, $this->promotionText, $this->purchaseId,
+            $this->capacities, $this->participants, $coupon,
         );
     }
 
@@ -107,6 +121,7 @@ final class CheckoutState
             'purchase_id' => $this->purchaseId,
             'capacities' => $this->capacities,
             'participants' => $this->participants,
+            'coupon' => $this->coupon,
         ];
     }
 
@@ -126,6 +141,7 @@ final class CheckoutState
             $data['purchase_id'] ?? null,
             array_map(fn ($capacity) => $capacity === null ? null : (int) $capacity, (array) ($data['capacities'] ?? [])),
             (array) ($data['participants'] ?? []),
+            isset($data['coupon']) && is_array($data['coupon']) ? $data['coupon'] : null,
         );
     }
 }

@@ -84,6 +84,13 @@ class PurchaseService
                 (float) $localCommission,
             );
 
+            if ($state->coupon !== null) {
+                $purchase->forceFill([
+                    'pk_evento_codigo' => $state->coupon['id'],
+                    'total_descuento' => $state->coupon['discount'],
+                ])->save();
+            }
+
             DB::afterCommit(fn () => $this->holds->releaseAll());
             $this->updates->changed($state->functionId);
 

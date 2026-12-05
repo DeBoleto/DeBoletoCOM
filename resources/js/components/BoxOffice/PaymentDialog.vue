@@ -57,7 +57,11 @@
                 <dl class="tabular space-y-1.5 px-6 py-5 text-sm">
                     <div class="flex justify-between">
                         <dt class="text-bo-slate">Subtotal</dt>
-                        <dd>{{ money(totals.subtotal) }}</dd>
+                        <dd>{{ money(totals.subtotal + (payment.coupon?.discount ?? 0)) }}</dd>
+                    </div>
+                    <div v-if="payment.coupon" class="flex justify-between gap-3 text-bo-green-dark">
+                        <dt>Código {{ payment.coupon.code }} ({{ payment.coupon.description }})</dt>
+                        <dd class="shrink-0">−{{ money(payment.coupon.discount) }}</dd>
                     </div>
                     <div class="flex justify-between">
                         <dt class="text-bo-slate">Cargo por servicio</dt>

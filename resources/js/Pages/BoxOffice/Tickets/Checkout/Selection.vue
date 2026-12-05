@@ -159,12 +159,33 @@
                             <span class="mb-1.5 block">Descuento</span>
                             <select
                                 v-model="discount"
-                                class="rounded-lg border-bo-line py-2 pr-9 text-sm focus:border-bo-green focus:ring-bo-green"
+                                :disabled="!!couponCode.trim()"
+                                class="rounded-lg border-bo-line py-2 pr-9 text-sm focus:border-bo-green focus:ring-bo-green disabled:bg-bo-paper disabled:text-bo-muted"
                             >
                                 <option :value="null">Sin descuento</option>
                                 <option v-for="value in discounts" :key="value" :value="value">{{ value }} %</option>
                             </select>
                         </label>
+                    </div>
+
+                    <div class="mt-4 border-t border-bo-line pt-4">
+                        <label for="coupon" class="mb-1.5 block text-sm font-medium">Código promocional</label>
+                        <input
+                            id="coupon"
+                            v-model="couponCode"
+                            type="text"
+                            maxlength="50"
+                            autocomplete="off"
+                            :disabled="!!discount"
+                            placeholder="Ej. PROMO10"
+                            class="block w-full rounded-lg border-bo-line text-sm uppercase placeholder:normal-case focus:border-bo-green focus:ring-bo-green disabled:bg-bo-paper"
+                            :aria-invalid="!!form.errors.codigo"
+                            aria-describedby="coupon-help"
+                        />
+                        <p v-if="form.errors.codigo" class="mt-1 text-sm text-bo-sold" role="alert">{{ form.errors.codigo }}</p>
+                        <p v-else id="coupon-help" class="mt-1 text-xs text-bo-slate">
+                            {{ discount ? "No se combina con el descuento manual." : "Se valida al cobrar y se descuenta después de la promoción." }}
+                        </p>
                     </div>
                 </section>
 
@@ -284,6 +305,7 @@ const paymentDialog = ref(null);
 const functionId = ref(props.previous?.functionId ?? (props.functions.length === 1 ? props.functions[0].id : null));
 const paymentType = ref(props.previous?.paymentType ?? props.paymentTypes[0]?.value);
 const discount = ref(props.previous?.discount ?? null);
+const couponCode = ref(props.previous?.coupon ?? "");
 const promotion = ref(false);
 const quantities = reactive(Object.fromEntries(props.localities.map((locality) => [locality.id, 0])));
 const picks = ref([]);
@@ -496,6 +518,7 @@ function submit() {
         tipo_pago: paymentType.value,
         promocion: promotion.value,
         descuento: discount.value,
+        codigo: couponCode.value.trim() || null,
     };
 
     const payload = props.race
