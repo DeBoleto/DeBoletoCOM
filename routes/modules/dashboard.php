@@ -63,15 +63,15 @@ Route::middleware(['web', ShareBoxOfficeData::class.':admin'])
                 Route::prefix('eventos/{evento}/boletos/reubicar')->whereNumber('evento')->name('tickets.relocate.')->group(function () {
                     Route::controller(TicketRelocationController::class)->group(function () {
                         Route::get('folio/{compra}', 'tickets')->whereNumber('compra')->name('tickets');
-                        Route::post('folio/{compra}', 'storeTickets')->whereNumber('compra')->name('tickets.store');
-                        Route::get('asientos', 'seats')->name('seats');
-                        Route::post('asientos', 'storeSeats')->name('seats.store');
-                        Route::get('confirmar', 'confirm')->name('confirm');
-                        Route::post('confirmar', 'store')->name('store');
+                        Route::post('folio/{compra}', 'storeTickets')->whereNumber('compra')->block(10, 10)->name('tickets.store');
+                        Route::get('asientos', 'seats')->block(10, 10)->name('seats');
+                        Route::post('asientos', 'storeSeats')->block(10, 10)->name('seats.store');
+                        Route::get('confirmar', 'confirm')->block(10, 10)->name('confirm');
+                        Route::post('confirmar', 'store')->block(10, 10)->name('store');
                     });
-                    Route::get('asientos/seccion', StageInfoController::class)->name('stage');
-                    Route::get('asientos/mapa', StageVenueController::class)->name('venue');
-                    Route::post('asientos/apartar', StageHoldController::class)->middleware('throttle:120,1')->name('hold');
+                    Route::get('asientos/seccion', StageInfoController::class)->block(10, 10)->name('stage');
+                    Route::get('asientos/mapa', StageVenueController::class)->block(10, 10)->name('venue');
+                    Route::post('asientos/apartar', StageHoldController::class)->middleware('throttle:120,1')->block(10, 10)->name('hold');
                 });
                 Route::post('eventos/{evento}/bloqueos-olmecas', [TicketsController::class, 'olmecas'])->whereNumber('evento')->name('events.olmecas');
                 Route::get('eventos/boletos-por-fecha', [TicketsController::class, 'exportByDate'])->name('tickets.by-date');
@@ -97,19 +97,19 @@ Route::middleware(['web', ShareBoxOfficeData::class.':admin'])
                     Route::get('/', 'events')->name('index');
 
                     Route::prefix('{evento}')->whereNumber('evento')->group(function () {
-                        Route::get('/', 'selection')->name('selection');
-                        Route::post('/', 'storeSelection')->name('selection.store');
-                        Route::get('asientos', StageInfoController::class)->name('stage');
-                        Route::get('asientos/mapa', StageVenueController::class)->name('venue');
-                        Route::post('asientos/apartar', StageHoldController::class)->middleware('throttle:120,1')->name('hold');
-                        Route::get('confirmar', 'confirm')->name('confirm');
-                        Route::post('confirmar', 'store')->name('store');
-                        Route::get('listo', 'done')->name('done');
+                        Route::get('/', 'selection')->block(10, 10)->name('selection');
+                        Route::post('/', 'storeSelection')->block(10, 10)->name('selection.store');
+                        Route::get('asientos', StageInfoController::class)->block(10, 10)->name('stage');
+                        Route::get('asientos/mapa', StageVenueController::class)->block(10, 10)->name('venue');
+                        Route::post('asientos/apartar', StageHoldController::class)->middleware('throttle:120,1')->block(10, 10)->name('hold');
+                        Route::get('confirmar', 'confirm')->block(10, 10)->name('confirm');
+                        Route::post('confirmar', 'store')->block(10, 10)->name('store');
+                        Route::get('listo', 'done')->block(10, 10)->name('done');
                         Route::get('imprimir', 'print')->name('print');
                         Route::get('digital', 'digital')->name('digital');
                         Route::get('zip', 'zip')->name('zip');
                         Route::post('whatsapp', 'whatsapp')->middleware('throttle:10,1')->name('whatsapp');
-                        Route::post('finalizar', 'finish')->name('finish');
+                        Route::post('finalizar', 'finish')->block(10, 10)->name('finish');
                     });
                 });
             });

@@ -48,7 +48,7 @@ class CourtesyCheckoutController extends Controller
 
     public function __construct(CheckoutStore $store, private readonly SaleCatalog $catalog, private readonly BoxOfficeSeatHolds $holds)
     {
-        $this->store = $store->for('courtesy');
+        $this->store = $store->for(request()->routeIs('admin.*') ? 'admin.courtesy' : 'courtesy');
     }
 
     public function events(Request $request): Response

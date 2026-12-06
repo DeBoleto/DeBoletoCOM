@@ -77,10 +77,10 @@
                     <button
                         type="button"
                         class="mt-5 w-full rounded-lg bg-bo-green px-4 py-3 font-semibold text-white hover:bg-bo-green-dark disabled:cursor-not-allowed disabled:opacity-50"
-                        :disabled="!functionId || !count || form.processing"
+                        :disabled="!functionId || !count || form.processing || settling"
                         @click="submit"
                     >
-                        {{ form.processing ? "Validando…" : submitLabel }}
+                        {{ form.processing || settling ? "Validando…" : submitLabel }}
                     </button>
                     <Link :href="route(cancelRoute, cancelParams)" class="mt-2 block w-full rounded-lg px-4 py-2 text-center text-sm font-medium text-bo-slate hover:text-bo-ink">
                         Cancelar
@@ -120,12 +120,19 @@ const functionId = ref(props.functions.length === 1 ? props.functions[0].id : nu
 const paymentType = ref(props.paymentTypes[0]?.value ?? null);
 const pick = ref({ localityId: null, sectionId: null, generalAdmission: false, seats: [], quantity: 0, price: 0 });
 const form = useForm({});
+const settling = ref(false);
 
 const count = computed(() => (pick.value.generalAdmission ? pick.value.quantity : pick.value.seats.length));
 const localityName = computed(() => props.localities.find((locality) => locality.id === pick.value.localityId)?.name ?? null);
 const errorList = computed(() => Object.values(form.errors));
 
-function submit() {
+async function submit() {
+    if (settling.value || form.processing) return;
+
+    settling.value = true;
+    await picker.value?.settle();
+    settling.value = false;
+
     form
         .transform(() => ({
             funcion: functionId.value,
@@ -135,6 +142,6 @@ function submit() {
             asientos: pick.value.seats,
             cantidad: pick.value.generalAdmission ? pick.value.quantity : null,
         }))
-        .post(route(props.submitRoute, props.event.id), { preserveScroll: true });
+        .post(route(props.submitRoute, props.event.id), { preserveScroll: true, onFinish: () => picker.value?.resume() });
 }
 </script>

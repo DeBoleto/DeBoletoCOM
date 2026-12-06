@@ -200,6 +200,16 @@ const REFRESH_MS = realtimeEnabled ? 60000 : 20000;
 let requestId = 0;
 let venueRequest = 0;
 let refreshId;
+let paused = false;
+const inflight = new Set();
+
+// Peticiones al servidor en curso: al continuar se esperan para que ninguna
+// termine después del envío y reescriba la sesión.
+function track(promise) {
+    inflight.add(promise);
+    promise.finally(() => inflight.delete(promise)).catch(() => {});
+    return promise;
+}
 let noticeId;
 
 const activeSection = computed(() => props.stage?.sections.find((section) => section.key === sectionKey.value) ?? null);
@@ -311,12 +321,12 @@ function sendHold(key, seatId, action, functionId = props.functionId) {
     const id = `${functionId}:${key}:${seatId}`;
     const run = async () => {
         try {
-            const response = await fetch(route(holdRoute.value, props.eventId), {
+            const response = await track(fetch(route(holdRoute.value, props.eventId), {
                 method: "POST",
                 credentials: "same-origin",
                 headers: { Accept: "application/json", "Content-Type": "application/json", "X-XSRF-TOKEN": csrfToken() },
                 body: JSON.stringify({ funcion: functionId, seccion: section.sectionId, asiento: String(seatId), accion: action }),
-            });
+            }));
 
             if (response.ok) return true;
 
@@ -373,7 +383,7 @@ async function loadVenue({ keep = false } = {}) {
 
     try {
         const url = route(venueRoute.value, { evento: props.eventId, funcion: props.functionId });
-        const response = await fetch(url, { headers: { Accept: "application/json" }, credentials: "same-origin" });
+        const response = await track(fetch(url, { headers: { Accept: "application/json" }, credentials: "same-origin" }));
         if (!response.ok) return;
 
         const data = await response.json();
@@ -402,7 +412,7 @@ async function load(key, { force = false } = {}) {
 
     try {
         const url = route(props.stageRoute, { evento: props.eventId, funcion: props.functionId, seccion: section.sectionId });
-        const response = await fetch(url, { headers: { Accept: "application/json" }, credentials: "same-origin" });
+        const response = await track(fetch(url, { headers: { Accept: "application/json" }, credentials: "same-origin" }));
 
         if (!response.ok) throw new Error(String(response.status));
 
@@ -430,7 +440,7 @@ function dropTaken(key, data) {
 // Actualiza la disponibilidad con una sola consulta del mapa completo: sirve
 // tanto para el mapa como para las zonas ya abiertas.
 async function refresh() {
-    if (!props.functionId || !props.stage || document.hidden) return;
+    if (paused || !props.functionId || !props.stage || document.hidden) return;
     if (!(await loadVenue({ keep: true }))) return;
 
     const lost = [];
@@ -506,5 +516,27 @@ onUnmounted(() => {
     window.clearTimeout(noticeId);
 });
 
-defineExpose({ clear, focus: focusZone });
+/**
+ * Antes de enviar la selección: deja de recargar el mapa y espera a que
+ * terminen los apartados y consultas en curso.
+ */
+async function settle() {
+    paused = true;
+    window.clearInterval(refreshId);
+    await Promise.allSettled([...inflight, ...Object.values(holdQueue)]);
+}
+
+/**
+ * Si el envío no avanzó (por ejemplo, un error de validación), el mapa vuelve
+ * a actualizarse.
+ */
+function resume() {
+    if (!paused) return;
+    paused = false;
+    window.clearInterval(refreshId);
+    refreshId = window.setInterval(refresh, REFRESH_MS);
+    refresh();
+}
+
+defineExpose({ clear, focus: focusZone, settle, resume });
 </script>

@@ -53,17 +53,17 @@ Route::middleware(['web', ShareBoxOfficeData::class])
                         ->name('checkout.')
                         ->controller(CheckoutController::class)
                         ->group(function () {
-                            Route::get('/', 'start')->name('start');
-                            Route::get('asientos', StageInfoController::class)->name('stage');
-                            Route::get('asientos/mapa', StageVenueController::class)->name('venue');
-                            Route::post('asientos/apartar', StageHoldController::class)->middleware('throttle:120,1')->name('hold');
-                            Route::get('seleccion', 'selection')->name('selection');
-                            Route::post('seleccion', 'storeSelection')->name('selection.store');
-                            Route::get('resumen', 'summary')->name('summary');
-                            Route::post('confirmar', 'confirm')->name('confirm');
-                            Route::get('venta-registrada', 'complete')->name('complete');
-                            Route::post('finalizar', 'finish')->name('finish');
-                            Route::post('cancelar', 'cancel')->name('cancel');
+                            Route::get('/', 'start')->block(10, 10)->name('start');
+                            Route::get('asientos', StageInfoController::class)->block(10, 10)->name('stage');
+                            Route::get('asientos/mapa', StageVenueController::class)->block(10, 10)->name('venue');
+                            Route::post('asientos/apartar', StageHoldController::class)->middleware('throttle:120,1')->block(10, 10)->name('hold');
+                            Route::get('seleccion', 'selection')->block(10, 10)->name('selection');
+                            Route::post('seleccion', 'storeSelection')->block(10, 10)->name('selection.store');
+                            Route::get('resumen', 'summary')->block(10, 10)->name('summary');
+                            Route::post('confirmar', 'confirm')->block(10, 10)->name('confirm');
+                            Route::get('venta-registrada', 'complete')->block(10, 10)->name('complete');
+                            Route::post('finalizar', 'finish')->block(10, 10)->name('finish');
+                            Route::post('cancelar', 'cancel')->block(10, 10)->name('cancel');
                         });
 
                     Route::prefix('compras/{compra}')
@@ -116,19 +116,19 @@ Route::middleware(['web', ShareBoxOfficeData::class])
                     Route::get('/', 'events')->name('index');
 
                     Route::prefix('{evento}')->whereNumber('evento')->group(function () {
-                        Route::get('/', 'selection')->name('selection');
-                        Route::post('/', 'storeSelection')->name('selection.store');
-                        Route::get('asientos', StageInfoController::class)->name('stage');
-                        Route::get('asientos/mapa', StageVenueController::class)->name('venue');
-                        Route::post('asientos/apartar', StageHoldController::class)->middleware('throttle:120,1')->name('hold');
-                        Route::get('confirmar', 'confirm')->name('confirm');
-                        Route::post('confirmar', 'store')->name('store');
-                        Route::get('listo', 'done')->name('done');
+                        Route::get('/', 'selection')->block(10, 10)->name('selection');
+                        Route::post('/', 'storeSelection')->block(10, 10)->name('selection.store');
+                        Route::get('asientos', StageInfoController::class)->block(10, 10)->name('stage');
+                        Route::get('asientos/mapa', StageVenueController::class)->block(10, 10)->name('venue');
+                        Route::post('asientos/apartar', StageHoldController::class)->middleware('throttle:120,1')->block(10, 10)->name('hold');
+                        Route::get('confirmar', 'confirm')->block(10, 10)->name('confirm');
+                        Route::post('confirmar', 'store')->block(10, 10)->name('store');
+                        Route::get('listo', 'done')->block(10, 10)->name('done');
                         Route::get('imprimir', 'print')->name('print');
                         Route::get('digital', 'digital')->name('digital');
                         Route::get('zip', 'zip')->name('zip');
                         Route::post('whatsapp', 'whatsapp')->middleware('throttle:10,1')->name('whatsapp');
-                        Route::post('finalizar', 'finish')->name('finish');
+                        Route::post('finalizar', 'finish')->block(10, 10)->name('finish');
                     });
                 });
 
@@ -165,16 +165,16 @@ Route::middleware(['web', ShareBoxOfficeData::class])
                     Route::get('eventos', 'events')->name('events');
 
                     Route::prefix('{evento}')->whereNumber('evento')->group(function () {
-                        Route::get('/', 'selection')->name('selection');
-                        Route::post('/', 'storeSelection')->name('selection.store');
-                        Route::get('asientos', StageInfoController::class)->name('stage');
-                        Route::get('asientos/mapa', StageVenueController::class)->name('venue');
-                        Route::post('asientos/apartar', StageHoldController::class)->middleware('throttle:120,1')->name('hold');
-                        Route::get('resumen', 'summary')->name('summary');
-                        Route::post('confirmar', 'confirm')->name('confirm');
-                        Route::get('listo', 'done')->name('done');
+                        Route::get('/', 'selection')->block(10, 10)->name('selection');
+                        Route::post('/', 'storeSelection')->block(10, 10)->name('selection.store');
+                        Route::get('asientos', StageInfoController::class)->block(10, 10)->name('stage');
+                        Route::get('asientos/mapa', StageVenueController::class)->block(10, 10)->name('venue');
+                        Route::post('asientos/apartar', StageHoldController::class)->middleware('throttle:120,1')->block(10, 10)->name('hold');
+                        Route::get('resumen', 'summary')->block(10, 10)->name('summary');
+                        Route::post('confirmar', 'confirm')->block(10, 10)->name('confirm');
+                        Route::get('listo', 'done')->block(10, 10)->name('done');
                         Route::get('imprimir', 'print')->name('print');
-                        Route::post('finalizar', 'finish')->name('finish');
+                        Route::post('finalizar', 'finish')->block(10, 10)->name('finish');
                     });
                 });
 

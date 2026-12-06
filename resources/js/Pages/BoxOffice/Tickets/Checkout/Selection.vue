@@ -249,10 +249,10 @@
                         <button
                             type="button"
                             class="mt-4 w-full rounded-lg bg-bo-green px-4 py-3 font-semibold text-white hover:bg-bo-green-dark disabled:cursor-not-allowed disabled:opacity-50"
-                            :disabled="!canContinue || form.processing"
+                            :disabled="!canContinue || form.processing || settling"
                             @click="submit"
                         >
-                            {{ form.processing ? "Calculando…" : "Continuar al cobro" }}
+                            {{ form.processing || settling ? "Calculando…" : "Continuar al cobro" }}
                         </button>
                         <Link
                             :href="route('boxoffice.tickets.checkout.cancel', event.id)"
@@ -301,6 +301,7 @@ const props = defineProps({
 const maxTickets = 50;
 
 const picker = ref(null);
+const settling = ref(false);
 const paymentDialog = ref(null);
 const functionId = ref(props.previous?.functionId ?? (props.functions.length === 1 ? props.functions[0].id : null));
 const paymentType = ref(props.previous?.paymentType ?? props.paymentTypes[0]?.value);
@@ -512,7 +513,13 @@ function sectionPayload(zone) {
     };
 }
 
-function submit() {
+async function submit() {
+    if (settling.value || form.processing) return;
+
+    settling.value = true;
+    await picker.value?.settle();
+    settling.value = false;
+
     const base = {
         funcion: functionId.value,
         tipo_pago: paymentType.value,
@@ -530,6 +537,7 @@ function submit() {
     form.transform(() => payload).post(route("boxoffice.tickets.checkout.selection.store", props.event.id), {
         preserveScroll: true,
         preserveState: true,
+        onFinish: () => picker.value?.resume(),
     });
 }
 </script>

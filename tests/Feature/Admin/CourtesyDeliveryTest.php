@@ -3,6 +3,7 @@
 namespace Tests\Feature\Admin;
 
 use App\Modules\BoxOffice\Services\Checkout\CheckoutState;
+use App\Modules\BoxOffice\Services\Checkout\CheckoutStore;
 use App\Modules\BoxOffice\Services\Checkout\TicketLine;
 use App\Modules\Orders\Enums\DeliveryMethod;
 use App\Modules\Orders\Enums\PaymentType;
@@ -11,6 +12,7 @@ use App\Modules\Users\Models\Usuarios;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Schema;
@@ -182,9 +184,11 @@ class CourtesyDeliveryTest extends TestCase
             TicketLine::courtesy(30, 'Preferente', 'A3'),
         ], purchaseId: $this->purchaseId);
 
+        Cache::put(CheckoutStore::cacheKey('prueba', 'admin.courtesy', 'event.10'), $state->toArray());
+
         return $this->actingAs($this->admin, 'admin')->withSession([
             'backoffice.menu.admin' => [],
-            'boxoffice.courtesy.event.10' => $state->toArray(),
+            CheckoutStore::SCOPE_KEY => 'prueba',
         ]);
     }
 }
