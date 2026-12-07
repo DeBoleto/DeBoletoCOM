@@ -87,15 +87,9 @@
                                 <input id="folio" v-model="lookup.folio" type="text" inputmode="numeric" autocomplete="off" placeholder="Ej. 548210" @input="lookup.folio = digitsOnly(lookup.folio, 11)" />
                                 <p v-if="lookup.errors.folio" class="field-error">{{ lookup.errors.folio }}</p>
                             </div>
-                            <div class="field" :class="{ 'has-error': lookup.errors.correo }">
-                                <label for="lookup-email">Correo</label>
-                                <input id="lookup-email" v-model="lookup.correo" type="email" autocomplete="email" placeholder="tu@correo.com" />
-                                <p v-if="lookup.errors.correo" class="field-error">{{ lookup.errors.correo }}</p>
-                                <p v-else class="field-hint">Si compraste en línea, usa el correo de tu cuenta.</p>
-                            </div>
                         </div>
 
-                        <button type="submit" class="btn btn--primary" :disabled="lookup.processing || !lookup.folio || !lookup.correo">
+                        <button type="submit" class="btn btn--primary" :disabled="lookup.processing || !lookup.folio">
                             {{ lookup.processing ? "Validando…" : "Validar compra" }}
                         </button>
                     </form>
@@ -359,7 +353,7 @@ const flashError = computed(() => page.props.flash?.error || "");
 const activeTab = ref(props.tab);
 watch(() => props.tab, (value) => (activeTab.value = value));
 
-const lookup = useForm({ folio: "", correo: "" });
+const lookup = useForm({ folio: "" });
 const trackForm = useForm({ folio: "", correo: "" });
 
 const form = useForm({
@@ -368,19 +362,12 @@ const form = useForm({
     otro_banco: "",
     tarjeta: "",
     cuenta: "",
-    correo: props.purchase?.email ?? "",
+    correo: "",
     telefono: "",
     ine: null,
     boletos: null,
     acepto: false,
 });
-
-watch(
-    () => props.purchase?.email,
-    (email) => {
-        if (email && !form.correo) form.correo = email;
-    },
-);
 
 const touched = reactive({});
 const submitAttempted = ref(false);

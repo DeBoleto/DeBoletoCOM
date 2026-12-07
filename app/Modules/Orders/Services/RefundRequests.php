@@ -28,14 +28,13 @@ use Illuminate\Validation\ValidationException;
 class RefundRequests
 {
     /**
-     * Compra que se puede reembolsar, verificada con el correo de quien la hizo.
+     * Compra que se puede reembolsar; basta con el folio.
      *
      * @return array<string, mixed>
      */
-    public function eligible(int $purchaseId, string $email): array
+    public function eligible(int $purchaseId): array
     {
         $purchase = $this->purchase($purchaseId);
-        $this->assertOwner($purchase, $email);
 
         $request = ReembolsoCompra::query()->where('pk_evento_compra', $purchaseId)->first();
         if ($request) {
@@ -67,9 +66,9 @@ class RefundRequests
     /**
      * @param  array<string, mixed>  $data
      */
-    public function submit(int $purchaseId, string $email, array $data, UploadedFile $identification, ?UploadedFile $ticketsProof): ReembolsoCompra
+    public function submit(int $purchaseId, array $data, UploadedFile $identification, ?UploadedFile $ticketsProof): ReembolsoCompra
     {
-        $summary = $this->eligible($purchaseId, $email);
+        $summary = $this->eligible($purchaseId);
 
         if ($summary['boxOffice'] && ! $ticketsProof) {
             throw ValidationException::withMessages(['boletos' => 'Sube una foto o PDF de tus boletos impresos.']);
@@ -181,13 +180,6 @@ class RefundRequests
         }
 
         return $purchase;
-    }
-
-    private function assertOwner(EventosCompras $purchase, string $email): void
-    {
-        if ($purchase->pk_evento_compra_tipo === PaymentType::Web->value && ! $this->sameEmail((string) $purchase->usuario?->correo, $email)) {
-            $this->fail('El correo no coincide con el de la cuenta que hizo la compra.', 'correo');
-        }
     }
 
     /**

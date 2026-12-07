@@ -37,7 +37,7 @@ class RefundController extends Controller
             'banks' => collect(config('refunds.banks'))->map(fn ($name, $id) => ['id' => $id, 'name' => $name])->values(),
             'otherBank' => (int) config('refunds.other_bank'),
             'businessDays' => (int) config('refunds.business_days'),
-            'purchase' => $this->fromSession($request, self::ELIGIBLE, fn (array $key) => $this->refunds->eligible($key['folio'], $key['correo']) + ['email' => $key['correo']]),
+            'purchase' => $this->fromSession($request, self::ELIGIBLE, fn (array $key) => $this->refunds->eligible($key['folio'])),
             'tracked' => $this->fromSession($request, self::TRACKED, fn (array $key) => $this->refunds->status($key['folio'], $key['correo'])),
             'submitted' => $request->session()->get('refunds.submitted'),
         ]);
@@ -45,8 +45,8 @@ class RefundController extends Controller
 
     public function check(Request $request): RedirectResponse
     {
-        $key = $this->lookup($request);
-        $this->refunds->eligible($key['folio'], $key['correo']);
+        $key = $this->lookup($request, withEmail: false);
+        $this->refunds->eligible($key['folio']);
         $request->session()->put(self::ELIGIBLE, $key);
 
         return redirect()->route('refunds.index');
@@ -68,7 +68,6 @@ class RefundController extends Controller
 
         $refund = $this->refunds->submit(
             $key['folio'],
-            $key['correo'],
             $request->validated(),
             $request->file('ine'),
             $request->file('boletos'),
@@ -102,13 +101,13 @@ class RefundController extends Controller
     }
 
     /**
-     * @return array{folio: int, correo: string}
+     * @return array{folio: int, correo?: string}
      */
-    private function lookup(Request $request): array
+    private function lookup(Request $request, bool $withEmail = true): array
     {
         $data = $request->validate([
             'folio' => ['required', 'integer', 'min:1', 'max:99999999999'],
-            'correo' => ['required', 'email', 'max:100'],
+            ...($withEmail ? ['correo' => ['required', 'email', 'max:100']] : []),
         ], [
             'folio.required' => 'Escribe el folio de tu compra.',
             'folio.integer' => 'El folio solo tiene números.',
@@ -118,7 +117,7 @@ class RefundController extends Controller
             'correo.email' => 'Escribe un correo válido.',
         ]);
 
-        return ['folio' => (int) $data['folio'], 'correo' => trim($data['correo'])];
+        return ['folio' => (int) $data['folio'], ...($withEmail ? ['correo' => trim($data['correo'])] : [])];
     }
 
     private function fromSession(Request $request, string $key, callable $resolve): ?array

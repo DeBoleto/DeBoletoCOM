@@ -33,12 +33,11 @@ class RefundRequestTest extends TestCase
         $this->purchase(500, 3);
     }
 
-    public function test_web_purchase_is_validated_with_the_account_email(): void
+    public function test_the_purchase_is_validated_with_the_folio_only(): void
     {
-        $this->post('/reembolsos/validar', ['folio' => 500, 'correo' => 'otro@gmail.com'])
-            ->assertSessionHasErrors(['correo' => 'El correo no coincide con el de la cuenta que hizo la compra.']);
+        $this->post('/reembolsos/validar', [])->assertSessionHasErrors(['folio' => 'Escribe el folio de tu compra.']);
 
-        $this->post('/reembolsos/validar', ['folio' => 500, 'correo' => 'ANA@gmail.com'])->assertRedirect('/reembolsos');
+        $this->post('/reembolsos/validar', ['folio' => 500])->assertSessionHasNoErrors()->assertRedirect('/reembolsos');
 
         $this->get('/reembolsos')
             ->assertInertia(fn (Assert $page) => $page
@@ -46,7 +45,8 @@ class RefundRequestTest extends TestCase
                 ->where('purchase.id', 500)
                 ->where('purchase.boxOffice', false)
                 ->where('purchase.refundable', 1000)
-                ->has('purchase.tickets', 2));
+                ->has('purchase.tickets', 2)
+                ->missing('purchase.email'));
     }
 
     public function test_only_paid_purchases_of_cancelled_events_can_be_refunded(): void
@@ -89,7 +89,7 @@ class RefundRequestTest extends TestCase
     public function test_box_office_purchases_need_a_photo_of_the_tickets(): void
     {
         $this->purchase(502, 1);
-        $this->post('/reembolsos/validar', ['folio' => 502, 'correo' => 'cliente@gmail.com'])->assertSessionHasNoErrors();
+        $this->post('/reembolsos/validar', ['folio' => 502])->assertSessionHasNoErrors();
 
         $this->post('/reembolsos/solicitud', $this->bankData())->assertSessionHasErrors('boletos');
 
@@ -125,7 +125,7 @@ class RefundRequestTest extends TestCase
 
     private function check(int $folio)
     {
-        return $this->post('/reembolsos/validar', ['folio' => $folio, 'correo' => 'ana@gmail.com']);
+        return $this->post('/reembolsos/validar', ['folio' => $folio]);
     }
 
     private function purchase(int $id, int $type): void
