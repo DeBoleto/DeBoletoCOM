@@ -446,6 +446,26 @@ Route::get('/nuestra-historia', fn () => Inertia::render('About', [
     )->url(route('about'))->toArray(),
 ]))->name('about');
 
+Route::get('/terminos-condiciones', fn () => Inertia::render('Legal', [
+    'document' => 'terms',
+    'title' => 'Términos y condiciones',
+    'updatedAt' => '28 de enero de 2025',
+    'seo' => SeoMeta::make(
+        'Términos y condiciones',
+        'Políticas de venta, reembolsos, entrega de boletos y acceso a los eventos que compras en DeBoleto.',
+    )->url(route('legal.terms'))->toArray(),
+]))->name('legal.terms');
+
+Route::get('/aviso-privacidad', fn () => Inertia::render('Legal', [
+    'document' => 'privacy',
+    'title' => 'Aviso de privacidad',
+    'updatedAt' => '6 de enero de 2018',
+    'seo' => SeoMeta::make(
+        'Aviso de privacidad',
+        'Cómo DeBoleto protege y usa tus datos personales y cómo ejercer tus derechos ARCO.',
+    )->url(route('legal.privacy'))->toArray(),
+]))->name('legal.privacy');
+
 Route::get('/sitemap.xml', [SitemapController::class, 'index'])->name('sitemap');
 Route::get('/mapa/vista-previa/{formato}', MapPreviewController::class)->whereNumber('formato')->name('map.preview');
 Route::get('/robots.txt', [SitemapController::class, 'robots'])->name('robots');

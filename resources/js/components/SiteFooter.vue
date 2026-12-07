@@ -116,13 +116,13 @@
                                 <a href="#" class="footer-link">Contacto</a>
                             </li>
                             <li>
-                                <a href="#" class="footer-link"
-                                    >Política de privacidad</a
+                                <a href="/aviso-privacidad" class="footer-link"
+                                    >Aviso de privacidad</a
                                 >
                             </li>
                             <li>
-                                <a href="#" class="footer-link"
-                                    >Términos de servicio</a
+                                <a href="/terminos-condiciones" class="footer-link"
+                                    >Términos y condiciones</a
                                 >
                             </li>
                             <li>
