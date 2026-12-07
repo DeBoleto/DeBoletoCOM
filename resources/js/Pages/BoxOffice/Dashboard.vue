@@ -62,6 +62,14 @@
                         </Deferred>
 
                         <div class="flex flex-wrap gap-2">
+                            <Link
+                                v-if="hasRoute('boxoffice.reports.dashboard')"
+                                :href="route('boxoffice.reports.dashboard', event.id)"
+                                class="inline-flex items-center gap-1.5 rounded-lg border border-bo-ink bg-bo-ink px-3 py-2 text-sm font-medium text-white hover:bg-bo-ink-2"
+                            >
+                                <BoIcon name="chart" :size="16" />
+                                Dashboard
+                            </Link>
                             <a
                                 v-if="hasRoute('boxoffice.reports.show')"
                                 :href="route('boxoffice.reports.show', { tipo: 'general', evento: event.id })"
@@ -119,7 +127,7 @@
 
 <script setup>
 import { computed, ref } from "vue";
-import { Deferred, usePage } from "@inertiajs/vue3";
+import { Deferred, Link, usePage } from "@inertiajs/vue3";
 import BackOfficeLayout from "@/layouts/BackOfficeLayout.vue";
 import BoIcon from "@/components/BoxOffice/BoIcon.vue";
 import EventThumb from "@/components/BoxOffice/EventThumb.vue";
