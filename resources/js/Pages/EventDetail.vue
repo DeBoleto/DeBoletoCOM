@@ -223,6 +223,27 @@
                                     Descargar convocatoria (PDF)
                                 </a>
                             </div>
+                            <div v-if="raceRoutes.length" id="ruta" class="detail-block">
+                                <h2 class="block-title">
+                                    <svg
+                                        width="20"
+                                        height="20"
+                                        viewBox="0 0 24 24"
+                                        fill="none"
+                                        stroke="currentColor"
+                                        stroke-width="2"
+                                        stroke-linecap="round"
+                                        stroke-linejoin="round"
+                                        aria-hidden="true"
+                                    >
+                                        <circle cx="6" cy="19" r="3" />
+                                        <path d="M9 19h8.5a3.5 3.5 0 0 0 0-7h-11a3.5 3.5 0 0 1 0-7H15" />
+                                        <circle cx="18" cy="5" r="3" />
+                                    </svg>
+                                    Ruta de la carrera
+                                </h2>
+                                <RaceRouteMap :routes="raceRoutes" />
+                            </div>
                             <div
                                 v-if="event.functions.length"
                                 id="fechas"
@@ -652,6 +673,8 @@ const props = defineProps({
     // { label: "Martes 10 de junio a las 10:00 AM", secondsLeft }.
     saleOpening: { type: Object, default: null },
     sponsors: { type: Array, default: () => [] },
+    // Carreras: ruta de cada distancia ({ name, laps, distance, path, points }).
+    raceRoutes: { type: Array, default: () => [] },
     nearbyEvents: { type: Array, default: () => [] },
 });
 
@@ -665,6 +688,7 @@ const formattedComments = computed(() => {
 
 const page = usePage();
 const LaunchIntro = defineAsyncComponent(() => import("@/components/LaunchIntro.vue"));
+const RaceRouteMap = defineAsyncComponent(() => import("@/components/race-route/RaceRouteMap.vue"));
 
 const heroImage = computed(
     () => props.event.sliderImage || props.event.image,
