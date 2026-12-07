@@ -38,14 +38,14 @@ class RefundController extends Controller
             'otherBank' => (int) config('refunds.other_bank'),
             'businessDays' => (int) config('refunds.business_days'),
             'purchase' => $this->fromSession($request, self::ELIGIBLE, fn (array $key) => $this->refunds->eligible($key['folio'])),
-            'tracked' => $this->fromSession($request, self::TRACKED, fn (array $key) => $this->refunds->status($key['folio'], $key['correo'])),
+            'tracked' => $this->fromSession($request, self::TRACKED, fn (array $key) => $this->refunds->status($key['folio'])),
             'submitted' => $request->session()->get('refunds.submitted'),
         ]);
     }
 
     public function check(Request $request): RedirectResponse
     {
-        $key = $this->lookup($request, withEmail: false);
+        $key = $this->lookup($request);
         $this->refunds->eligible($key['folio']);
         $request->session()->put(self::ELIGIBLE, $key);
 
@@ -85,7 +85,7 @@ class RefundController extends Controller
     public function track(Request $request): RedirectResponse
     {
         $key = $this->lookup($request);
-        $this->refunds->status($key['folio'], $key['correo']);
+        $this->refunds->status($key['folio']);
         $request->session()->put(self::TRACKED, $key);
 
         return redirect()->route('refunds.index', ['pestana' => 'consultar']);
@@ -101,23 +101,20 @@ class RefundController extends Controller
     }
 
     /**
-     * @return array{folio: int, correo?: string}
+     * @return array{folio: int}
      */
-    private function lookup(Request $request, bool $withEmail = true): array
+    private function lookup(Request $request): array
     {
         $data = $request->validate([
             'folio' => ['required', 'integer', 'min:1', 'max:99999999999'],
-            ...($withEmail ? ['correo' => ['required', 'email', 'max:100']] : []),
         ], [
             'folio.required' => 'Escribe el folio de tu compra.',
             'folio.integer' => 'El folio solo tiene números.',
             'folio.min' => 'El folio solo tiene números.',
             'folio.max' => 'Revisa el folio de tu compra.',
-            'correo.required' => 'Escribe tu correo.',
-            'correo.email' => 'Escribe un correo válido.',
         ]);
 
-        return ['folio' => (int) $data['folio'], ...($withEmail ? ['correo' => trim($data['correo'])] : [])];
+        return ['folio' => (int) $data['folio']];
     }
 
     private function fromSession(Request $request, string $key, callable $resolve): ?array

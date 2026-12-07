@@ -103,8 +103,8 @@ class RefundRequestTest extends TestCase
         $this->post('/reembolsos/solicitud', $this->bankData());
         $requestId = (int) DB::table('reembolso_compra')->value('pk_reembolso_compra');
 
-        $this->post('/reembolsos/consultar', ['folio' => 500, 'correo' => 'otro@gmail.com'])->assertSessionHasErrors('folio');
-        $this->post('/reembolsos/consultar', ['folio' => 500, 'correo' => 'ana@gmail.com'])->assertRedirect('/reembolsos?pestana=consultar');
+        $this->post('/reembolsos/consultar', ['folio' => 999])->assertSessionHasErrors(['folio' => 'No encontramos una solicitud de reembolso con ese folio.']);
+        $this->post('/reembolsos/consultar', ['folio' => 500])->assertSessionHasNoErrors()->assertRedirect('/reembolsos?pestana=consultar');
         $this->get('/reembolsos?pestana=consultar')
             ->assertInertia(fn (Assert $page) => $page->where('tab', 'track')->where('tracked.request.refunded', false));
 

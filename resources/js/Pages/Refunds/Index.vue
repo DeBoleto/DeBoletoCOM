@@ -269,20 +269,15 @@
 
                 <form v-else class="card" novalidate @submit.prevent="trackRequest">
                     <h2 class="card-title">Consulta tu solicitud</h2>
-                    <p class="card-hint">Usa el folio de tu compra y el correo que registraste en la solicitud.</p>
+                    <p class="card-hint">Usa el folio de la compra con la que hiciste la solicitud.</p>
                     <div class="grid-2">
                         <div class="field" :class="{ 'has-error': trackForm.errors.folio }">
                             <label for="track-folio">Folio de compra</label>
                             <input id="track-folio" v-model="trackForm.folio" type="text" inputmode="numeric" autocomplete="off" @input="trackForm.folio = digitsOnly(trackForm.folio, 11)" />
                             <p v-if="trackForm.errors.folio" class="field-error">{{ trackForm.errors.folio }}</p>
                         </div>
-                        <div class="field" :class="{ 'has-error': trackForm.errors.correo }">
-                            <label for="track-email">Correo</label>
-                            <input id="track-email" v-model="trackForm.correo" type="email" autocomplete="email" />
-                            <p v-if="trackForm.errors.correo" class="field-error">{{ trackForm.errors.correo }}</p>
-                        </div>
                     </div>
-                    <button type="submit" class="btn btn--primary" :disabled="trackForm.processing || !trackForm.folio || !trackForm.correo">
+                    <button type="submit" class="btn btn--primary" :disabled="trackForm.processing || !trackForm.folio">
                         {{ trackForm.processing ? "Buscando…" : "Consultar" }}
                     </button>
                 </form>
@@ -354,7 +349,7 @@ const activeTab = ref(props.tab);
 watch(() => props.tab, (value) => (activeTab.value = value));
 
 const lookup = useForm({ folio: "" });
-const trackForm = useForm({ folio: "", correo: "" });
+const trackForm = useForm({ folio: "" });
 
 const form = useForm({
     titular: "",

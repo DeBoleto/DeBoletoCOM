@@ -113,23 +113,17 @@ class RefundRequests
     }
 
     /**
-     * Estado de la solicitud de una compra, verificado con el correo de la
-     * solicitud o el de la cuenta que hizo la compra.
+     * Estado de la solicitud de una compra; basta con el folio.
      *
      * @return array<string, mixed>
      */
-    public function status(int $purchaseId, string $email): array
+    public function status(int $purchaseId): array
     {
         $request = ReembolsoCompra::query()->where('pk_evento_compra', $purchaseId)->first();
         $purchase = EventosCompras::query()->find($purchaseId);
 
-        $matches = $request && $purchase && (
-            $this->sameEmail((string) $request->email, $email)
-            || $this->sameEmail((string) $purchase->usuario?->correo, $email)
-        );
-
-        if (! $matches) {
-            $this->fail('No encontramos una solicitud de reembolso con ese folio y correo.', 'folio');
+        if (! $request || ! $purchase) {
+            $this->fail('No encontramos una solicitud de reembolso con ese folio.', 'folio');
         }
 
         $refunded = (int) $request->estatus === RefundStatus::Refunded->value || $purchase->estatus === PurchaseStatus::Cancelled->value;
@@ -216,11 +210,6 @@ class RefundRequests
         $name = $purchaseId.'-'.$kind.'-'.Str::random(24).'.'.strtolower($file->extension() ?: $file->getClientOriginalExtension());
 
         return $file->storeAs(config('refunds.directory'), $name, config('refunds.disk'));
-    }
-
-    private function sameEmail(string $a, string $b): bool
-    {
-        return $a !== '' && mb_strtolower(trim($a)) === mb_strtolower(trim($b));
     }
 
     private function fail(string $message, string $field = 'folio'): never
