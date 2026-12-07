@@ -32,5 +32,12 @@ class LegalPagesTest extends TestCase
                 ->where('document', 'privacy')
                 ->where('updatedAt', '6 de enero de 2018'))
             ->assertSee('<link inertia="canonical" rel="canonical" href="'.url('/aviso-privacidad').'"', false);
+
+        $this->get('/terminos-condiciones-defender')
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('Legal')
+                ->where('document', 'defender')
+                ->where('updatedAt', '26 de junio de 2025'));
     }
 }

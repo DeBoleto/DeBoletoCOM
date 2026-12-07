@@ -466,6 +466,16 @@ Route::get('/aviso-privacidad', fn () => Inertia::render('Legal', [
     )->url(route('legal.privacy'))->toArray(),
 ]))->name('legal.privacy');
 
+Route::get('/terminos-condiciones-defender', fn () => Inertia::render('Legal', [
+    'document' => 'defender',
+    'title' => 'Términos y condiciones de Ticket Defender',
+    'updatedAt' => '26 de junio de 2025',
+    'seo' => SeoMeta::make(
+        'Términos y condiciones de Ticket Defender',
+        'Qué cubre Ticket Defender, cuándo procede la devolución de tus boletos y qué documentos necesitas para solicitarla.',
+    )->url(route('legal.defender'))->toArray(),
+]))->name('legal.defender');
+
 Route::get('/sitemap.xml', [SitemapController::class, 'index'])->name('sitemap');
 Route::get('/mapa/vista-previa/{formato}', MapPreviewController::class)->whereNumber('formato')->name('map.preview');
 Route::get('/robots.txt', [SitemapController::class, 'robots'])->name('robots');

@@ -281,7 +281,10 @@
                                 <input v-model="defender" type="checkbox" :disabled="quoting" />
                                 <span>
                                     <strong>Ticket Defender</strong>
-                                    <span class="option-hint">Protege tu compra si no puedes asistir por una eventualidad cubierta.</span>
+                                    <span class="option-hint">
+                                        Protege tu compra si no puedes asistir por una eventualidad cubierta.
+                                        <a v-if="legal.defender" :href="legal.defender" target="_blank" rel="noopener" @click.stop>Ver qué cubre</a>
+                                    </span>
                                 </span>
                             </label>
 
@@ -898,9 +901,14 @@ main {
 }
 
 .back-link,
-.check a {
+.check a,
+.option-hint a {
     color: var(--brand-dark);
     font-weight: 600;
+}
+
+.option-hint a {
+    text-decoration: underline;
 }
 
 .back-link {
@@ -1439,7 +1447,8 @@ main {
 .pay-btn:focus-visible,
 .coupon-btn:focus-visible,
 .back-link:focus-visible,
-.check a:focus-visible {
+.check a:focus-visible,
+.option-hint a:focus-visible {
     outline: 2px solid var(--brand-dark);
     outline-offset: 2px;
 }

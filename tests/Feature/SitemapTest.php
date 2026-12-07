@@ -32,6 +32,7 @@ class SitemapTest extends TestCase
         $this->assertStringContainsString('<loc>'.url('/nuestra-historia').'</loc>', $xml);
         $this->assertStringContainsString('<loc>'.url('/terminos-condiciones').'</loc>', $xml);
         $this->assertStringContainsString('<loc>'.url('/aviso-privacidad').'</loc>', $xml);
+        $this->assertStringContainsString('<loc>'.url('/terminos-condiciones-defender').'</loc>', $xml);
         $this->assertStringNotContainsString('/evento/</loc>', $xml);
         $this->assertNotFalse(simplexml_load_string($xml));
     }

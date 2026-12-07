@@ -14,10 +14,12 @@
             <nav class="legal-switch" aria-label="Documentos legales">
                 <Link :href="route('legal.terms')" :aria-current="document === 'terms' ? 'page' : undefined">Términos y condiciones</Link>
                 <Link :href="route('legal.privacy')" :aria-current="document === 'privacy' ? 'page' : undefined">Aviso de privacidad</Link>
+                <Link :href="route('legal.defender')" :aria-current="document === 'defender' ? 'page' : undefined">Ticket Defender</Link>
             </nav>
 
             <article class="legal-card">
                 <TermsConditions v-if="document === 'terms'" />
+                <DefenderTerms v-else-if="document === 'defender'" />
                 <PrivacyNotice v-else />
             </article>
         </main>
@@ -61,6 +63,7 @@ import LoginModal from "@/components/LoginModal.vue";
 import RegisterModal from "@/components/RegisterModal.vue";
 import PrivacyNotice from "@/components/legal/PrivacyNotice.vue";
 import TermsConditions from "@/components/legal/TermsConditions.vue";
+import DefenderTerms from "@/components/legal/DefenderTerms.vue";
 
 defineProps({
     document: { type: String, required: true },
@@ -194,6 +197,18 @@ function handleCodeSent(data) {
     font-size: clamp(17px, 1vw + 13px, 19px);
     font-weight: 700;
     line-height: 1.35;
+}
+
+.legal-card :deep(section.legal-first) {
+    padding-top: 0;
+    border-top: 0;
+}
+
+.legal-card :deep(h3) {
+    margin-top: 6px;
+    color: #fff;
+    font-size: clamp(15px, 0.6vw + 13px, 16.5px);
+    font-weight: 700;
 }
 
 .legal-card :deep(strong) {

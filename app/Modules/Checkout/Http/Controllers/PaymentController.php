@@ -89,7 +89,7 @@ class PaymentController extends Controller
             'whatsapp' => $customer->telefono,
             'whatsappAvailable' => WhatsAppDelivery::allowed($event),
             'blocked' => $blocked,
-            'legal' => ['terms' => config('checkout.terms_url') ?: route('legal.terms'), 'privacy' => config('checkout.privacy_url') ?: route('legal.privacy')],
+            'legal' => ['terms' => config('checkout.terms_url') ?: route('legal.terms'), 'privacy' => config('checkout.privacy_url') ?: route('legal.privacy'), 'defender' => route('legal.defender')],
             'seatsUrl' => route('checkout.map', ['evento' => $event->pk_evento, 'function' => $cart->selection->functionId]),
         ]);
     }
