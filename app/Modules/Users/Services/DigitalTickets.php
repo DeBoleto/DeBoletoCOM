@@ -16,6 +16,7 @@ use App\Modules\Tickets\Models\EventoBoletoCarrera;
 use App\Modules\Tickets\Models\EventoEstacionamientoBoleto;
 use App\Modules\Tickets\Models\EventosFuncionesBoletos;
 use App\Modules\Users\Models\Usuarios;
+use App\Support\Seo\SeoMeta;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 
@@ -192,6 +193,29 @@ class DigitalTickets
             ->with(['localidad:pk_evento_localidad,evento_localidad', 'localidadEspecial'])
             ->orderBy('pk_evento_funcion_boleto')
             ->get();
+    }
+
+    /**
+     * Metadatos para la vista previa del enlace (WhatsApp, Messenger…): el
+     * nombre, la descripción y la imagen del evento, como en deboletox. La
+     * página no se indexa porque su enlace da acceso a los boletos.
+     *
+     * @param  array<string, mixed>  $event  El evento como lo arma pass().
+     */
+    public function seo(EventosCompras $purchase, array $event): array
+    {
+        $description = trim((string) EventoVista::query()->whereKey($purchase->pk_evento)->value('descripcion'));
+
+        if ($description === '') {
+            $when = trim(implode(' ', array_filter([$event['date'] ?? null, isset($event['time']) ? "a las {$event['time']} h" : null])));
+            $where = implode(', ', array_filter([$event['venue'] ?? null, $event['city'] ?? null]));
+            $description = 'Boleto digital para '.$event['name'].($when !== '' ? ", {$when}" : '').($where !== '' ? " en {$where}" : '').'.';
+        }
+
+        return SeoMeta::make((string) $event['name'], $description)
+            ->image($event['image'] ?? null)
+            ->indexable(false)
+            ->toArray();
     }
 
     private function event(EventoVista $event, ?EventoFuncionVista $function): array

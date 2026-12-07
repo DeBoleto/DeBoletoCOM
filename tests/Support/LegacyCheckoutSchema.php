@@ -72,6 +72,7 @@ trait LegacyCheckoutSchema
                     $table->string('estado')->nullable();
                     $table->text('escenario_xml')->nullable();
                     $table->text('comentarios')->nullable();
+                    $table->text('descripcion')->nullable();
                 }
             });
         }

@@ -174,7 +174,10 @@ class ProfileController extends Controller
                 : redirect()->route('home')->with('error', $reason);
         }
 
-        return Inertia::render('Profile/Ticket', $this->tickets->pass($purchase) + [
+        $pass = $this->tickets->pass($purchase);
+
+        return Inertia::render('Profile/Ticket', $pass + [
+            'seo' => $this->tickets->seo($purchase, $pass['event']),
             'owner' => $owner,
             'scanPollSeconds' => (int) config('profile.scan_poll_seconds'),
             'wallet' => [
