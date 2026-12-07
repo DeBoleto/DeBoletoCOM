@@ -218,7 +218,7 @@ class StageMapParser
             return null;
         }
 
-        return [
+        $stage = [
             'x' => (int) $xml->main_stage['x'],
             'y' => (int) $xml->main_stage['y'],
             'width' => $width,
@@ -226,6 +226,56 @@ class StageMapParser
             'label' => trim((string) $xml->main_stage['label']) ?: 'ESCENARIO',
             ...self::shapePoints($xml->main_stage),
         ];
+
+        if (isset($stage['points'])) {
+            return $stage;
+        }
+
+        $points = self::outline(
+            $stage,
+            (string) $xml->main_stage['shape'] === 'ellipse',
+            (float) ($xml->main_stage['rotation'] ?? 0),
+        );
+
+        return $points === null ? $stage : [...$stage, ...self::boundingBox($points), 'points' => $points];
+    }
+
+    /**
+     * Contorno de un escenario ovalado o girado, para que el mapa lo dibuje
+     * como forma libre. Un rectángulo sin giro se queda como caja.
+     *
+     * @param  array{x: int, y: int, width: int, height: int}  $box
+     * @return list<array{x: int, y: int}>|null
+     */
+    private static function outline(array $box, bool $ellipse, float $rotation): ?array
+    {
+        if (! $ellipse && abs($rotation) < 0.05) {
+            return null;
+        }
+
+        $cx = $box['x'] + $box['width'] / 2;
+        $cy = $box['y'] + $box['height'] / 2;
+        $corners = $ellipse
+            ? array_map(fn (int $i) => [cos($i * M_PI / 24) * $box['width'] / 2, sin($i * M_PI / 24) * $box['height'] / 2], range(0, 47))
+            : [[-$box['width'] / 2, -$box['height'] / 2], [$box['width'] / 2, -$box['height'] / 2], [$box['width'] / 2, $box['height'] / 2], [-$box['width'] / 2, $box['height'] / 2]];
+        $angle = deg2rad($rotation);
+
+        return array_map(fn (array $p) => [
+            'x' => (int) round($cx + $p[0] * cos($angle) - $p[1] * sin($angle)),
+            'y' => (int) round($cy + $p[0] * sin($angle) + $p[1] * cos($angle)),
+        ], $corners);
+    }
+
+    /**
+     * @param  list<array{x: int, y: int}>  $points
+     * @return array{x: int, y: int, width: int, height: int}
+     */
+    private static function boundingBox(array $points): array
+    {
+        $xs = array_column($points, 'x');
+        $ys = array_column($points, 'y');
+
+        return ['x' => min($xs), 'y' => min($ys), 'width' => max(1, max($xs) - min($xs)), 'height' => max(1, max($ys) - min($ys))];
     }
 
     /**

@@ -192,6 +192,25 @@ class StageMapParserTest extends TestCase
         $this->assertArrayNotHasKey('points', $stage['objects'][1]);
     }
 
+    public function test_oval_and_rotated_stages_keep_their_shape(): void
+    {
+        $oval = StageMapParser::parseXml('<stage><main_stage x="100" y="100" width="400" height="200" shape="ellipse" label="ESCENARIO" /><sections /></stage>')['mainStage'];
+
+        $this->assertCount(48, $oval['points']);
+        $this->assertSame(['x' => 500, 'y' => 200], $oval['points'][0]);
+        $this->assertSame(['x' => 300, 'y' => 300], $oval['points'][12]);
+        $this->assertSame(['x' => 100, 'y' => 100, 'width' => 400, 'height' => 200], array_intersect_key($oval, array_flip(['x', 'y', 'width', 'height'])));
+
+        $turned = StageMapParser::parseXml('<stage><main_stage x="0" y="0" width="200" height="100" shape="rect" rotation="90" /><sections /></stage>')['mainStage'];
+
+        $this->assertSame([['x' => 150, 'y' => -50], ['x' => 150, 'y' => 150], ['x' => 50, 'y' => 150], ['x' => 50, 'y' => -50]], $turned['points']);
+        $this->assertSame(['x' => 50, 'y' => -50, 'width' => 100, 'height' => 200], array_intersect_key($turned, array_flip(['x', 'y', 'width', 'height'])));
+
+        $plain = StageMapParser::parseXml('<stage><main_stage x="0" y="0" width="200" height="100" shape="rect" /><sections /></stage>')['mainStage'];
+
+        $this->assertArrayNotHasKey('points', $plain);
+    }
+
     public function test_main_stage_without_size_is_ignored(): void
     {
         $stage = StageMapParser::parseXml(

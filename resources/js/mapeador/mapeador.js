@@ -2414,7 +2414,8 @@ function mount(host, options) {
         // Escenario u objeto de forma libre: sus puntos van en points; x, y, width y height son la caja que los envuelve
         // (la dibujan los lectores que no conocen las formas).
         var ptsAttr = function (o) { return o.points && o.points.length >= 3 ? ' points="' + o.points.map(function (q) { return Math.round(q.x) + "," + Math.round(q.y); }).join(" ") + '"' : ""; };
-        if (main) L.push(t + '<main_stage x="' + Math.round(main.x) + '" y="' + Math.round(main.y) + '" width="' + Math.round(main.w) + '" height="' + Math.round(main.h) + '" label="' + esc(main.label || "ESCENARIO") + '"' + ptsAttr(main) + ' />');
+        if (main) L.push(t + '<main_stage x="' + Math.round(main.x) + '" y="' + Math.round(main.y) + '" width="' + Math.round(main.w) + '" height="' + Math.round(main.h) + '"' +
+            (main.points ? "" : ' shape="' + (main.shape === "ellipse" ? "ellipse" : "rect") + '"' + (main.rotation ? ' rotation="' + Math.round(main.rotation * 10) / 10 + '"' : "")) + ' label="' + esc(main.label || "ESCENARIO") + '"' + ptsAttr(main) + ' />');
         var g = doc.guide;
         if (g && g.src) L.push(t + '<guide src="' + esc(g.src) + '" x="' + Math.round(g.x) + '" y="' + Math.round(g.y) + '" width="' + Math.round(g.w) + '" height="' + Math.round(g.h) + '" opacity="' + Math.round(g.opacity * 100) / 100 + '" />');
         var others = doc.objects.filter(function (o) { return o !== main; });
@@ -2578,7 +2579,8 @@ function mount(host, options) {
         });
         var ms = kid(root, "main_stage"), mainStage = null;
         if (ms && toInt(attr(ms, "width")) > 0 && toInt(attr(ms, "height")) > 0) {
-            mainStage = {x: toInt(attr(ms, "x")), y: toInt(attr(ms, "y")), width: toInt(attr(ms, "width")), height: toInt(attr(ms, "height")), label: attr(ms, "label").trim() || "ESCENARIO", points: shapePoints(attr(ms, "points"))};
+            mainStage = {x: toInt(attr(ms, "x")), y: toInt(attr(ms, "y")), width: toInt(attr(ms, "width")), height: toInt(attr(ms, "height")), label: attr(ms, "label").trim() || "ESCENARIO", points: shapePoints(attr(ms, "points")),
+                shape: attr(ms, "shape") === "ellipse" ? "ellipse" : "rect", rotation: parseFloat(attr(ms, "rotation")) || 0};
         }
         var objects = kids(kid(root, "objects"), "object").map(function (o) {
             return {kind: attr(o, "kind") || "otro", shape: attr(o, "shape") === "ellipse" ? "ellipse" : "rect", x: toInt(attr(o, "x")), y: toInt(attr(o, "y")),
@@ -2847,7 +2849,7 @@ function mount(host, options) {
         }
         if (vp.placed) {
             var withPoints = function (o, pts) { if (pts) o.points = pts; return o; };
-            if (st.mainStage) nd.objects.push(withPoints({id: uid("o"), kind: "escenario", x: st.mainStage.x, y: st.mainStage.y, w: st.mainStage.width, h: st.mainStage.height, label: st.mainStage.label, color: "#111827"}, st.mainStage.points));
+            if (st.mainStage) nd.objects.push(withPoints({id: uid("o"), kind: "escenario", shape: st.mainStage.shape, rotation: st.mainStage.points ? 0 : st.mainStage.rotation, x: st.mainStage.x, y: st.mainStage.y, w: st.mainStage.width, h: st.mainStage.height, label: st.mainStage.label, color: "#111827"}, st.mainStage.points));
             st.objects.forEach(function (o) { if (o.kind === "mesa") return; nd.objects.push(withPoints({id: uid("o"), kind: o.kind, shape: o.shape, rotation: o.points ? 0 : o.rotation, x: o.x, y: o.y, w: o.width, h: o.height, label: o.label, color: o.color}, o.points)); });
         } else {
             if (st.mainStage || st.objects.length) rep.ignored.push("escenario y objetos (sin desplazamientos DeBoletoCOM no los dibuja)");
