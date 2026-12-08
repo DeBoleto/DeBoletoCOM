@@ -18,9 +18,12 @@ use Illuminate\Validation\ValidationException;
  * lleva el cuestionario del evento (eventos_cuestionarios_preguntas) y la
  * zona (distancia) del participante. Se guarda con los boletos pendientes en
  * evento_boleto_carrera y sus respuestas en evento_boleto_carrera_respuestas.
+ * Cada corredor recibe su número según los rangos de la carrera (RaceNumbers).
  */
 class RaceRegistration
 {
+    public function __construct(private readonly RaceNumbers $numbers) {}
+
     /**
      * Preguntas cuya respuesta también va en las columnas fijas de
      * evento_boleto_carrera, que leen deboletox y el reporte de participantes.
@@ -152,22 +155,36 @@ class RaceRegistration
         $taken = [];
         $now = Carbon::now(LegacyModel::legacyTimezone())->toDateTimeString();
         $fields = $this->fieldsByQuestion($participants);
+        $rows = [];
 
         foreach ($participants as $participant) {
             $localityId = $participant['locality_id'];
             $position = $taken[$localityId] = ($taken[$localityId] ?? -1) + 1;
             $ticket = $byLocality->get($localityId)?->get($position);
 
-            if ($ticket === null) {
-                continue;
+            if ($ticket !== null) {
+                $rows[] = [$participant, $ticket];
             }
+        }
 
+        if ($rows === []) {
+            return;
+        }
+
+        // Número de corredor: el siguiente libre de los rangos de la carrera, en el orden de los participantes.
+        $numbers = $this->numbers->next((int) $rows[0][1]->pk_evento, count($rows));
+
+        foreach ($rows as $index => [$participant, $ticket]) {
             $row = [
                 'pk_evento_compra' => $purchaseId,
                 'pk_evento_funcion_boleto' => $ticket->pk_evento_funcion_boleto,
                 'creacion_fecha' => $now,
                 'modificacion_fecha' => $now,
             ];
+
+            if ($numbers[$index] !== null) {
+                $row['num_participante'] = $numbers[$index];
+            }
 
             foreach ($participant['answers'] as $answer) {
                 [$column, $length] = $fields[$answer['question_id']] ?? [null, null];
