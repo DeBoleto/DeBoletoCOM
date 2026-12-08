@@ -439,7 +439,7 @@ function showRoute(animateCamera) {
     runnerEl.className = "rr-runner";
     runnerEl.setAttribute("aria-hidden", "true");
     runnerEl.innerHTML =
-        '<span class="rr-halo"></span><span class="rr-dot"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="13" cy="4" r="2"/><path d="m4 22 4-7 3 2 1-5 5 2"/><path d="m9 9 3-2 3 3 3 1"/></svg></span>';
+        '<span class="rr-halo"></span><img class="rr-dot" src="/deboletoIcono.png" width="34" height="34" alt="" draggable="false">';
     runner = new maplibregl.Marker({ element: runnerEl })
         .setLngLat(path[0])
         .addTo(m);
@@ -884,19 +884,18 @@ onBeforeUnmount(() => {
 .rr :deep(.rr-dot) {
     position: absolute;
     inset: 0;
-    display: grid;
-    place-items: center;
-    border: 2px solid #1a1406;
-    border-radius: 50%;
-    background: #f5b82e;
-    color: #1a1406;
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.5));
+    user-select: none;
 }
 
 .rr :deep(.rr-halo) {
     position: absolute;
     inset: -10px;
     border-radius: 50%;
-    background: rgba(245, 184, 46, 0.35);
+    background: rgba(34, 197, 94, 0.4);
     animation: rr-pulse 1.6s ease-out infinite;
 }
 
