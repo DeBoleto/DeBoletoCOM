@@ -65,6 +65,13 @@ return [
             'transport' => 'resend',
         ],
 
+        'hostinger' => [
+            'transport' => 'hostinger',
+            'token' => env('HOSTINGER_MAIL_TOKEN'),
+            'mailbox' => env('HOSTINGER_MAIL_MAILBOX'),
+            'timeout' => env('HOSTINGER_MAIL_TIMEOUT', 30),
+        ],
+
         'sendmail' => [
             'transport' => 'sendmail',
             'path' => env('MAIL_SENDMAIL_PATH', '/usr/sbin/sendmail -bs -i'),
