@@ -95,6 +95,52 @@ class RaceSaleTest extends TestCase
         );
     }
 
+    public function test_without_ranges_runners_get_no_number(): void
+    {
+        $this->sell();
+
+        $this->assertSame([null, null], DB::table('evento_boleto_carrera')->pluck('num_participante')->all());
+    }
+
+    public function test_runners_take_the_next_free_numbers_filling_the_ranges_in_order(): void
+    {
+        DB::table('eventos_carrera_numeracion')->insert([
+            ['pk_evento' => 10, 'numero_inicial' => 500, 'numero_final' => null, 'eliminado' => 0],
+            ['pk_evento' => 10, 'numero_inicial' => 1, 'numero_final' => 2, 'eliminado' => 0],
+            ['pk_evento' => 10, 'numero_inicial' => 3, 'numero_final' => 99, 'eliminado' => 1],
+        ]);
+        // El 1 ya lo tiene un corredor de otra compra del evento; el 2 de otro evento no cuenta.
+        DB::table('eventos_compras')->insert([
+            ['pk_evento_compra' => 900, 'pk_evento' => 10],
+            ['pk_evento_compra' => 901, 'pk_evento' => 11],
+        ]);
+        DB::table('evento_boleto_carrera')->insert([
+            ['pk_evento_compra' => 900, 'pk_evento_funcion_boleto' => 9000, 'nombre' => 'Antes', 'num_participante' => 1],
+            ['pk_evento_compra' => 901, 'pk_evento_funcion_boleto' => 9001, 'nombre' => 'Otro evento', 'num_participante' => 2],
+        ]);
+
+        $this->sell();
+
+        $this->assertSame(
+            ['Luis Pérez' => 2, 'Ana Ruiz' => 500],
+            DB::table('evento_boleto_carrera')->whereNotIn('pk_evento_compra', [900, 901])->orderBy('pk_evento_boleto_carrera')
+                ->pluck('num_participante', 'nombre')->map(fn ($n) => (int) $n)->all(),
+        );
+    }
+
+    private function sell(): void
+    {
+        $this->actingAs($this->seller, 'boxoffice')
+            ->post('/boxoffice/tickets/checkout/10/seleccion', $this->selection())
+            ->assertSessionHasNoErrors();
+
+        $this->actingAs($this->seller, 'boxoffice')
+            ->post('/boxoffice/tickets/checkout/10/confirmar', [
+                'acepto' => true, 'token' => (string) Str::uuid(), 'telefono' => '9931112233',
+            ])
+            ->assertSessionMissing('error');
+    }
+
     public function test_required_answers_and_category_are_validated(): void
     {
         $selection = $this->selection();
@@ -179,8 +225,17 @@ class RaceSaleTest extends TestCase
             $table->date('fecha_nacimiento')->nullable();
             $table->string('nombre_emergencia')->nullable();
             $table->string('telefono_emergencia')->nullable();
+            $table->integer('num_participante')->nullable();
             $table->dateTime('creacion_fecha')->nullable();
             $table->dateTime('modificacion_fecha')->nullable();
+        });
+
+        Schema::create('eventos_carrera_numeracion', function (Blueprint $table) {
+            $table->increments('pk_evento_carrera_numeracion');
+            $table->integer('pk_evento');
+            $table->integer('numero_inicial');
+            $table->integer('numero_final')->nullable();
+            $table->boolean('eliminado')->default(0);
         });
 
         Schema::create('evento_boleto_carrera_respuestas', function (Blueprint $table) {
