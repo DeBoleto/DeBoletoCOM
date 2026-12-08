@@ -96,13 +96,13 @@ class PaymentController extends Controller
 
     public function quote(QuoteRequest $request, int $evento): JsonResponse
     {
-        $this->catalog->event($evento);
+        $event = $this->catalog->event($evento);
         $cart = $this->carts->get($evento);
 
         abort_if($cart === null || $this->customer() === null, 409, 'Tu selección expiró. Elige tus boletos de nuevo.');
 
         try {
-            $quote = $this->quotes->quote($cart, $this->catalog->eventRow($evento), $request->options());
+            $quote = $this->quotes->quote($cart, $this->catalog->eventRow($evento), $request->options(WhatsAppDelivery::allowed($event)));
         } catch (CheckoutException $exception) {
             return response()->json(['message' => $exception->getMessage(), 'errors' => ['cupon' => [$exception->getMessage()]]], 422);
         }
@@ -131,7 +131,7 @@ class PaymentController extends Controller
                 return $paid;
             }
 
-            $quote = $this->quotes->quote($cart, $this->catalog->eventRow($evento), $request->options());
+            $quote = $this->quotes->quote($cart, $this->catalog->eventRow($evento), $request->options(WhatsAppDelivery::allowed($event)));
 
             app(MetaTracker::class)->rememberContext($customer->pk_usuario, $evento);
 

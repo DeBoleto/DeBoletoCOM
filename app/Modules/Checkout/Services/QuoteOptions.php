@@ -11,5 +11,6 @@ final class QuoteOptions
         public readonly ?int $installments = null,
         public readonly bool $defender = false,
         public readonly ?string $coupon = null,
+        public readonly bool $digitalDelivery = true,
     ) {}
 }

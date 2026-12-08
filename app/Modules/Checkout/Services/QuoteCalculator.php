@@ -87,7 +87,7 @@ class QuoteCalculator
 
         return new Quote(
             $lines, $subtotal, $serviceFee, $paymentFee, $parking,
-            (float) config('checkout.delivery_fee'), round($defender, 2), $discount, $coupon, $installments,
+            $options->digitalDelivery ? (float) config('checkout.delivery_fee') : 0.0, round($defender, 2), $discount, $coupon, $installments,
         );
     }
 

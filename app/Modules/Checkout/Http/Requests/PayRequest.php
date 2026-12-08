@@ -27,6 +27,11 @@ class PayRequest extends QuoteRequest
         }
     }
 
+    protected function sendsWhatsapp(): bool
+    {
+        return $this->filled('whatsapp');
+    }
+
     public function messages(): array
     {
         return [

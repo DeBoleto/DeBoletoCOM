@@ -13,10 +13,11 @@ class QuoteRequest extends FormRequest
             'meses' => ['nullable', 'integer'],
             'defender' => ['boolean'],
             'cupon' => ['nullable', 'string', 'max:40'],
+            'envio_whatsapp' => ['boolean'],
         ];
     }
 
-    public function options(): QuoteOptions
+    public function options(bool $whatsappOffered = true): QuoteOptions
     {
         $installments = $this->validated('meses');
 
@@ -24,6 +25,12 @@ class QuoteRequest extends FormRequest
             $installments === null ? null : (int) $installments,
             $this->boolean('defender'),
             $this->validated('cupon'),
+            ! $whatsappOffered || $this->sendsWhatsapp(),
         );
+    }
+
+    protected function sendsWhatsapp(): bool
+    {
+        return $this->boolean('envio_whatsapp', true);
     }
 }

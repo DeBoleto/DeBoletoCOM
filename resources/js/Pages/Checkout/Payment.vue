@@ -497,6 +497,7 @@ async function requote() {
         meses: method.value === "card" ? installments.value : null,
         defender: defender.value,
         cupon: couponCode.value,
+        envio_whatsapp: props.whatsappAvailable && sendWhatsapp.value,
     });
 
     quoting.value = false;
@@ -530,7 +531,7 @@ async function removeCoupon() {
     await requote();
 }
 
-watch([installments, defender], () => requote());
+watch([installments, defender, sendWhatsapp], () => requote());
 
 watch(method, (value) => {
     if (value === "transfer" && installments.value !== null) installments.value = null;
