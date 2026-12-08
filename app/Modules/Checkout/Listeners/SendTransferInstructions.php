@@ -5,16 +5,13 @@ namespace App\Modules\Checkout\Listeners;
 use App\Modules\Checkout\Events\WebTransferRequested;
 use App\Modules\Checkout\Mail\TransferInstructionsMail;
 use App\Modules\Orders\Models\EventosCompras;
-use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Support\Facades\Mail;
 
 /**
  * Envía por correo la CLABE y el monto para pagar una compra web por SPEI.
  */
-class SendTransferInstructions implements ShouldQueue
+class SendTransferInstructions
 {
-    public int $tries = 3;
-
     public function handle(WebTransferRequested $event): void
     {
         $purchase = EventosCompras::query()->with(['usuario', 'evento'])->findOrFail($event->purchaseId);

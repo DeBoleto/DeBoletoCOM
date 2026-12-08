@@ -9,7 +9,6 @@ use App\Modules\Checkout\Support\WhatsAppDelivery;
 use App\Modules\Orders\Models\EventosCompras;
 use App\Modules\Shared\Models\LegacyModel;
 use App\Modules\Tickets\Enums\TicketStatus;
-use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
@@ -21,10 +20,8 @@ use Throwable;
  * Como en deboletox, no se manda en eventos de Olmecas (salvo bonos) y, si el WhatsApp sale, los boletos
  * emitidos de la compra quedan marcados como impresos.
  */
-class DeliverPurchaseTickets implements ShouldQueue
+class DeliverPurchaseTickets
 {
-    public int $tries = 3;
-
     public function __construct(private readonly WhatsAppTicketSender $whatsapp) {}
 
     public function handle(WebPurchasePaid $event): void

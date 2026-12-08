@@ -7,11 +7,14 @@ use App\Modules\Checkout\Listeners\DeliverPurchaseTickets;
 use App\Modules\Checkout\Mail\PurchaseTicketsMail;
 use App\Modules\Tickets\Enums\TicketStatus;
 use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Events\CallQueuedListener;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request;
+use Illuminate\Support\Defer\DeferredCallbackCollection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Schema;
 use Tests\Support\LegacyCheckoutSchema;
 use Tests\TestCase;
@@ -74,6 +77,23 @@ class WebWhatsAppDeliveryTest extends TestCase
         $this->assertDatabaseHas('compras_whatsapp', ['pk_evento_compra' => 'WEB123', 'telefono' => '9931112233', 'sid_twilio' => '987', 'enviado' => 1]);
         Mail::assertSent(PurchaseTicketsMail::class);
         $this->assertSame(['A1' => 1, 'A2' => 1, 'A3' => 0], $this->printed());
+    }
+
+    public function test_the_paid_event_delivers_right_after_the_response_without_the_queue(): void
+    {
+        Queue::fake();
+        Http::fake(['api.ultramsg.com/*' => Http::response(['sent' => 'true', 'message' => 'ok', 'id' => 987])]);
+
+        WebPurchasePaid::dispatch($this->purchaseId, '9931112233');
+
+        Mail::assertNothingSent();
+        Http::assertNothingSent();
+
+        app(DeferredCallbackCollection::class)->invoke();
+
+        Queue::assertNotPushed(CallQueuedListener::class, fn (CallQueuedListener $job) => $job->class === DeliverPurchaseTickets::class);
+        Mail::assertSent(PurchaseTicketsMail::class);
+        Http::assertSentCount(1);
     }
 
     public function test_a_rejected_whatsapp_is_logged_and_the_email_still_goes_out(): void
