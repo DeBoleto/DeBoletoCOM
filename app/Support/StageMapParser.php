@@ -9,6 +9,12 @@ class StageMapParser
 {
     public const ACCESSIBLE_SEAT = 'disability';
 
+    /**
+     * Íconos que el mapeador puede poner a los asientos de una fila o sección
+     * (icon="…"). Los dibuja resources/js/components/seat-map/seatIcons.js.
+     */
+    public const SEAT_ICONS = ['accesible', 'acompanante', 'estrella', 'corona', 'corazon', 'vista_limitada', 'aviso'];
+
     public static function parse(string $path, array $zones = []): array
     {
         $xml = simplexml_load_file($path, null, LIBXML_NONET);
@@ -44,6 +50,7 @@ class StageMapParser
 
         foreach ($xml->sections->section as $section) {
             $localityId = (string) $section['locality_id'];
+            $sectionIcon = self::icon($section['icon'] ?? null);
             $rows = [];
             $tables = self::tables($section);
             $chairs = [];
@@ -53,6 +60,8 @@ class StageMapParser
                     $seats = [];
                     $rowY = (int) $row['y'];
                     $tableId = trim((string) ($row['table'] ?? ''));
+                    // icon="none" en la fila le quita el ícono de la sección.
+                    $rowIcon = trim((string) ($row['icon'] ?? '')) === 'none' ? null : (self::icon($row['icon'] ?? null) ?? $sectionIcon);
                     // Sillas de una mesa que se vende completa: lo que se elige es la mesa.
                     $wholeTable = $tableId !== '' && ($tables[$tableId]['sale'] ?? 'seat') === 'table' ? $tableId : null;
 
@@ -83,6 +92,7 @@ class StageMapParser
                         'orientation' => (string) $row['orientation'] === 'vertical' ? 'vertical' : 'horizontal',
                         'seats' => $seats,
                         ...($tableId !== '' ? ['table' => $tableId] : []),
+                        ...($rowIcon !== null ? ['icon' => $rowIcon] : []),
                     ];
                 }
             }
@@ -138,6 +148,7 @@ class StageMapParser
                 'areaName' => $areaName,
                 'areaColor' => $areaColor,
                 'areaHidden' => $areaHidden,
+                'icon' => $sectionIcon,
                 'polygon' => $polygon,
                 'stage' => $stage,
                 'labels' => $labels,
@@ -167,6 +178,16 @@ class StageMapParser
             'objects' => self::objects($xml),
             'sections' => $sections,
         ];
+    }
+
+    /**
+     * Ícono conocido (SEAT_ICONS) o null.
+     */
+    private static function icon(mixed $value): ?string
+    {
+        $icon = strtolower(trim((string) ($value ?? '')));
+
+        return in_array($icon, self::SEAT_ICONS, true) ? $icon : null;
     }
 
     /**

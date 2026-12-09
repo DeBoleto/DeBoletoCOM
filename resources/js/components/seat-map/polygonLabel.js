@@ -40,6 +40,28 @@ export function labelPoint(polygon) {
     return best ? { x: best.x, y: best.y, size: bestDistance * 2 } : { ...center, size: 40 };
 }
 
+/**
+ * Largo libre del área en la recta que pasa por `point`: el ancho con
+ * axis "x" o el alto con "y". 0 si el punto queda fuera.
+ */
+export function spanAt(polygon, point, axis) {
+    const fixed = axis === "x" ? "y" : "x";
+    const value = point[fixed];
+    const hits = [];
+    polygon.forEach((a, index) => {
+        const b = polygon[(index + 1) % polygon.length];
+        if (a[fixed] > value !== b[fixed] > value) {
+            hits.push(a[axis] + ((value - a[fixed]) * (b[axis] - a[axis])) / (b[fixed] - a[fixed]));
+        }
+    });
+    hits.sort((p, q) => p - q);
+    for (let index = 0; index + 1 < hits.length; index += 2) {
+        if (hits[index] <= point[axis] && point[axis] <= hits[index + 1]) return hits[index + 1] - hits[index];
+    }
+
+    return 0;
+}
+
 function inside(point, polygon) {
     let result = false;
     for (let i = 0, j = polygon.length - 1; i < polygon.length; j = i++) {

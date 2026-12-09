@@ -271,6 +271,7 @@ import { seatGapMessage, seatGaps as findSeatGaps } from "@/components/seat-map/
 import { asSaleUnit, selectionKeys, unitLabel, wholeTables } from "@/components/seat-map/tableSale.js";
 import { applyPackage, freeTickets, promotionMinimum } from "@/components/seat-map/ticketPromotion.js";
 import { zoneSeatColors } from "@/components/seat-map/seatColors.js";
+import { seatIcon } from "@/components/seat-map/seatIcons.js";
 import SiteHeader from "@/components/SiteHeader.vue";
 import MobileBottomNav from "@/components/MobileBottomNav.vue";
 import DialogModal from "@/components/DialogModal.vue";
@@ -422,6 +423,7 @@ const tooltip = computed(() => {
         ...(table ? { rowCaption: "Mesa", seatCaption: "Sillas" } : {}),
         status: mine ? "Tu selección" : available ? "" : STATUS_LABEL[hover.seat.status] ?? hover.seat.status,
         detail: available || mine ? money(infos[section.key]?.price ?? sectionPrice(section)) : "",
+        hint: table ? "" : seatIcon(hover.seat.icon)?.label ?? "",
     };
 });
 

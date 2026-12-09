@@ -297,4 +297,34 @@ class StageMapParserTest extends TestCase
         $this->assertCount(2, $stage['sections'][0]['rows'][0]['seats']);
         $this->assertFalse($stage['sections'][0]['areaHidden']);
     }
+
+    /**
+     * Ícono de los asientos (mapeador): el de la sección lo llevan sus filas,
+     * una fila puede tener otro o quitarlo con icon="none"; los desconocidos se ignoran.
+     */
+    public function test_reads_seat_icons_of_sections_and_rows(): void
+    {
+        $stage = StageMapParser::parseXml(
+            '<stage><sections>'
+            .'<section name="VIP" section_id="VIP" locality_id="1" icon="estrella"><rows>'
+            .'<row y="1" fila="A"><seat seat_id="A1" x="1" /></row>'
+            .'<row y="2" fila="B" icon="accesible"><seat seat_id="B1" x="1" /></row>'
+            .'<row y="3" fila="C" icon="none"><seat seat_id="C1" x="1" /></row>'
+            .'</rows></section>'
+            .'<section name="ORO" section_id="ORO" locality_id="2" icon="cohete"><rows>'
+            .'<row y="1" fila="A"><seat seat_id="A1" x="1" /></row>'
+            .'<row y="2" fila="B" icon="CORAZON"><seat seat_id="B1" x="1" /></row>'
+            .'</rows></section>'
+            .'</sections></stage>',
+        );
+
+        [$vip, $oro] = $stage['sections'];
+        $this->assertSame('estrella', $vip['icon']);
+        $this->assertSame('estrella', $vip['rows'][0]['icon']);
+        $this->assertSame('accesible', $vip['rows'][1]['icon']);
+        $this->assertArrayNotHasKey('icon', $vip['rows'][2]);
+        $this->assertNull($oro['icon']);
+        $this->assertArrayNotHasKey('icon', $oro['rows'][0]);
+        $this->assertSame('corazon', $oro['rows'][1]['icon']);
+    }
 }

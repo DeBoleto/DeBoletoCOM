@@ -165,6 +165,7 @@ footer kbd,.ins kbd,.kbd{background:var(--soft);border:1px solid var(--line);bor
 .seat.sel{stroke:#0f172a;stroke-width:2}
 .seat.hot{stroke:#0f172a;stroke-width:2.5}
 .off{fill:rgba(255,255,255,.6);stroke:#aab0b9;stroke-dasharray:2 2;cursor:pointer}
+.sicon-bg{fill:#fff;stroke:rgba(15,23,42,.35);stroke-width:.6;pointer-events:none}.sicon{fill:#0f172a;pointer-events:none}
 .num{font-size:7.5px;fill:#fff;text-anchor:middle;font-weight:700;pointer-events:none;dominant-baseline:central}
 .num.dark{fill:#4b5563}
 .rlabel{font-size:11px;fill:#8b919b;font-weight:700;text-anchor:middle;dominant-baseline:central;pointer-events:none}
@@ -279,6 +280,18 @@ var HTML = `<div class="app">
 
 `;
 
+// Íconos de los asientos por fila o sección (icon="…" en <section> y <row>). Mismos trazos que
+// DeBoletoCOM (resources/js/components/seat-map/seatIcons.js y StageMapParser::SEAT_ICONS).
+var SEAT_ICONS = [
+    ["accesible", "Accesible (silla de ruedas)", "M12 2a2 2 0 1 1 0 4 2 2 0 0 1 0-4zM19 13v-2c-1.54.02-3.09-.75-4.07-1.83l-1.29-1.43c-.17-.19-.38-.34-.61-.45-.01 0-.01-.01-.02-.01H13c-.35-.2-.75-.3-1.19-.26C10.76 7.11 10 8.04 10 9.09V15c0 1.1.9 2 2 2h5v5h2v-5.5c0-1.1-.9-2-2-2h-3v-3.45c1.29 1.07 3.25 1.94 5 1.95zm-6.17 5c-.41 1.16-1.52 2-2.83 2-1.66 0-3-1.34-3-3 0-1.31.84-2.41 2-2.83V12.1c-2.28.46-4 2.48-4 4.9 0 2.76 2.24 5 5 5 2.42 0 4.44-1.72 4.9-4h-2.07z"],
+    ["acompanante", "Acompañante", "M12 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm0 2c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z"],
+    ["estrella", "VIP (estrella)", "M12 17.27 18.18 21l-1.64-7.03L22 9.24l-7.19-.61L12 2 9.19 8.63 2 9.24l5.46 4.73L5.82 21z"],
+    ["corona", "Premium (corona)", "M2 19h20v2H2zM2 6l5.5 5L12 3l4.5 8L22 6l-2 11H4z"],
+    ["corazon", "Especial (corazón)", "M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54z"],
+    ["vista_limitada", "Visibilidad limitada", "M12 7c2.76 0 5 2.24 5 5 0 .65-.13 1.26-.36 1.83l2.92 2.92c1.51-1.26 2.7-2.89 3.43-4.75-1.73-4.39-6-7.5-11-7.5-1.4 0-2.74.25-3.98.7l2.16 2.16C10.74 7.13 11.35 7 12 7zM2 4.27l2.28 2.28.46.46C3.08 8.3 1.78 10.02 1 12c1.73 4.39 6 7.5 11 7.5 1.55 0 3.03-.3 4.38-.84l.42.42L19.73 22 21 20.73 3.27 3zM7.53 9.8l1.55 1.55c-.05.21-.08.43-.08.65 0 1.66 1.34 3 3 3 .22 0 .44-.03.65-.08l1.55 1.55c-.67.33-1.41.53-2.2.53-2.76 0-5-2.24-5-5 0-.79.2-1.53.53-2.2zm4.31-.78 3.15 3.15.02-.16c0-1.66-1.34-3-3-3z"],
+    ["aviso", "Aviso (i)", "M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 15h-2v-6h2zm0-8h-2V7h2z"]
+];
+
 var DEFAULT_KINDS = [
     ["barra", "Barra", "#8d5a2b"], ["banos", "Baños", "#1c7ed6"], ["entrada", "Entrada", "#2f9e44"], ["salida", "Salida", "#e8590c"],
     ["pantalla", "Pantalla", "#343a40"], ["cabina", "Audio", "#495057"], ["texto", "Texto", "#1f2433"], ["otro", "Otro", "#7048e8"]
@@ -302,6 +315,14 @@ function mount(host, options) {
 
     var SEAT_R = 8;
     function seatR(r) { return Math.min(SEAT_R, (r.pitch || 22) * 0.4); }
+    function iconOf(k) { return SEAT_ICONS.filter(function (x) { return x[0] === k; })[0] || null; }
+    // Ícono que llevan los asientos de la fila: el suyo, "none" para ninguno o, si no tiene, el de su sección.
+    function rowIcon(r) { if (r.icon === "none") return null; var k = r.icon || (section(r.sectionId) || {}).icon; return iconOf(k) ? k : null; }
+    function iconSelect(v, inherit) {
+        var h = '<select data-f="icon">' + (inherit != null ? '<option value=""' + (!v ? " selected" : "") + '>' + esc(inherit) + '</option><option value="none"' + (v === "none" ? " selected" : "") + '>Sin ícono</option>' : '<option value=""' + (!v ? " selected" : "") + '>Sin ícono</option>');
+        SEAT_ICONS.forEach(function (x) { h += '<option value="' + x[0] + '"' + (v === x[0] ? " selected" : "") + '>' + esc(x[1]) + '</option>'; });
+        return h + '</select>';
+    }
     var PAL = ["#5b4fe0", "#ec3fb5", "#2f6fb5", "#5b9bd5", "#e11d48", "#65a30d", "#d97706", "#0d9488", "#7c3aed", "#0891b2"];
     var uid = function (p) { return p + Math.random().toString(36).slice(2, 8); };
     var clone = function (o) { return JSON.parse(JSON.stringify(o)); };
@@ -794,10 +815,10 @@ function mount(host, options) {
 
     /* ---------- creación ---------- */
     function newRow(path, extra) {
-        return Object.assign({id: uid("r"), sectionId: null, zoneId: null, path: path, curve: 0, pitch: opt.pitch, label: "A", start: 1, step: 1, dir: "ltr", gapsCount: false, labels: "both", removed: [], blockId: null}, extra || {});
+        return Object.assign({id: uid("r"), sectionId: null, zoneId: null, path: path, curve: 0, pitch: opt.pitch, label: "A", start: 1, step: 1, dir: "ltr", gapsCount: false, labels: "both", removed: [], blockId: null, icon: ""}, extra || {});
     }
     function newSection(points, extra) {
-        return Object.assign({id: uid("s"), name: "Sección " + (doc.sections.length + 1), zoneId: null, points: points, radius: 0, hideColor: false, outline: false, general: false, capacity: 100, web: true, sectionId: null}, extra || {});
+        return Object.assign({id: uid("s"), name: "Sección " + (doc.sections.length + 1), zoneId: null, points: points, radius: 0, hideColor: false, outline: false, general: false, capacity: 100, web: true, sectionId: null, icon: ""}, extra || {});
     }
     function placeRow(r) {
         var s = sectionAt(center(rowPoints(r)));
@@ -908,7 +929,7 @@ function mount(host, options) {
         });
         var labelBoxes = [];
         doc.rows.forEach(function (r) {
-            var seats = rowSeats(r), z = zone(effZone(r)), on = sel.kind === "rows" && sel.ids.indexOf(r.id) >= 0, R = seatR(r);
+            var seats = rowSeats(r), z = zone(effZone(r)), on = sel.kind === "rows" && sel.ids.indexOf(r.id) >= 0, R = seatR(r), ico = r.table && r.table.sale === "table" ? null : iconOf(rowIcon(r));
             if (r.table) {
                 var tg = tableGeom(r);
                 s += tableBodySvg(tg, "tbl" + (on && !preview ? " sel" : ""), preview ? ' style="cursor:default"' : ' data-h="tbl" data-row="' + r.id + '"');
@@ -925,6 +946,11 @@ function mount(host, options) {
                 var isHot = hot && hot.row === r.id && (hot.i === st.i || (r.table && r.table.sale === "table"));
                 s += '<circle class="seat' + (z ? "" : " nozone") + (on && !preview ? " sel" : "") + (isHot ? " hot" : "") + '" cx="' + st.x.toFixed(1) + '" cy="' + st.y.toFixed(1) + '" r="' + R + '"' + (z ? ' style="fill:' + z.color + '"' : "") + data + '/>';
                 if (showNums && !preview && k * R >= 6.4) s += '<text class="num' + (z ? "" : " dark") + '" x="' + st.x.toFixed(1) + '" y="' + st.y.toFixed(1) + '"' + (R < SEAT_R || String(st.num).length > 2 ? ' style="font-size:' + (7.5 * R / SEAT_R * Math.min(1, 2.5 / String(st.num).length)).toFixed(2) + 'px"' : "") + '>' + esc(st.num) + '</text>';
+                // Ícono de la fila o sección: insignia en la esquina del asiento (el número sigue visible).
+                if (ico && k * R >= 3) {
+                    var bx = st.x + R * 0.72, by = st.y - R * 0.72, br = R * 0.62;
+                    s += '<circle class="sicon-bg" cx="' + bx.toFixed(1) + '" cy="' + by.toFixed(1) + '" r="' + br.toFixed(2) + '"/><path class="sicon" d="' + ico[2] + '" transform="translate(' + (bx - br * 0.8).toFixed(2) + " " + (by - br * 0.8).toFixed(2) + ") scale(" + (br * 1.6 / 24).toFixed(4) + ')"/>';
+                }
             });
             if (r.labels !== "none" && seats.length) {
                 var ends = [];
@@ -1222,6 +1248,9 @@ function mount(host, options) {
             h += '<div class="card"><b>Así quedan:</b> <span class="ids">' + (ls.length > 8 ? ls.slice(0, 4).join(", ") + " … " + ls.slice(-2).join(", ") : ls.join(", ")) + '</span></div>';
         }
         var lv = same("labels");
+        var ic = rows.every(function (x) { return (x.icon || "") === (r.icon || ""); }) ? r.icon || "" : null, scIc = section(same("sectionId"));
+        scIc = scIc && iconOf(scIc.icon) ? "El de la sección (" + iconOf(scIc.icon)[1] + ")" : "Sin ícono";
+        h += field("Ícono de los asientos", iconSelect(ic == null ? "" : ic, scIc), ic == null ? "Las filas elegidas tienen íconos distintos." : "Se ve en los asientos del mapa de DeBoletoCOM.");
         h += field("Letra junto a la fila", '<select data-f="labels"><option value="both"' + (lv === "both" ? " selected" : "") + '>En ambos extremos</option><option value="start"' + (lv === "start" ? " selected" : "") + '>Solo al inicio</option><option value="end"' + (lv === "end" ? " selected" : "") + '>Solo al final</option><option value="none"' + (lv === "none" ? " selected" : "") + '>No mostrar</option></select>');
         h += '<div class="divider"></div><div class="flabel" style="margin-bottom:10px">Zona y sección</div>';
         var zs = same("zoneId"), sc = section(same("sectionId"));
@@ -1300,6 +1329,7 @@ function mount(host, options) {
         h += '<label class="check f"><input type="checkbox" data-f="web"' + (sc.web !== false ? " checked" : "") + '> Se vende en la web (si no, solo en taquilla)</label>';
         if (sc.general) h += field("Capacidad", '<input type="number" min="1" data-f="capacity" value="' + sc.capacity + '">');
         h += '<label class="check f"><input type="checkbox" data-f="hideColor"' + (sc.hideColor ? " checked" : "") + '> Ocultar el área en el mapa de venta (solo se ven los asientos)</label>';
+        if (!sc.general) h += field("Ícono de los asientos", iconSelect(sc.icon || "", null), "Lo llevan todas sus filas, salvo las que tengan otro o «Sin ícono».");
         if (sc.ring) return h + ringPanel(sc, rows, seats);
         if (!sc.general) h += '<label class="check f"><input type="checkbox" data-f="outline"' + (sc.outline ? " checked" : "") + '> El área sigue a los asientos (contorno de las filas con un asiento de margen)</label>';
         if (sc.outline && !sc.general) h += '<p class="help f">En la venta se dibuja el contorno de los asientos. La forma punteada no se borra: sirve para mover la sección y vuelve si quitas esta opción.</p>';
@@ -2258,6 +2288,7 @@ function mount(host, options) {
             else if (f === "step") rows.forEach(function (r) { r.step = +v; });
             else if (f === "gapsCount") rows.forEach(function (r) { r.gapsCount = v; });
             else if (f === "labels") rows.forEach(function (r) { r.labels = v; });
+            else if (f === "icon") rows.forEach(function (r) { r.icon = v; });
             else if (f === "zoneId") rows.forEach(function (r) { r.zoneId = v || null; });
             else if (f === "sectionId") rows.forEach(function (r) { r.sectionId = v || null; });
             if (renum) dropImported(rows);
@@ -2471,7 +2502,8 @@ function mount(host, options) {
             var color = z ? z.color : "#cccccc";
             L.push("");
             L.push(t2 + '<section name="' + esc(s.name) + '" section_id="' + esc(sid) + '" locality_id="' + esc(p.zoneId || "") + '" color="' + esc(color) + '" num="' + (cells ? cells.num : 0) + '" numx="' + (cells ? cells.numx : 0) +
-                '" web="' + (s.web === false ? "false" : "true") + '"' + (s.general ? ' capacity="' + Math.max(1, Math.round(+s.capacity || 1)) + '"' : "") + (p.main ? "" : ' mapper_part="' + esc(mainId) + '"') + '>');
+                '" web="' + (s.web === false ? "false" : "true") + '"' + (s.general ? ' capacity="' + Math.max(1, Math.round(+s.capacity || 1)) + '"' : "") + (p.main ? "" : ' mapper_part="' + esc(mainId) + '"') +
+                (!s.general && iconOf(s.icon) ? ' icon="' + s.icon + '"' : "") + '>');
             if (p.main && s.points && s.points.length >= 3) {
                 // Con "El área sigue a los asientos" los vértices son el contorno; la forma dibujada se guarda en <mapper>.
                 var shape = s.id === "_loose" ? null : sectionOutline(s);
@@ -2488,7 +2520,7 @@ function mount(host, options) {
                 L.push(t3 + "<rows>");
                 cells.rows.forEach(function (cr) {
                     var r = cr.r, shaped = !cr.table && (r.exact || r.curve || r.path.length > 2);
-                    L.push(t4 + '<row y="' + cr.y + '" fila="' + esc(r.label) + '" orientation="horizontal"' + (shaped ? ' shape="arc"' : "") + (cr.table ? ' table="' + esc(r.label) + '"' : "") + (r.labels === "none" ? ' labels="false"' : "") + '>');
+                    L.push(t4 + '<row y="' + cr.y + '" fila="' + esc(r.label) + '" orientation="horizontal"' + (shaped ? ' shape="arc"' : "") + (cr.table ? ' table="' + esc(r.label) + '"' : "") + (r.labels === "none" ? ' labels="false"' : "") + (!cr.table && (r.icon === "none" || iconOf(r.icon)) ? ' icon="' + r.icon + '"' : "") + '>');
                     cr.seats.forEach(function (st, i) { L.push(t5 + '<seat seat_id="' + esc(st.id) + '" x="' + cr.xs[i] + '" px="' + f1(st.x) + '" py="' + f1(st.y) + '" />'); });
                     L.push(t4 + "</row>");
                 });
@@ -2513,7 +2545,7 @@ function mount(host, options) {
         doc.rows.forEach(function (r) {
             L.push(t2 + '<mrow section_id="' + esc(idOf[r.sectionId || "_loose"]) + '" fila="' + esc(r.label) + '" points="' + r.path.map(function (q) { return f1(q.x) + "," + f1(q.y); }).join(" ") +
                 '" curve="' + f1(r.curve || 0) + '" pitch="' + f1(r.pitch) + '" start="' + r.start + '" step="' + r.step + '" dir="' + r.dir + '" gaps="' + (r.gapsCount ? 1 : 0) + '" removed="' + r.removed.join(",") +
-                '" labels="' + r.labels + '" exact="' + (r.exact ? 1 : 0) + '" block="' + esc(r.blockId || "") + '"' + (r.table ? ' table="' + r.table.shape + "," + r.table.sale + '"' : "") + (r.imported ? ' ids="' + esc(JSON.stringify(r.imported)) + '"' : "") + ' />');
+                '" labels="' + r.labels + '" exact="' + (r.exact ? 1 : 0) + '" block="' + esc(r.blockId || "") + '"' + (r.table ? ' table="' + r.table.shape + "," + r.table.sale + '"' : "") + (r.imported ? ' ids="' + esc(JSON.stringify(r.imported)) + '"' : "") + (r.icon === "none" || iconOf(r.icon) ? ' icon="' + r.icon + '"' : "") + ' />');
         });
         L.push(t + "</mapper>");
         L.push("</stage>");
@@ -2551,7 +2583,7 @@ function mount(host, options) {
         var sections = kids(secsEl, "section").map(function (s, idx) {
             var rows = kids(kid(s, "rows"), "row").map(function (r) {
                 return {
-                    y: toInt(attr(r, "y")), fila: attr(r, "fila"), table: attr(r, "table"), orientation: attr(r, "orientation") === "vertical" ? "vertical" : "horizontal", hideLabels: attr(r, "labels") === "false",
+                    y: toInt(attr(r, "y")), fila: attr(r, "fila"), table: attr(r, "table"), orientation: attr(r, "orientation") === "vertical" ? "vertical" : "horizontal", hideLabels: attr(r, "labels") === "false", icon: attr(r, "icon").trim(),
                     seats: kids(r, "seat").map(function (st) {
                         var o = {id: attr(st, "seat_id"), x: toInt(attr(st, "x"))}, e = exactOf(st);
                         if (e) { o.px = e.px; o.py = e.py; }
@@ -2572,6 +2604,7 @@ function mount(host, options) {
                 rows: rows, capacity: s.hasAttribute("capacity") ? toInt(attr(s, "capacity")) : null,
                 tables: kids(kid(s, "tables"), "table").reduce(function (m, t) { m[attr(t, "table_id")] = {shape: attr(t, "shape") === "rect" ? "rect" : "round", sale: attr(t, "sale") === "table" ? "table" : "seat"}; return m; }, {}),
                 web: attr(s, "web").trim().toLowerCase() !== "false",
+                icon: attr(s, "icon").trim(),
                 offset: {x: toInt(attr(s, "numx")), y: toInt(attr(s, "num"))},
                 rotation: parseFloat(attr(s, "rotation")) || 0,
                 fit: numeric(sc) && numeric(fx) && numeric(fy) && +sc > 0 ? {scale: +sc, x: +fx, y: +fy} : null
@@ -2608,7 +2641,7 @@ function mount(host, options) {
                     return {
                         sectionId: attr(m, "section_id"), label: attr(m, "fila"), points: parsePoints(attr(m, "points")), curve: +attr(m, "curve") || 0, pitch: +attr(m, "pitch") || 22,
                         start: numeric(attr(m, "start")) ? +attr(m, "start") : 1, step: +attr(m, "step") || 1, dir: attr(m, "dir") === "rtl" ? "rtl" : "ltr", gaps: attr(m, "gaps") === "1",
-                        removed: attr(m, "removed").split(",").filter(function (x) { return x !== ""; }).map(Number), labels: attr(m, "labels") || "both", exact: attr(m, "exact") === "1", block: attr(m, "block"), ids: ids,
+                        removed: attr(m, "removed").split(",").filter(function (x) { return x !== ""; }).map(Number), labels: attr(m, "labels") || "both", exact: attr(m, "exact") === "1", block: attr(m, "block"), ids: ids, icon: attr(m, "icon").trim(),
                         table: m.hasAttribute("table") ? {shape: attr(m, "table").split(",")[0] === "rect" ? "rect" : "round", sale: attr(m, "table").split(",")[1] === "table" ? "table" : "seat"} : null
                     };
                 })
@@ -2776,7 +2809,7 @@ function mount(host, options) {
         st.sections.forEach(function (s, i) {
             var zid = s.localityId && zoneById[s.localityId] ? s.localityId : null;
             var parent = s.part && bySid[s.part] ? bySid[s.part] : null;
-            var sc = parent || newSection([], {name: s.name || s.sectionId || "Sección " + (i + 1), sectionId: s.sectionId, zoneId: zid, hideColor: s.areaHidden, outline: s.areaOutline, general: s.capacity !== null, capacity: s.capacity || 0, web: s.web});
+            var sc = parent || newSection([], {name: s.name || s.sectionId || "Sección " + (i + 1), sectionId: s.sectionId, zoneId: zid, hideColor: s.areaHidden, outline: s.areaOutline, general: s.capacity !== null, capacity: s.capacity || 0, web: s.web, icon: iconOf(s.icon) ? s.icon : ""});
             var rows = [];
             if (s.capacity === null) {
                 var tableGroups = {}, tableOrder = [];
@@ -2789,6 +2822,7 @@ function mount(host, options) {
                     r.sectionId = sc.id; r.blockId = "x" + s.key; r.fromXml = true;
                     if (parent && zid !== parent.zoneId) r.zoneId = zid;
                     if (xr.hideLabels) r.labels = "none";
+                    if (xr.icon === "none" || (iconOf(xr.icon) && xr.icon !== sc.icon)) r.icon = xr.icon;
                     if (r.imported) adoptNumbering(r);
                     if (r.exact) rep.exact++;
                     if (r.imported) rep.keptIds++;
@@ -2827,7 +2861,7 @@ function mount(host, options) {
             st.mapper.rows.forEach(function (mr) {
                 var sc = bySid[mr.sectionId];
                 if (!sc || mr.points.length < 2) return;
-                var cand = newRow(mr.points, {sectionId: sc.id, label: mr.label, curve: mr.curve, pitch: mr.pitch, start: mr.start, step: mr.step, dir: mr.dir, gapsCount: mr.gaps, removed: mr.removed, labels: mr.labels, blockId: mr.block || null, fromXml: true});
+                var cand = newRow(mr.points, {sectionId: sc.id, label: mr.label, curve: mr.curve, pitch: mr.pitch, start: mr.start, step: mr.step, dir: mr.dir, gapsCount: mr.gaps, removed: mr.removed, labels: mr.labels, blockId: mr.block || null, fromXml: true, icon: mr.icon === "none" || iconOf(mr.icon) ? mr.icon : ""});
                 if (mr.exact) cand.exact = true;
                 if (mr.table) { cand.table = mr.table; cand.labels = "none"; }
                 if (mr.ids) cand.imported = mr.ids;

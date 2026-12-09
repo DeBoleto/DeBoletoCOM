@@ -42,7 +42,8 @@ import {
     stageTextStyle,
     zoneSeatColors,
 } from "./mapTheme.js";
-import { labelPoint } from "./polygonLabel.js";
+import { labelPoint, spanAt } from "./polygonLabel.js";
+import { seatIcon } from "./seatIcons.js";
 import { withoutOverlaps } from "./venueLayout.js";
 import { splitTables, tableBody, tableUnit } from "./tableSale.js";
 
@@ -176,6 +177,20 @@ function markStyle(seat, center, base) {
     return { visible: false };
 }
 
+// Ícono de la fila o sección (accesible, VIP…) en blanco dentro del asiento.
+// Se ve como las marcas: con los asientos a la vista y sin tapar la palomita
+// del elegido ni la marca de vendido.
+function iconStyle(seat, center, base) {
+    const shape = shapeOf(seat);
+    const show = seatMode() && !isSelected(seat) && !isGap(seat) && !shape.mark && shape.scale >= 0.9;
+    if (!show) return { visible: false };
+
+    const size = base * shape.scale * 1.25;
+    const scale = size / 24;
+
+    return { x: center.x - size / 2, y: center.y - size / 2, scaleX: scale, scaleY: scale, visible: true };
+}
+
 function stroke(seat) {
     if (isGap(seat)) return SEAT_GAP.stroke;
     return shapeOf(seat).outline ?? undefined;
@@ -263,6 +278,21 @@ function build() {
             ...markStyle(seat, { x, y }, radius),
         });
 
+        const glyph = seatIcon(seat.icon);
+        const icon =
+            glyph && !seat.table
+                ? new Konva.Path({
+                      data: glyph.path,
+                      fill: "#ffffff",
+                      shadowColor: "#0f172a",
+                      shadowBlur: 1.5,
+                      shadowOpacity: 0.45,
+                      listening: false,
+                      perfectDrawEnabled: false,
+                      ...iconStyle(seat, { x, y }, radius),
+                  })
+                : null;
+
         if (seat.table) {
             circle.listening(false);
         } else {
@@ -272,7 +302,8 @@ function build() {
         }
 
         dots.add(circle, mark);
-        nodes.set(`${seat.key}:${seat.id}`, { circle, mark, seat, base: radius, size, center: { x, y } });
+        if (icon) dots.add(icon);
+        nodes.set(`${seat.key}:${seat.id}`, { circle, mark, icon, seat, base: radius, size, center: { x, y } });
     }
 
     const pills = new Konva.Group({ listening: false });
@@ -342,10 +373,9 @@ function bandShape(points, cell, color, zoneMode) {
 // Nombre y precio de cada zona con área. En las zonas con asientos se
 // esconde al acercar, cuando ya se ven los asientos.
 function addZonePills(group) {
-    const candidates = props.areas
-        .map((area) => ({ area, zone: props.zones[area.key] }))
-        .filter(({ zone }) => zone?.name)
-        .map(({ area, zone }) => pillLayout(area, zone));
+    const named = props.areas.map((area) => ({ area, zone: props.zones[area.key] })).filter(({ zone }) => zone?.name);
+    const cap = pillCap(named.map(({ area }) => area));
+    const candidates = named.map(({ area, zone }) => pillLayout(area, zone, cap));
 
     seatedPills = [];
     for (const pill of withoutOverlaps(candidates, (pill) => pill.box)) {
@@ -356,40 +386,109 @@ function addZonePills(group) {
     showSeatedPills();
 }
 
-function pillLayout(area, zone) {
-    const xs = area.polygon.map((point) => point.x);
-    const width = Math.max(...xs) - Math.min(...xs);
+const PILL_FONT = "Arial";
+const PILL_LINE = 1.15;
+const PILL_MIN = 10;
+let measurer = null;
+
+// Ancho del texto en negritas con letra de 1 px (Konva usa Arial).
+function textWidth(text) {
+    measurer ??= document.createElement("canvas").getContext("2d");
+    measurer.font = `bold 100px ${PILL_FONT}`;
+
+    return measurer.measureText(text).width / 100;
+}
+
+// Tope de la letra según el tamaño de todo el recinto, para que un área muy
+// grande (una pista, un general) no ponga letras gigantes junto a las demás.
+function pillCap(areas) {
+    const points = areas.flatMap((area) => area.polygon);
+    if (!points.length) return 26;
+    const xs = points.map((point) => point.x);
+    const ys = points.map((point) => point.y);
+
+    return Math.max(26, Math.max(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys)) / 36);
+}
+
+// El nombre en 1, 2 o 3 renglones (cortando entre palabras, lo más parejo posible).
+function nameLines(name) {
+    const words = name.trim().split(/\s+/);
+    const options = [[name.trim()]];
+    const balanced = (count) => {
+        let best = null;
+        const walk = (from, lines) => {
+            if (lines.length === count - 1) {
+                const all = [...lines, words.slice(from).join(" ")];
+                const widest = Math.max(...all.map(textWidth));
+                if (!best || widest < best.widest) best = { lines: all, widest };
+                return;
+            }
+            for (let end = from + 1; end <= words.length - (count - 1 - lines.length); end++) {
+                walk(end, [...lines, words.slice(from, end).join(" ")]);
+            }
+        };
+        walk(0, []);
+        return best?.lines;
+    };
+    if (words.length >= 2) options.push(balanced(2));
+    if (words.length >= 3 && words.length <= 12) options.push(balanced(3));
+
+    return options.filter(Boolean);
+}
+
+// Nombre y precio a la medida de su área: la letra crece hasta llenar buena
+// parte del ancho y el alto libres donde va la etiqueta (así en recintos
+// grandes no se ve diminuta) y un nombre largo se parte en renglones.
+function pillLayout(area, zone, cap) {
     const spot = labelPoint(area.polygon);
     const soldOut = zone.available === false;
     const detail = soldOut ? "No disponible" : formatPrice(zone.price);
-    const longest = Math.max(zone.name.length, detail.length, 4);
-    const fontSize = Math.max(10, Math.min(area.general ? 26 : 20, spot.size * 0.3, (width / longest) * 1.3));
-    const padX = fontSize * 0.7;
-    const padY = fontSize * 0.4;
-    const lines = detail ? 2 : 1;
-    const boxWidth = Math.min(width, longest * fontSize * 0.62 + padX * 2);
-    const boxHeight = fontSize * 1.15 * lines + padY * 2;
+    const roomWidth = (spanAt(area.polygon, spot, "x") || spot.size) * 0.82;
+    const roomHeight = (spanAt(area.polygon, spot, "y") || spot.size) * 0.55;
+    const detailWidth = detail ? textWidth(detail) * 0.9 : 0;
+
+    let best = null;
+    for (const lines of nameLines(zone.name)) {
+        const width = Math.max(detailWidth, ...lines.map(textWidth)) + 1.4;
+        const height = PILL_LINE * (lines.length + (detail ? 1 : 0)) + 0.8;
+        const fontSize = Math.min(roomWidth / width, roomHeight / height, cap);
+        // Un renglón más solo si la letra crece de verdad.
+        if (!best || fontSize > best.fontSize * 1.08) best = { lines, width, height, fontSize };
+    }
+
+    const fontSize = Math.max(PILL_MIN, best.fontSize);
 
     return {
         general: area.general,
-        name: zone.name,
+        name: best.lines.join("\n"),
+        lines: best.lines.length,
         detail,
         soldOut,
         fontSize,
-        padY,
-        box: { x: spot.x, y: spot.y, width: boxWidth, height: boxHeight },
+        padY: fontSize * 0.4,
+        box: { x: spot.x, y: spot.y, width: best.width * fontSize, height: best.height * fontSize },
     };
 }
 
-function pillNode({ name, detail, soldOut, fontSize, padY, box }) {
+function pillNode({ name, lines, detail, soldOut, fontSize, padY, box }) {
     const node = new Konva.Group({ x: box.x - box.width / 2, y: box.y - box.height / 2, listening: false });
-    const text = { x: 0, width: box.width, align: "center", wrap: "none", ellipsis: true, listening: false, perfectDrawEnabled: false };
+    const text = {
+        x: 0,
+        width: box.width,
+        align: "center",
+        wrap: "none",
+        ellipsis: true,
+        fontFamily: PILL_FONT,
+        lineHeight: PILL_LINE,
+        listening: false,
+        perfectDrawEnabled: false,
+    };
 
     node.add(
         new Konva.Rect({
             width: box.width,
             height: box.height,
-            cornerRadius: box.height / 2,
+            cornerRadius: Math.min(box.height / 2, fontSize * 1.2),
             fill: ZONE_PILL.fill,
             opacity: ZONE_PILL.fillOpacity,
             shadowColor: ZONE_PILL.shadow,
@@ -405,7 +504,7 @@ function pillNode({ name, detail, soldOut, fontSize, padY, box }) {
         node.add(
             new Konva.Text({
                 ...text,
-                y: padY + fontSize * 1.15,
+                y: padY + fontSize * PILL_LINE * lines,
                 text: detail,
                 fontSize: fontSize * 0.9,
                 fontStyle: "bold",
@@ -729,10 +828,11 @@ function latest(seat) {
 
 function paint() {
     const zoneMode = props.activeKey !== null;
-    for (const { circle, mark, seat, base, size, center } of nodes.values()) {
+    for (const { circle, mark, icon, seat, base, size, center } of nodes.values()) {
         const current = latest(seat);
         circle.setAttrs(seatAttrs(current, base, zoneMode, size));
         mark.setAttrs(markStyle(current, center, base));
+        icon?.setAttrs(iconStyle(current, center, base));
     }
 
     for (const { shape, label, table, size } of tableNodes.values()) {

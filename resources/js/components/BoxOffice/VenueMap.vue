@@ -63,6 +63,7 @@ import VenueCanvas from "@/components/seat-map/VenueCanvas.vue";
 import SeatTooltip from "@/components/seat-map/SeatTooltip.vue";
 import { venueAreas, venueLabels, venueMainStage, venueObjects, venueSeats } from "@/components/seat-map/venueLayout.js";
 import { wholeTables } from "@/components/seat-map/tableSale.js";
+import { seatIcon } from "@/components/seat-map/seatIcons.js";
 
 /**
  * Mapa completo del recinto para taquilla y administración: todas las zonas
@@ -137,7 +138,9 @@ const tooltip = computed(() => {
         seat: table ? table.length : current.seat.id,
         ...(table ? { rowCaption: "Mesa", seatCaption: "Sillas" } : {}),
         status: mine ? "Seleccionado" : STATUS_LABEL[current.seat.status] ?? "",
-        hint: !props.readonly && current.seat.status === "disponible" && !mine ? "Disponible" : "",
+        hint: [table ? "" : seatIcon(current.seat.icon)?.label, !props.readonly && current.seat.status === "disponible" && !mine ? "Disponible" : ""]
+            .filter(Boolean)
+            .join(" · "),
     };
 });
 

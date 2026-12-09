@@ -253,6 +253,8 @@ export function venueSeats(sections, statusFor) {
                     zx: seat.x,
                     zy: row.y,
                     status: statusFor(section, seat),
+                    // Ícono de la fila o de su sección (seatIcons.js).
+                    icon: row.icon ?? null,
                 };
             }),
         );
