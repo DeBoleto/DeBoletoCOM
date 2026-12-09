@@ -96,6 +96,7 @@ let lastTap = { id: null, at: 0 };
 let pinch = null;
 let lastMapTap = { at: 0, x: 0, y: 0 };
 let seatedPills = [];
+let pillGroup = null;
 const nodes = new Map();
 // Mesas que se venden completas: se eligen tocando la mesa, no sus sillas.
 const tableNodes = new Map();
@@ -307,6 +308,7 @@ function build() {
     }
 
     const pills = new Konva.Group({ listening: false });
+    pillGroup = zoneMode ? null : pills;
     if (!zoneMode) addZonePills(pills);
 
     for (const label of withoutOverlaps(visibleLabels.value, (label) => labelBox(label, zoneMode))) addRowLabel(areas, label, zoneMode);
@@ -386,6 +388,15 @@ function addZonePills(group) {
     showSeatedPills();
 }
 
+// Redibuja solo las etiquetas cuando una zona se agota o vuelve a tener lugares.
+function refreshPills() {
+    if (!pillGroup) return;
+
+    pillGroup.destroyChildren();
+    addZonePills(pillGroup);
+    layer?.batchDraw();
+}
+
 const PILL_FONT = "Arial";
 const PILL_LINE = 1.15;
 const PILL_MIN = 10;
@@ -441,8 +452,10 @@ function nameLines(name) {
 // grandes no se ve diminuta) y un nombre largo se parte en renglones.
 function pillLayout(area, zone, cap) {
     const spot = labelPoint(area.polygon);
-    const soldOut = zone.available === false;
-    const detail = soldOut ? "No disponible" : formatPrice(zone.price);
+    const unavailable = zone.available === false;
+    const agotada = !unavailable && zone.soldOut === true;
+    const soldOut = unavailable || agotada;
+    const detail = unavailable ? "No disponible" : agotada ? "Agotada" : formatPrice(zone.price);
     const roomWidth = (spanAt(area.polygon, spot, "x") || spot.size) * 0.82;
     const roomHeight = (spanAt(area.polygon, spot, "y") || spot.size) * 0.55;
     const detailWidth = detail ? textWidth(detail) * 0.9 : 0;
@@ -464,13 +477,14 @@ function pillLayout(area, zone, cap) {
         lines: best.lines.length,
         detail,
         soldOut,
+        agotada,
         fontSize,
         padY: fontSize * 0.4,
         box: { x: spot.x, y: spot.y, width: best.width * fontSize, height: best.height * fontSize },
     };
 }
 
-function pillNode({ name, lines, detail, soldOut, fontSize, padY, box }) {
+function pillNode({ name, lines, detail, soldOut, agotada, fontSize, padY, box }) {
     const node = new Konva.Group({ x: box.x - box.width / 2, y: box.y - box.height / 2, listening: false });
     const text = {
         x: 0,
@@ -508,7 +522,7 @@ function pillNode({ name, lines, detail, soldOut, fontSize, padY, box }) {
                 text: detail,
                 fontSize: fontSize * 0.9,
                 fontStyle: "bold",
-                fill: soldOut ? ZONE_PILL.soldOut : ZONE_PILL.price,
+                fill: agotada ? ZONE_PILL.agotada : soldOut ? ZONE_PILL.soldOut : ZONE_PILL.price,
             }),
         );
     }
@@ -1125,6 +1139,10 @@ function resize() {
 }
 
 watch(() => props.activeKey, build);
+watch(
+    () => Object.entries(props.zones).map(([key, zone]) => `${key}:${zone.soldOut ? 1 : 0}`).join("|"),
+    refreshPills,
+);
 watch(() => [props.mainStage, props.objects, props.areas, props.labels], build);
 watch(() => props.seats.map((seat) => seat.key + seat.id).join("|"), build);
 watch([() => props.seats, () => props.selectedKeys, () => props.gapKeys], paint);

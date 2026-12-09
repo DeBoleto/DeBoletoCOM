@@ -366,6 +366,7 @@ const canvasZones = computed(() =>
                 name: section.name,
                 color: zoneColor(section),
                 available: section.available,
+                soldOut: venue[section.key]?.remaining === 0,
                 hasSeats: section.capacity === null && section.rows.length > 0,
                 price: sectionPrice(section),
             },

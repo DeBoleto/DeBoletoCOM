@@ -33,6 +33,7 @@ export const ZONE_PILL = {
     name: "#0f172a",
     price: "#047857",
     soldOut: "#64748b",
+    agotada: "#dc2626",
     shadow: "#0f172a",
 };
 
