@@ -58,8 +58,7 @@ class TicketPricing
 
         $specialModels = $this->specialsFor($locality, $specials);
         $paymentModel = $this->paymentModel($paymentType);
-        $boxOffice = ! in_array($paymentType, [PaymentType::Terminal, PaymentType::Web], true);
-        $online = $paymentType === PaymentType::Web;
+        $card = in_array($paymentType, [PaymentType::Terminal, PaymentType::Web], true);
         $fourForTwo = (int) config('boxoffice.four_for_two_code', 42);
         $promoBlockLimit = intdiv(count($seats), 4) * 4;
         $extraChair = $this->extraChairRule($event, $locality);
@@ -95,7 +94,7 @@ class TicketPricing
             }
 
             if ($promotion === 0) {
-                $fees = $this->fees($event, $locality, $paymentModel, $price, $special, $boxOffice, $online);
+                $fees = $this->fees($event, $locality, $paymentModel, $price, $special, $card);
                 $lines[] = new TicketLine(
                     $locality->pk_evento_localidad, $locality->evento_localidad, $seat, $price,
                     $fees['service'], $fees['payment'], false, $special?->pk_evento_localidad_especiales,
@@ -132,7 +131,7 @@ class TicketPricing
                 continue;
             }
 
-            $fees = $this->fees($event, $locality, $paymentModel, $price, $special, $boxOffice, $online);
+            $fees = $this->fees($event, $locality, $paymentModel, $price, $special, $card);
             $lines[] = new TicketLine(
                 $locality->pk_evento_localidad, $locality->evento_localidad, $seat, $price,
                 $fees['service'], $fees['payment'], false, $special?->pk_evento_localidad_especiales,
@@ -160,7 +159,7 @@ class TicketPricing
         $basePromotion = $this->basePromotion($event, $applyPromotion);
         $paidPromotionPrice = config('boxoffice.rules.promotion_paid_price')[$event->pk_evento] ?? null;
         $paymentModel = $this->paymentModel($paymentType);
-        $boxOffice = $paymentType !== PaymentType::Web;
+        $card = in_array($paymentType, [PaymentType::Terminal, PaymentType::Web], true);
 
         $lines = [];
         $counter = 0;
@@ -185,7 +184,7 @@ class TicketPricing
 
                 if ($i < $packaged) {
                     $price = $packagePrices[$i % $package->tickets];
-                    $fees = $this->fees($event, $locality, $paymentModel, $price, null, $boxOffice, online: true);
+                    $fees = $this->fees($event, $locality, $paymentModel, $price, null, $card);
                     $lines[] = new TicketLine(
                         $locality->pk_evento_localidad, $locality->evento_localidad, 'NA_NA', $price,
                         $fees['service'], $fees['payment'], package: $package->label(),
@@ -201,7 +200,7 @@ class TicketPricing
 
                     if ($isCourtesy) {
                         if ($paidPromotionPrice !== null) {
-                            $fees = $this->fees($event, $locality, $paymentModel, (float) $paidPromotionPrice, null, $boxOffice, online: true);
+                            $fees = $this->fees($event, $locality, $paymentModel, (float) $paidPromotionPrice, null, $card);
                             $lines[] = new TicketLine(
                                 $locality->pk_evento_localidad, $locality->evento_localidad, 'NA_NA',
                                 (float) $paidPromotionPrice, $fees['service'], $fees['payment'],
@@ -214,7 +213,7 @@ class TicketPricing
                     }
                 }
 
-                $fees = $this->fees($event, $locality, $paymentModel, $price, null, $boxOffice, online: true);
+                $fees = $this->fees($event, $locality, $paymentModel, $price, null, $card);
                 $lines[] = new TicketLine(
                     $locality->pk_evento_localidad, $locality->evento_localidad, 'NA_NA', $price,
                     $fees['service'], $fees['payment'],
@@ -356,8 +355,7 @@ class TicketPricing
         EventosComprasTipos $payment,
         float $price,
         ?EventosLocalidadesEspeciales $special,
-        bool $boxOffice,
-        bool $online,
+        bool $card,
     ): array {
         $rule = config('boxoffice.rules.ten_percent_service_fee');
         $tenPercent = in_array($event->pk_evento, $rule['events'], true)
@@ -369,11 +367,9 @@ class TicketPricing
         return $this->commissions->calculate(
             $type,
             $price,
-            $locality->precio,
             $useSpecialFee ? $special->comisionWeb : $locality->comisionWeb,
             $payment->comision_porcentaje,
-            $boxOffice,
-            $online,
+            $card,
             $tenPercent,
         );
     }
