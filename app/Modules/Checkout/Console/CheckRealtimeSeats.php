@@ -4,6 +4,7 @@ namespace App\Modules\Checkout\Console;
 
 use App\Modules\Checkout\Events\SeatsChanged;
 use App\Modules\Checkout\Support\RedisSeatLocks;
+use App\Modules\Events\Models\EventoReservaBoleto;
 use Illuminate\Console\Command;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Support\Facades\Broadcast;
@@ -39,6 +40,7 @@ class CheckRealtimeSeats extends Command
 
         $this->holds($locks, $functionId);
         $this->scheduler();
+        $this->mirror($functionId);
 
         $this->newLine();
         $this->failed ? $this->error('Hay partes del tiempo real con problemas.') : $this->info('El tiempo real de los asientos funciona.');
@@ -214,6 +216,24 @@ class CheckRealtimeSeats extends Command
         $scheduled
             ? $this->ok('checkout:sweep-holds', 'programado; necesita el cron de schedule:run (o schedule:work en local)')
             : $this->bad('checkout:sweep-holds', 'no está programado en routes/console.php.');
+    }
+
+    private function mirror(int $functionId): void
+    {
+        $this->newLine();
+        $this->line('<options=bold>Copia en deboletox (eventos_reserva_boleto)</>');
+
+        try {
+            $count = EventoReservaBoleto::query()
+                ->when($functionId > 0, fn ($query) => $query->where('pk_evento_funcion', $functionId))
+                ->count();
+        } catch (Throwable $exception) {
+            $this->bad('Tabla', $exception->getMessage());
+
+            return;
+        }
+
+        $this->ok('Tabla', "{$count} filas".($functionId > 0 ? " de la función {$functionId}" : ''));
     }
 
     private function serverUrl(): string

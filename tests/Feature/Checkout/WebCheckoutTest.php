@@ -3,6 +3,7 @@
 namespace Tests\Feature\Checkout;
 
 use App\Modules\Checkout\Events\WebPurchasePaid;
+use App\Modules\Events\Models\EventoReservaBoleto;
 use App\Modules\Orders\Enums\PaymentType;
 use App\Modules\Orders\Enums\PurchaseStatus;
 use App\Modules\Orders\Models\EventosCompras;
@@ -126,7 +127,7 @@ class WebCheckoutTest extends TestCase
             ->post('/compra/10/seleccion', $this->multiZoneSelection())
             ->assertRedirect('/compra/10/pago');
 
-        $this->assertSame(['A1', 'A2'], $this->seatLocks->seats('Preferente'));
+        $this->assertSame(2, EventoReservaBoleto::query()->where('pk_seccion', 'Preferente')->count());
 
         $this->get('/compra/10/pago')
             ->assertInertia(fn (Assert $page) => $page
@@ -157,7 +158,7 @@ class WebCheckoutTest extends TestCase
             ->post('/compra/10/seleccion', $this->multiZoneSelection())
             ->assertSessionHasErrors('cantidad');
 
-        $this->assertSame([], $this->seatLocks->seats());
+        $this->assertSame(0, EventoReservaBoleto::query()->count());
     }
 
     public function test_ticket_limit_and_holds_cover_every_zone(): void
@@ -180,7 +181,7 @@ class WebCheckoutTest extends TestCase
             ['localidad' => 31, 'seccion' => 'gen', 'cantidad' => 2],
         ]])->assertRedirect('/compra/10/pago');
 
-        $this->assertSame(['A1'], $this->seatLocks->seats());
+        $this->assertSame(['A1'], EventoReservaBoleto::query()->pluck('asiento')->all());
     }
 
     public function test_zone_specific_coupons_only_discount_their_zone(): void
@@ -208,7 +209,7 @@ class WebCheckoutTest extends TestCase
             ->post('/compra/10/seleccion', $this->selection() + ['precio' => 1])
             ->assertRedirect('/compra/10/pago');
 
-        $this->assertSame(['A1', 'A2'], $this->seatLocks->seats('Preferente'));
+        $this->assertSame(2, EventoReservaBoleto::query()->where('pk_seccion', 'Preferente')->count());
 
         $this->get('/compra/10/pago')
             ->assertInertia(fn (Assert $page) => $page
@@ -238,7 +239,10 @@ class WebCheckoutTest extends TestCase
 
     public function test_seats_held_by_another_session_cannot_be_taken(): void
     {
-        $this->seatLocks->hold(20, 'Preferente', ['A1'], 'otra-sesion', 10, (int) (microtime(true) * 1000) + 60000);
+        EventoReservaBoleto::query()->insert([
+            'pk_usuario' => 'otra-sesion', 'pk_evento' => 10, 'pk_evento_funcion' => 20,
+            'pk_seccion' => 'Preferente', 'asiento' => 'A1', 'creacion_fecha' => Carbon::now('America/Mexico_City'),
+        ]);
 
         $this->getJson('/compra/10/funciones/20/secciones/pref')
             ->assertOk()
@@ -248,7 +252,7 @@ class WebCheckoutTest extends TestCase
         $this->postJson('/compra/10/asientos', ['funcion' => 20, 'seccion' => 'pref', 'asiento' => 'A3', 'accion' => 'apartar'])
             ->assertOk()
             ->assertJsonPath('status', 'local');
-        $this->assertSame(['A1'], $this->seatLocks->seats());
+        $this->assertSame(1, EventoReservaBoleto::query()->count());
 
         $this->actingAs($this->createCustomer(), 'customer');
 
@@ -313,7 +317,7 @@ class WebCheckoutTest extends TestCase
         $this->assertSame(PurchaseStatus::Paid, $purchase->status());
         $this->assertSame([TicketStatus::Issued->value], $this->ticketStatuses($purchase));
         $this->assertSame('411111XXXXXX1111', $purchase->getAttribute('tarjeta_numero'));
-        $this->assertSame([], $this->seatLocks->seats());
+        $this->assertSame(0, EventoReservaBoleto::query()->count());
         Event::assertDispatchedTimes(WebPurchasePaid::class, 1);
 
         $this->get('/compra/'.$purchase->codigo)

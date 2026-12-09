@@ -29,6 +29,8 @@ class ReconcileCardPaymentsTest extends TestCase
         parent::setUp();
 
         config([
+            'database.redis.offline' => ['host' => '127.0.0.1', 'port' => 1, 'timeout' => 0.1],
+            'checkout.holds_redis_connection' => 'offline',
             'checkout.card_review_hours' => 4,
             'checkout.card_review_since' => '2026-12-01 00:00:00',
         ]);

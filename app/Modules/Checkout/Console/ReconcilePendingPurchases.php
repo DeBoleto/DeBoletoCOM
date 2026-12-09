@@ -5,6 +5,7 @@ namespace App\Modules\Checkout\Console;
 use App\Modules\Checkout\Services\PaymentProcessor;
 use App\Modules\Checkout\Services\PendingPurchaseWriter;
 use App\Modules\Checkout\Services\PurchaseFinalizer;
+use App\Modules\Checkout\Services\SeatHolds;
 use App\Modules\Orders\Enums\PaymentType;
 use App\Modules\Orders\Enums\PurchaseStatus;
 use App\Modules\Orders\Models\EventosCompras;
@@ -30,9 +31,9 @@ class ReconcilePendingPurchases extends Command
 {
     protected $signature = 'checkout:reconcile';
 
-    protected $description = 'Cierra las compras web cobradas en OpenPay y libera transferencias vencidas';
+    protected $description = 'Cierra las compras web cobradas en OpenPay, libera transferencias vencidas y limpia retenciones vencidas';
 
-    public function handle(PaymentProcessor $payments, PurchaseFinalizer $finalizer): int
+    public function handle(PaymentProcessor $payments, PurchaseFinalizer $finalizer, SeatHolds $holds): int
     {
         $now = Carbon::now(LegacyModel::legacyTimezone());
         $this->line("[{$now->toDateTimeString()}] Conciliación de compras web");
@@ -40,6 +41,9 @@ class ReconcilePendingPurchases extends Command
         $this->reviewCardPayments($payments, $finalizer, $now);
         $this->releaseExpiredTransfers($payments, $finalizer, $now);
         $this->closeStripeSessions($payments, $now);
+
+        $purged = $holds->purgeExpired();
+        $this->info("Retenciones vencidas eliminadas: {$purged}");
 
         return self::SUCCESS;
     }
