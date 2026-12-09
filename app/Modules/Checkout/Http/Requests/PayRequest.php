@@ -2,6 +2,8 @@
 
 namespace App\Modules\Checkout\Http\Requests;
 
+use App\Modules\Checkout\Services\QuoteOptions;
+use App\Modules\Payments\Stripe\StripeCheckout;
 use Illuminate\Validation\Rule;
 
 class PayRequest extends QuoteRequest
@@ -9,7 +11,7 @@ class PayRequest extends QuoteRequest
     public function rules(): array
     {
         return parent::rules() + [
-            'metodo' => ['required', Rule::in(config('checkout.transfer_enabled') ? ['card', 'transfer'] : ['card'])],
+            'metodo' => ['required', Rule::in(['card', StripeCheckout::METHOD, ...(config('checkout.transfer_enabled') ? ['transfer'] : [])])],
             'card_id' => ['nullable', 'string', 'max:64', 'regex:/^[A-Za-z0-9]+$/'],
             'token_id' => ['nullable', Rule::requiredIf(fn () => $this->input('metodo') === 'card' && ! $this->filled('card_id')), 'string', 'max:64', 'regex:/^[A-Za-z0-9]+$/'],
             'cvv' => ['nullable', 'required_with:card_id', 'regex:/^\d{3,4}$/'],
@@ -25,6 +27,23 @@ class PayRequest extends QuoteRequest
         if ($this->filled('card_id')) {
             $this->merge(['token_id' => null]);
         }
+    }
+
+    /**
+     * Stripe cobra en una sola exhibición: sin meses sin intereses.
+     */
+    public function options(bool $whatsappOffered = true): QuoteOptions
+    {
+        $options = parent::options($whatsappOffered);
+
+        return $this->paysWithStripe()
+            ? new QuoteOptions(null, $options->defender, $options->coupon, $options->digitalDelivery)
+            : $options;
+    }
+
+    public function paysWithStripe(): bool
+    {
+        return $this->input('metodo') === StripeCheckout::METHOD;
     }
 
     protected function sendsWhatsapp(): bool
@@ -45,7 +64,7 @@ class PayRequest extends QuoteRequest
     }
 
     /**
-     * @return array{method: 'card'|'transfer', token_id: ?string, card_id: ?string, cvv: ?string, device_session_id: ?string, save_card: bool, whatsapp: ?string}
+     * @return array{method: 'card'|'transfer'|'stripe', token_id: ?string, card_id: ?string, cvv: ?string, device_session_id: ?string, save_card: bool, whatsapp: ?string}
      */
     public function payment(): array
     {
