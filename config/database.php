@@ -179,6 +179,21 @@ return [
             'backoff_cap' => env('REDIS_BACKOFF_CAP', 1000),
         ],
 
+        // Apartados de asientos (SEAT_HOLDS_REDIS_CONNECTION=holds). Sin
+        // variables propias usa el mismo servidor que `default`.
+        'holds' => [
+            'url' => env('SEAT_HOLDS_REDIS_URL'),
+            'host' => env('SEAT_HOLDS_REDIS_HOST', env('REDIS_HOST', '127.0.0.1')),
+            'username' => env('SEAT_HOLDS_REDIS_USERNAME', env('REDIS_USERNAME')),
+            'password' => env('SEAT_HOLDS_REDIS_PASSWORD', env('REDIS_PASSWORD')),
+            'port' => env('SEAT_HOLDS_REDIS_PORT', env('REDIS_PORT', '6379')),
+            'database' => env('SEAT_HOLDS_REDIS_DB', '2'),
+            'max_retries' => env('REDIS_MAX_RETRIES', 3),
+            'backoff_algorithm' => env('REDIS_BACKOFF_ALGORITHM', 'decorrelated_jitter'),
+            'backoff_base' => env('REDIS_BACKOFF_BASE', 100),
+            'backoff_cap' => env('REDIS_BACKOFF_CAP', 1000),
+        ],
+
     ],
 
 ];
