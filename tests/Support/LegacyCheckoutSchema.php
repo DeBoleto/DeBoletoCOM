@@ -168,6 +168,7 @@ trait LegacyCheckoutSchema
             $table->integer('pk_evento_compra_tipo')->nullable();
             $table->string('codigo')->nullable();
             $table->string('pk_openpay')->nullable();
+            $table->string('pk_stripe')->nullable();
             $table->integer('pk_evento_codigo')->nullable();
             $table->integer('estatus')->default(0);
             $table->float('total_compra')->default(0);

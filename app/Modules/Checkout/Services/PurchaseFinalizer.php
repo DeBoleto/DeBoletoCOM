@@ -9,6 +9,7 @@ use App\Modules\Orders\Models\ContraCargoCompra;
 use App\Modules\Orders\Models\EventosCompraLog;
 use App\Modules\Orders\Models\EventosCompras;
 use App\Modules\Payments\Data\Charge;
+use App\Modules\Payments\Stripe\StripeCheckout;
 use App\Modules\Shared\Models\LegacyModel;
 use App\Modules\Tickets\Enums\TicketStatus;
 use App\Modules\Tickets\Models\EventoEstacionamientoBoleto;
@@ -73,7 +74,7 @@ class PurchaseFinalizer
                     'modificacion_fecha' => Carbon::now(LegacyModel::legacyTimezone()),
                 ]);
 
-            $locked->forceFill(['estatus' => PurchaseStatus::Paid->value, 'pk_openpay' => $charge->id] + $this->cardColumns($charge))->save();
+            $locked->forceFill(['estatus' => PurchaseStatus::Paid->value, $this->chargeColumn($charge) => $charge->id] + $this->cardColumns($charge))->save();
 
             if (isset($snapshot['owner'])) {
                 $this->holds->releaseAll($snapshot['owner']);
@@ -186,6 +187,11 @@ class PurchaseFinalizer
         }
 
         return $matches;
+    }
+
+    private function chargeColumn(Charge $charge): string
+    {
+        return $charge->method === StripeCheckout::METHOD ? 'pk_stripe' : 'pk_openpay';
     }
 
     private function cardColumns(Charge $charge): array
