@@ -26,11 +26,7 @@ class BackOfficeFlowStateTest extends TestCase
     {
         parent::setUp();
 
-        config([
-            'boxoffice.enforce_menu_privileges' => false,
-            'database.redis.offline' => ['host' => '127.0.0.1', 'port' => 1, 'timeout' => 0.1],
-            'checkout.holds_redis_connection' => 'offline',
-        ]);
+        config(['boxoffice.enforce_menu_privileges' => false]);
         $this->withoutVite();
         $this->createLegacyCheckoutTables();
         $this->seedSeatMapEvent();
