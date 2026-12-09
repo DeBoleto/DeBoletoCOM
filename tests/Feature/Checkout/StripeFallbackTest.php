@@ -9,12 +9,10 @@ use App\Modules\Payments\Contracts\PaymentGateway;
 use App\Modules\Payments\Data\ChargeStatus;
 use App\Modules\Tickets\Enums\TicketStatus;
 use App\Modules\Tickets\Models\EventosFuncionesBoletos;
-use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Http;
-use Illuminate\Support\Facades\Schema;
 use Illuminate\Testing\TestResponse;
 use Inertia\Testing\AssertableInertia as Assert;
 use Tests\Support\FakePaymentGateway;
@@ -35,12 +33,8 @@ class StripeFallbackTest extends TestCase
 
         $this->withoutVite();
         $this->createLegacyCheckoutTables();
+        $this->createRaceRegistrationTables();
         $this->seedSeatMapEvent();
-
-        Schema::create('evento_boleto_carrera', function (Blueprint $table) {
-            $table->increments('pk_evento_boleto_carrera');
-            $table->integer('pk_evento_compra')->nullable();
-        });
 
         config([
             'services.stripe.secret' => 'sk_test_123',

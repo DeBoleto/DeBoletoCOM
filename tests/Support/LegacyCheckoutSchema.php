@@ -278,6 +278,33 @@ trait LegacyCheckoutSchema
     }
 
     /**
+     * Participantes de carreras: al liberar una compra no pagada se borran sus registros.
+     */
+    protected function createRaceRegistrationTables(): void
+    {
+        Schema::create('evento_boleto_carrera', function (Blueprint $table) {
+            $table->increments('pk_evento_boleto_carrera');
+            $table->integer('pk_evento_compra')->nullable();
+            $table->integer('pk_evento_funcion_boleto')->nullable();
+            $table->string('nombre')->nullable();
+            $table->string('correo')->nullable();
+            $table->string('telefono')->nullable();
+            $table->dateTime('creacion_fecha')->nullable();
+            $table->dateTime('modificacion_fecha')->nullable();
+        });
+
+        Schema::create('evento_boleto_carrera_respuestas', function (Blueprint $table) {
+            $table->increments('pk_evento_boleto_carrera_respuesta');
+            $table->integer('pk_evento_boleto_carrera');
+            $table->integer('pk_evento_cuestionario_pregunta');
+            $table->integer('pk_cuestionario_pregunta_opcion')->nullable();
+            $table->string('respuesta');
+            $table->dateTime('creacion_fecha')->nullable();
+            $table->dateTime('modificacion_fecha')->nullable();
+        });
+    }
+
+    /**
      * Evento publicado con venta web, una función y una localidad numerada.
      *
      * @param  array<string, mixed>  $event

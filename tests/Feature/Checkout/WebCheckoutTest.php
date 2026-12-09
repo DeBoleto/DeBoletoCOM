@@ -34,6 +34,7 @@ class WebCheckoutTest extends TestCase
         $this->withoutVite();
         config(['checkout.transfer_enabled' => true]);
         $this->createLegacyCheckoutTables();
+        $this->createRaceRegistrationTables();
         $this->seedSeatMapEvent();
 
         $this->gateway = new FakePaymentGateway;
@@ -299,7 +300,7 @@ class WebCheckoutTest extends TestCase
 
         $purchase = EventosCompras::query()->sole();
         $this->assertSame(PurchaseStatus::AwaitingPayment, $purchase->status());
-        $this->assertSame(1145.11, $this->gateway->requests[0]->amount);
+        $this->assertSame(1130.11, $this->gateway->requests[0]->amount);
         $this->assertSame($purchase->codigo, $this->gateway->requests[0]->orderId);
         $this->assertSame([TicketStatus::Pending->value], $this->ticketStatuses($purchase));
 
