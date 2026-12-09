@@ -68,6 +68,17 @@ return [
     // Pago por transferencia SPEI disponible en el checkout web.
     'transfer_enabled' => (bool) env('CHECKOUT_TRANSFER_ENABLED', false),
 
+    // Después de estos intentos con tarjeta rechazados por OpenPay se ofrece
+    // pagar con Stripe Checkout (requiere STRIPE_SECRET). 0 lo desactiva.
+    'stripe_after_failures' => (int) env('CHECKOUT_STRIPE_AFTER_FAILURES', 2),
+
+    // Minutos que se recuerdan los intentos fallidos de un cliente en un evento.
+    'stripe_failure_minutes' => 120,
+
+    // Minutos que vive la página de pago de Stripe (mínimo 30); al vencer se
+    // liberan los boletos.
+    'stripe_session_minutes' => 30,
+
     // Envío por correo del enlace a los boletos de una compra web pagada.
     'purchase_email' => (bool) env('CHECKOUT_PURCHASE_EMAIL', false),
 
