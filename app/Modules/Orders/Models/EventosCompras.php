@@ -28,7 +28,6 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property float $total_utilidad
  * @property int $estatus
  * @property string|null $pk_openpay
- * @property string|null $pk_stripe
  * @property float|null $total_descuento
  * @property float|null $total_defender
  * @property float|null $total_envio
@@ -48,7 +47,7 @@ class EventosCompras extends LegacyModel
 
     protected $hidden = [
         'tarjeta_numero', 'tarjeta_propietario', 'tarjeta_mes_expiracion',
-        'tarjeta_ano_expiracion', 'tarjeta_banco', 'pk_openpay', 'pk_stripe',
+        'tarjeta_ano_expiracion', 'tarjeta_banco', 'pk_openpay',
     ];
 
     protected function casts(): array

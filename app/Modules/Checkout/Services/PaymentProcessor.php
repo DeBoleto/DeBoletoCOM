@@ -15,7 +15,6 @@ use App\Modules\Payments\Data\CardDetails;
 use App\Modules\Payments\Data\Charge;
 use App\Modules\Payments\Data\TransferChargeRequest;
 use App\Modules\Payments\Exceptions\PaymentException;
-use App\Modules\Payments\Stripe\StripeCheckout;
 use App\Modules\Users\Models\Usuarios;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
@@ -30,11 +29,10 @@ class PaymentProcessor
         private readonly PendingPurchaseWriter $writer,
         private readonly PurchaseFinalizer $finalizer,
         private readonly PaymentGateway $gateway,
-        private readonly StripeCheckout $stripe,
     ) {}
 
     /**
-     * @param  array{method: 'card'|'transfer'|'stripe', token_id?: ?string, card_id?: ?string, cvv?: ?string, device_session_id?: ?string, save_card?: bool, whatsapp?: ?string}  $payment
+     * @param  array{method: 'card'|'transfer', token_id?: ?string, card_id?: ?string, cvv?: ?string, device_session_id?: ?string, save_card?: bool, whatsapp?: ?string}  $payment
      *
      * @throws PaymentException|SeatsUnavailableException|CheckoutException
      */
@@ -55,10 +53,6 @@ class PaymentProcessor
                 'monto' => $pending->amount,
                 'total_real' => $quote->total(),
             ]);
-        }
-
-        if ($payment['method'] === StripeCheckout::METHOD) {
-            return $this->payWithStripe($pending, $event, $customer, $description);
         }
 
         try {
@@ -113,7 +107,7 @@ class PaymentProcessor
      */
     public function sync(EventosCompras $purchase): Charge
     {
-        $charge = $this->chargeOf($purchase);
+        $charge = $this->gateway->charge((string) $purchase->pk_openpay);
 
         if ($charge->isPaid()) {
             $this->finalizer->markPaid($purchase, $charge);
@@ -133,71 +127,7 @@ class PaymentProcessor
      */
     public function confirmIfPaid(EventosCompras $purchase): bool
     {
-        return $this->finalizer->markPaid($purchase, $this->chargeOf($purchase));
-    }
-
-    /**
-     * El cliente dejó la compra sin pagar: se libera y, si era de Stripe, se
-     * cierra la sesión para que ya no se pueda cobrar.
-     */
-    public function abandon(EventosCompras $purchase): void
-    {
-        $this->finalizer->release($purchase);
-
-        if ($purchase->pk_stripe) {
-            rescue(fn () => $this->stripe->expire((string) $purchase->pk_stripe), report: false);
-        }
-    }
-
-    public function isStripe(EventosCompras $purchase): bool
-    {
-        return (bool) $purchase->pk_stripe;
-    }
-
-    private function chargeOf(EventosCompras $purchase): Charge
-    {
-        return $purchase->pk_stripe
-            ? $this->stripe->session((string) $purchase->pk_stripe)
-            : $this->gateway->charge((string) $purchase->pk_openpay);
-    }
-
-    /**
-     * Cobro en la página de Stripe por el mismo total, sin meses sin intereses.
-     *
-     * @throws PaymentException
-     */
-    private function payWithStripe(PendingPurchase $pending, EventoVista $event, Usuarios $customer, string $description): PaymentResult
-    {
-        $purchase = $pending->purchase;
-
-        try {
-            $charge = $this->stripe->createSession(
-                $pending->amount,
-                $purchase->codigo,
-                $description,
-                $customer->correo,
-                route('checkout.stripe.return').'?session_id={CHECKOUT_SESSION_ID}',
-                route('checkout.payment', ['evento' => $event->pk_evento, 'stripe' => 'cancelado']),
-            );
-        } catch (PaymentException $exception) {
-            $this->finalizer->release($purchase);
-
-            throw $exception;
-        }
-
-        $purchase->forceFill(['pk_stripe' => $charge->id])->save();
-        $pending->log->forceFill([
-            'json_openpay' => json_encode([
-                'gateway' => StripeCheckout::METHOD,
-                'session_id' => $charge->id,
-                'method' => $charge->method,
-                'amount' => $pending->amount,
-                'order_id' => $purchase->codigo,
-                'status' => $charge->status->value,
-            ]),
-        ])->save();
-
-        return $this->resultFor($purchase, $charge);
+        return $this->finalizer->markPaid($purchase, $this->gateway->charge((string) $purchase->pk_openpay));
     }
 
     /**

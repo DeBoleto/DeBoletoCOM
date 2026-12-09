@@ -63,9 +63,6 @@ return [
     'stripe' => [
         'key' => env('STRIPE_KEY'),
         'secret' => env('STRIPE_SECRET'),
-        'webhook_secret' => env('STRIPE_WEBHOOK_SECRET'),
-        'base_url' => 'https://api.stripe.com',
-        'timeout' => (int) env('STRIPE_TIMEOUT', 20),
     ],
 
     'facebook' => [

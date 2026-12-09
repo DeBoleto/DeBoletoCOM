@@ -37,7 +37,7 @@ class OrderController extends Controller
     {
         $purchase = $this->ownedPurchase($codigo, $finalizer);
 
-        if ($purchase->status() === PurchaseStatus::AwaitingPayment && ($purchase->pk_openpay || $purchase->pk_stripe)) {
+        if ($purchase->status() === PurchaseStatus::AwaitingPayment && $purchase->pk_openpay) {
             $this->syncAtMostEveryFewSeconds($payments, $purchase);
             $purchase->refresh();
         }

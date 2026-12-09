@@ -85,13 +85,6 @@
                                         <span class="option-hint">Tienes {{ transferHours }} horas para pagar</span>
                                     </span>
                                 </label>
-                                <label v-if="stripeOn" class="option" :class="{ 'is-active': method === 'stripe' }">
-                                    <input v-model="method" type="radio" name="metodo" value="stripe" />
-                                    <span>
-                                        <strong>Pagar con Stripe</strong>
-                                        <span class="option-hint">Con tarjeta, en la página segura de Stripe</span>
-                                    </span>
-                                </label>
                             </div>
 
                             <template v-if="method === 'card'">
@@ -219,12 +212,6 @@
                                 </div>
                             </template>
 
-                            <ol v-else-if="method === 'stripe'" class="transfer-steps">
-                                <li><span>1</span>Te llevamos a la página segura de Stripe con el monto exacto.</li>
-                                <li><span>2</span>Captura tu tarjeta ahí; tu banco puede pedirte confirmar el pago.</li>
-                                <li><span>3</span>Al confirmarse el pago regresas aquí y te enviamos tus boletos.</li>
-                            </ol>
-
                             <ol v-else class="transfer-steps">
                                 <li><span>1</span>Confirma y te mostramos una cuenta CLABE con el monto exacto.</li>
                                 <li><span>2</span>Transfiere desde la app de tu banco en menos de {{ transferHours }} horas.</li>
@@ -329,13 +316,11 @@
                                 </template>
                                 <template v-else>
                                     <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2" /><path d="M8 11V7a4 4 0 0 1 8 0v4" /></svg>
-                                    {{ payLabel }} {{ money(quote.total) }}
+                                    {{ method === "transfer" ? "Generar ficha SPEI" : "Pagar" }} {{ money(quote.total) }}
                                 </template>
                             </button>
                             <p v-if="pendingReason" id="pay-reason" class="pay-reason">{{ pendingReason }}</p>
-                            <button v-if="stripeOn && method === 'card'" type="button" class="stripe-switch" @click="method = 'stripe'">Pagar con Stripe</button>
                             <p v-if="method === 'card'" class="secure-note">Tu banco confirma el pago (3D Secure). DeBoleto no guarda el número de tu tarjeta.</p>
-                            <p v-else-if="method === 'stripe'" class="secure-note">Stripe procesa el pago. DeBoleto no guarda el número de tu tarjeta.</p>
                         </section>
                     </div>
                 </form>
@@ -363,8 +348,6 @@ const props = defineProps({
     heldUntil: { type: Number, required: true },
     transferEnabled: { type: Boolean, default: false },
     transferHours: { type: Number, default: 6 },
-    stripeAvailable: { type: Boolean, default: false },
-    notice: { type: String, default: null },
     whatsapp: { type: String, default: "" },
     whatsappAvailable: { type: Boolean, default: true },
     blocked: { type: String, default: null },
@@ -377,8 +360,6 @@ const when = computed(() => [props.function.date, props.function.time].filter(Bo
 
 const quote = ref(props.quote);
 const method = ref("card");
-const stripeOn = ref(props.stripeAvailable);
-const payLabel = computed(() => ({ transfer: "Generar ficha SPEI", stripe: "Pagar con Stripe" })[method.value] ?? "Pagar");
 const cardChoice = ref(props.savedCards[0]?.id ?? "new");
 const card = reactive({ holder: "", number: "", expiration: "", cvv: "" });
 const touched = reactive({ holder: false, number: false, expiration: false, cvv: false, whatsapp: false });
@@ -404,7 +385,7 @@ let clockTimer;
 
 const form = useForm({});
 
-const errorMessage = computed(() => clientError.value || page.props.flash?.error || Object.values(form.errors)[0] || props.notice || "");
+const errorMessage = computed(() => clientError.value || page.props.flash?.error || Object.values(form.errors)[0] || "");
 const dismissedError = ref("");
 const errorKey = ref(0);
 const barError = computed(() =>
@@ -553,20 +534,8 @@ async function removeCoupon() {
 watch([installments, defender, sendWhatsapp], () => requote());
 
 watch(method, (value) => {
-    if (value !== "card" && installments.value !== null) installments.value = null;
+    if (value === "transfer" && installments.value !== null) installments.value = null;
 });
-
-watch(
-    () => props.stripeAvailable,
-    (available) => {
-        if (available) stripeOn.value = true;
-    },
-);
-
-async function reportCardFailure() {
-    const { ok, data } = await postJson(route("checkout.card-failed", props.event.id), {});
-    if (ok && data?.stripeAvailable) stripeOn.value = true;
-}
 
 watch(remaining, (value, previous) => {
     if (value === 0 && previous > 0) router.visit(props.seatsUrl);
@@ -600,18 +569,13 @@ async function pay() {
 
             if (cardChoice.value === "new") {
                 const [month, year] = card.expiration.split("/");
-                try {
-                    payload.token_id = await tokenizeCard({
-                        card_number: cardDigits.value,
-                        holder_name: card.holder,
-                        expiration_month: month,
-                        expiration_year: year,
-                        cvv2: card.cvv,
-                    });
-                } catch (error) {
-                    reportCardFailure();
-                    throw error;
-                }
+                payload.token_id = await tokenizeCard({
+                    card_number: cardDigits.value,
+                    holder_name: card.holder,
+                    expiration_month: month,
+                    expiration_year: year,
+                    cvv2: card.cvv,
+                });
                 payload.guardar_tarjeta = saveCard.value;
             } else {
                 payload.card_id = cardChoice.value;
@@ -1282,27 +1246,6 @@ main {
 
 .whatsapp-field {
     max-width: 280px;
-}
-
-.stripe-switch {
-    align-self: center;
-    padding: 10px 18px;
-    border: 1.5px solid #635bff;
-    border-radius: 999px;
-    background: #fff;
-    color: #4f46e5;
-    font-size: 14px;
-    font-weight: 700;
-    cursor: pointer;
-}
-
-.stripe-switch:hover {
-    background: #f4f3ff;
-}
-
-.stripe-switch:focus-visible {
-    outline: 2px solid #4f46e5;
-    outline-offset: 2px;
 }
 
 .coupon {

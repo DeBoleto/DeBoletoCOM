@@ -40,7 +40,6 @@ class ReconcilePendingPurchases extends Command
 
         $this->reviewCardPayments($payments, $finalizer, $now);
         $this->releaseExpiredTransfers($payments, $finalizer, $now);
-        $this->closeStripeSessions($payments, $now);
 
         $purged = $holds->purgeExpired();
         $this->info("Retenciones vencidas eliminadas: {$purged}");
@@ -60,7 +59,7 @@ class ReconcilePendingPurchases extends Command
             ->where('creacion_fecha', '<', $dueBefore)
             ->lazyById(100, 'pk_evento_compra')
             ->each(function (EventosCompras $purchase) use ($payments, $finalizer, &$counts) {
-                if (($finalizer->snapshot($purchase)['source'] ?? null) !== PendingPurchaseWriter::SOURCE || ! ($purchase->pk_openpay || $purchase->pk_stripe)) {
+                if (($finalizer->snapshot($purchase)['source'] ?? null) !== PendingPurchaseWriter::SOURCE || ! $purchase->pk_openpay) {
                     $counts['unchanged']++;
 
                     return;
@@ -116,37 +115,6 @@ class ReconcilePendingPurchases extends Command
                     $finalizer->release($purchase, PurchaseStatus::Rejected);
                 }
             });
-    }
-
-    /**
-     * Las sesiones de Stripe vencen solas: al pasar su tiempo se consultan y,
-     * si no se pagaron, se liberan los boletos.
-     */
-    private function closeStripeSessions(PaymentProcessor $payments, Carbon $now): void
-    {
-        $closed = 0;
-
-        EventosCompras::query()
-            ->where('pk_evento_compra_tipo', PaymentType::Web->value)
-            ->where('estatus', PurchaseStatus::AwaitingPayment->value)
-            ->whereNotNull('pk_stripe')
-            ->where('creacion_fecha', '<', $now->copy()->subMinutes(max(30, (int) config('checkout.stripe_session_minutes')) + 5))
-            ->orderBy('pk_evento_compra')
-            ->limit(200)
-            ->get()
-            ->each(function (EventosCompras $purchase) use ($payments, &$closed) {
-                try {
-                    $charge = $payments->sync($purchase);
-                } catch (PaymentException $exception) {
-                    $this->warn("Compra {$purchase->pk_evento_compra}: {$exception->getMessage()}");
-
-                    return;
-                }
-
-                $closed += $charge->isPaid() || $charge->status->isFinalFailure() ? 1 : 0;
-            });
-
-        $this->info("Compras con Stripe cerradas: {$closed}");
     }
 
     /**

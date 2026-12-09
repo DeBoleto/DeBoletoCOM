@@ -14,7 +14,6 @@ use App\Modules\Checkout\Services\PurchaseFinalizer;
 use App\Modules\Checkout\Services\QuoteCalculator;
 use App\Modules\Checkout\Services\SelectionBuilder;
 use App\Modules\Checkout\Services\WebCatalog;
-use App\Modules\Checkout\Support\CardFailures;
 use App\Modules\Checkout\Support\TestCharge;
 use App\Modules\Checkout\Support\WebCart;
 use App\Modules\Checkout\Support\WebCartStore;
@@ -46,7 +45,6 @@ class PaymentController extends Controller
         private readonly WebCatalog $catalog,
         private readonly WebCartStore $carts,
         private readonly QuoteCalculator $quotes,
-        private readonly CardFailures $failures,
     ) {}
 
     public function show(Request $request, PaymentProcessor $payments, PaymentGateway $gateway, SelectionBuilder $selections, int $evento): Response|RedirectResponse
@@ -54,12 +52,6 @@ class PaymentController extends Controller
         $event = $this->catalog->event($evento);
         $cart = $this->carts->get($evento);
         $customer = $this->customer();
-
-        $stripeCancelled = $request->query('stripe') === 'cancelado';
-
-        if ($stripeCancelled && $customer !== null && $paid = $this->settlePreviousAttempt($request, $payments, $evento)) {
-            return $paid;
-        }
 
         if ($cart === null || $customer === null) {
             return $this->backToSeats($event, $cart, $customer === null ? null : 'Elige tus boletos para continuar.');
@@ -93,8 +85,6 @@ class PaymentController extends Controller
             'openpay' => $gateway->publicConfig(),
             'heldUntil' => $cart->heldUntil,
             'transferEnabled' => (bool) config('checkout.transfer_enabled'),
-            'stripeAvailable' => $this->failures->stripeAvailable($customer->pk_usuario, $evento),
-            'notice' => $stripeCancelled ? 'No se completó el pago con Stripe. Puedes intentarlo de nuevo.' : null,
             'transferHours' => (int) config('checkout.transfer_hours'),
             'whatsapp' => $customer->telefono,
             'whatsappAvailable' => WhatsAppDelivery::allowed($event),
@@ -120,7 +110,7 @@ class PaymentController extends Controller
         return response()->json(['quote' => $quote->toArray()]);
     }
 
-    public function pay(PayRequest $request, PaymentProcessor $payments, int $evento): HttpResponse
+    public function pay(PayRequest $request, PaymentProcessor $payments, PurchaseFinalizer $finalizer, int $evento): HttpResponse
     {
         $event = $this->catalog->event($evento);
         $cart = $this->carts->get($evento);
@@ -130,10 +120,6 @@ class PaymentController extends Controller
             return $this->backToSeats($event, $cart, 'Se terminó el tiempo para pagar. Elige tus boletos de nuevo.');
         }
 
-        if ($request->paysWithStripe() && ! $this->failures->stripeAvailable($customer->pk_usuario, $evento)) {
-            return back()->with('error', 'El pago con Stripe no está disponible para esta compra.');
-        }
-
         $lock = Cache::lock("checkout:pay:{$customer->pk_usuario}:{$evento}", 90);
 
         if (! $lock->get()) {
@@ -141,7 +127,7 @@ class PaymentController extends Controller
         }
 
         try {
-            if ($paid = $this->settlePreviousAttempt($request, $payments, $evento)) {
+            if ($paid = $this->settlePreviousAttempt($request, $payments, $finalizer, $evento)) {
                 return $paid;
             }
 
@@ -152,13 +138,7 @@ class PaymentController extends Controller
             $result = $payments->pay(
                 $cart, $quote, $event, $customer, $request->payment(), $this->carts->owner(), route('checkout.return'),
             );
-        } catch (PaymentException $exception) {
-            if ($request->validated('metodo') === 'card') {
-                $this->failures->record($customer->pk_usuario, $evento);
-            }
-
-            return back()->with('error', $exception->getMessage());
-        } catch (CheckoutException $exception) {
+        } catch (PaymentException|CheckoutException $exception) {
             return back()->with('error', $exception->getMessage());
         } catch (SeatsUnavailableException $exception) {
             $this->carts->forget($evento);
@@ -225,66 +205,12 @@ class PaymentController extends Controller
             return redirect()->route('checkout.complete', $purchase->codigo);
         }
 
-        if ($charge?->status->isFinalFailure()) {
-            $this->failures->record($purchase->pk_usuario, $purchase->pk_evento);
-
-            if ($this->carts->get($purchase->pk_evento) !== null) {
-                return redirect()->route('checkout.payment', $purchase->pk_evento)
-                    ->with('error', 'Tu banco no autorizó el pago. Revisa los datos o intenta con otra tarjeta.');
-            }
+        if ($charge?->status->isFinalFailure() && $this->carts->get($purchase->pk_evento) !== null) {
+            return redirect()->route('checkout.payment', $purchase->pk_evento)
+                ->with('error', 'Tu banco no autorizó el pago. Revisa los datos o intenta con otra tarjeta.');
         }
 
         return redirect()->route('checkout.complete', $purchase->codigo);
-    }
-
-    /**
-     * Stripe regresa aquí al terminar con ?session_id={sesión}. El estado se
-     * consulta a Stripe; el parámetro solo indica qué sesión revisar.
-     */
-    public function stripeReturn(Request $request, PaymentProcessor $payments): RedirectResponse
-    {
-        $sessionId = (string) $request->query('session_id', '');
-        abort_unless(preg_match('/^cs_[A-Za-z0-9_]{6,250}$/', $sessionId) === 1, 404);
-
-        $purchase = EventosCompras::query()
-            ->where('pk_stripe', $sessionId)
-            ->where('pk_evento_compra_tipo', PaymentType::Web->value)
-            ->first();
-
-        $customer = $this->customer();
-
-        abort_if($purchase === null || ($customer !== null && $customer->pk_usuario !== $purchase->pk_usuario), 404);
-
-        try {
-            $charge = $payments->sync($purchase);
-        } catch (PaymentException) {
-            $charge = null;
-        }
-
-        if ($customer === null) {
-            return redirect()->route('home')->with('success', 'Recibimos tu pago. Te enviaremos tus boletos por correo en cuanto se confirme.');
-        }
-
-        if ($charge?->isPaid()) {
-            $this->carts->forget($purchase->pk_evento);
-        }
-
-        return redirect()->route('checkout.complete', $purchase->codigo);
-    }
-
-    /**
-     * OpenPay rechazó la tarjeta en el navegador (al tokenizarla): cuenta como
-     * intento fallido para ofrecer Stripe.
-     */
-    public function cardFailed(int $evento): JsonResponse
-    {
-        $customer = $this->customer();
-
-        abort_if($customer === null || $this->carts->get($evento) === null, 409);
-
-        $this->failures->record($customer->pk_usuario, $evento);
-
-        return response()->json(['stripeAvailable' => $this->failures->stripeAvailable($customer->pk_usuario, $evento)]);
     }
 
     /**
@@ -292,7 +218,7 @@ class PaymentController extends Controller
      * terminar), el intento anterior se revisa: si ya se cobró se muestra; si
      * no, se libera para no bloquear sus propios asientos.
      */
-    private function settlePreviousAttempt(Request $request, PaymentProcessor $payments, int $eventId): ?RedirectResponse
+    private function settlePreviousAttempt(Request $request, PaymentProcessor $payments, PurchaseFinalizer $finalizer, int $eventId): ?RedirectResponse
     {
         $code = $request->session()->pull($this->attemptKey($eventId));
         $previous = $code ? EventosCompras::query()->where('codigo', $code)->first() : null;
@@ -301,7 +227,7 @@ class PaymentController extends Controller
             return null;
         }
 
-        if ($previous->pk_openpay || $previous->pk_stripe) {
+        if ($previous->pk_openpay) {
             try {
                 if ($payments->sync($previous)->isPaid()) {
                     $this->carts->forget($eventId);
@@ -313,7 +239,7 @@ class PaymentController extends Controller
             }
         }
 
-        $payments->abandon($previous);
+        $finalizer->release($previous);
 
         return null;
     }

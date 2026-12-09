@@ -5,7 +5,6 @@ use App\Modules\Checkout\Http\Controllers\OrderController;
 use App\Modules\Checkout\Http\Controllers\PaymentController;
 use App\Modules\Checkout\Http\Controllers\SeatsController;
 use App\Modules\Checkout\Http\Controllers\StageMapController;
-use App\Modules\Checkout\Http\Controllers\StripeWebhookController;
 use Illuminate\Support\Facades\Route;
 
 // Compra web: fecha y boletos (mapa con varias zonas) → pago → confirmación.
@@ -16,7 +15,6 @@ Route::middleware('web')->group(function () {
 
     Route::prefix('compra')->name('checkout.')->group(function () {
         Route::get('confirmacion', [PaymentController::class, 'return'])->name('return');
-        Route::get('stripe/regreso', [PaymentController::class, 'stripeReturn'])->name('stripe.return');
 
         Route::whereNumber('evento')->group(function () {
             Route::get('{evento}/funciones/{funcion}/secciones/{seccion}', [SeatsController::class, 'section'])
@@ -35,7 +33,6 @@ Route::middleware('web')->group(function () {
             Route::get('{evento}/pago', [PaymentController::class, 'show'])->name('payment');
             Route::post('{evento}/cotizacion', [PaymentController::class, 'quote'])->middleware('throttle:30,1')->name('quote');
             Route::post('{evento}/pago', [PaymentController::class, 'pay'])->middleware('throttle:10,1')->name('pay');
-            Route::post('{evento}/tarjeta-rechazada', [PaymentController::class, 'cardFailed'])->middleware('throttle:10,1')->name('card-failed');
         });
 
         Route::whereUuid('codigo')->group(function () {
@@ -49,8 +46,3 @@ Route::middleware('web')->group(function () {
 Route::post('webhooks/openpay', OpenPayWebhookController::class)
     ->middleware('throttle:240,1')
     ->name('webhooks.openpay');
-
-// Sin sesión ni CSRF: Stripe firma cada aviso con el secreto del webhook.
-Route::post('webhooks/stripe', StripeWebhookController::class)
-    ->middleware('throttle:240,1')
-    ->name('webhooks.stripe');
