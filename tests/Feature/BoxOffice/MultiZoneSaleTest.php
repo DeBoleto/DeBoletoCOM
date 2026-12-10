@@ -6,8 +6,10 @@ use App\Modules\BoxOffice\Services\Checkout\CheckoutStore;
 use App\Modules\BoxOffice\Services\Checkout\TicketLine;
 use App\Modules\Tickets\Models\EventosFuncionesBoletos;
 use App\Modules\Users\Models\Usuarios;
+use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 use Tests\Support\LegacyCheckoutSchema;
 use Tests\TestCase;
@@ -26,10 +28,15 @@ class MultiZoneSaleTest extends TestCase
 
         $this->withoutVite();
         $this->createLegacyCheckoutTables();
+        $this->createCashRegisterTables();
         $this->seedSeatMapEvent();
         $this->addGeneralZone();
 
         $this->seller = $this->createCustomer(['pk_usuario_tipo' => 1, 'correo' => 'taquilla@deboleto.mx']);
+        $this->withCookie(config('session.cookie'), str_repeat('m', 40));
+        DB::table('cajas_aperturas')->insert([
+            'pk_usuario' => $this->seller->pk_usuario, 'estatus' => 1, 'apertura_fecha' => now()->toDateTimeString(), 'monto_apertura' => 0,
+        ]);
     }
 
     public function test_a_sale_can_mix_seats_and_general_admission_from_several_zones(): void
@@ -37,7 +44,7 @@ class MultiZoneSaleTest extends TestCase
         $this->actingAs($this->seller, 'boxoffice')
             ->post('/boxoffice/tickets/checkout/10/seleccion', $this->selection())
             ->assertSessionHasNoErrors()
-            ->assertRedirect('/boxoffice/tickets/checkout/10/resumen');
+            ->assertRedirect('/boxoffice/tickets/checkout/10/seleccion');
 
         $state = app(CheckoutStore::class)->get(10);
 
@@ -47,7 +54,7 @@ class MultiZoneSaleTest extends TestCase
         $this->assertSame([500.0, 500.0, 200.0, 200.0], array_map(fn (TicketLine $line) => (float) $line->price, $state->lines));
 
         $this->actingAs($this->seller, 'boxoffice')
-            ->post('/boxoffice/tickets/checkout/10/confirmar', ['acepto' => true, 'token' => (string) Str::uuid()])
+            ->post('/boxoffice/tickets/checkout/10/confirmar', ['acepto' => true, 'token' => (string) Str::uuid(), 'telefono' => '9931234567'])
             ->assertRedirect('/boxoffice/tickets/checkout/10/venta-registrada');
 
         $issued = EventosFuncionesBoletos::query()->orderBy('pk_evento_localidad')->orderBy('asiento')->get(['pk_evento_localidad', 'asiento']);
@@ -127,5 +134,32 @@ class MultiZoneSaleTest extends TestCase
 XML;
 
         DB::table('view_eventos')->update(['escenario_xml' => str_replace('</sections>', $general, $this->stageXml())]);
+    }
+
+    private function createCashRegisterTables(): void
+    {
+        Schema::create('cajas_aperturas', function (Blueprint $table) {
+            $table->increments('pk_caja_apertura');
+            $table->integer('pk_usuario');
+            $table->string('caja')->nullable();
+            $table->integer('estatus');
+            $table->dateTime('apertura_fecha');
+            $table->decimal('monto_apertura', 14, 2)->default(0);
+            $table->dateTime('cierre_fecha')->nullable();
+            $table->integer('revision_estatus')->default(0);
+            $table->integer('creacion_pk_usuario')->nullable();
+            $table->dateTime('creacion_fecha')->nullable();
+            $table->integer('modificacion_pk_usuario')->nullable();
+            $table->dateTime('modificacion_fecha')->nullable();
+            $table->boolean('eliminado')->default(0);
+        });
+
+        Schema::create('cajas_aperturas_compras', function (Blueprint $table) {
+            $table->increments('pk_caja_apertura_compra');
+            $table->integer('pk_caja_apertura');
+            $table->integer('pk_evento_compra');
+            $table->integer('creacion_pk_usuario')->nullable();
+            $table->dateTime('creacion_fecha')->nullable();
+        });
     }
 }

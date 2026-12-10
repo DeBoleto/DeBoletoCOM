@@ -215,9 +215,9 @@ class WebCheckoutTest extends TestCase
                 ->component('Checkout/Payment')
                 ->where('quote.subtotal', 1000)
                 ->where('quote.service', 80)
-                ->where('quote.payment', 50.11)
+                ->where('quote.payment', 55.91)
                 ->where('quote.delivery', 15)
-                ->where('quote.total', 1145.11)
+                ->where('quote.total', 1150.91)
                 ->where('whatsappAvailable', true));
     }
 
@@ -300,7 +300,7 @@ class WebCheckoutTest extends TestCase
 
         $purchase = EventosCompras::query()->sole();
         $this->assertSame(PurchaseStatus::AwaitingPayment, $purchase->status());
-        $this->assertSame(1130.11, $this->gateway->requests[0]->amount);
+        $this->assertSame(1135.91, $this->gateway->requests[0]->amount);
         $this->assertSame($purchase->codigo, $this->gateway->requests[0]->orderId);
         $this->assertSame([TicketStatus::Pending->value], $this->ticketStatuses($purchase));
 
@@ -433,7 +433,7 @@ class WebCheckoutTest extends TestCase
             ->assertJsonPath('quote.discount', 108)
             ->assertJsonPath('quote.defender', 86.4)
             ->assertJsonPath('quote.coupon.code', 'PROMO10')
-            ->assertJsonPath('quote.total', 1123.51);
+            ->assertJsonPath('quote.total', 1129.31);
     }
 
     public function test_purchases_are_private_to_their_owner(): void

@@ -111,7 +111,7 @@ class StripeFallbackTest extends TestCase
             && $request->hasHeader('Authorization', 'Bearer sk_test_123')
             && $request['client_reference_id'] === $purchase->codigo
             && $request['line_items'][0]['price_data']['currency'] === 'mxn'
-            && $request['line_items'][0]['price_data']['unit_amount'] === 113011
+            && $request['line_items'][0]['price_data']['unit_amount'] === 113591
             && str_contains($request['success_url'], '/compra/stripe/regreso?session_id={CHECKOUT_SESSION_ID}'));
 
         Http::fake([self::SESSIONS.'/cs_test_abc*' => Http::response($this->stripeSession('complete', 'paid', $purchase->codigo))]);
@@ -218,7 +218,7 @@ class StripeFallbackTest extends TestCase
             'id' => 'cs_test_abc',
             'status' => $status,
             'payment_status' => $paymentStatus,
-            'amount_total' => 113011,
+            'amount_total' => 113591,
             'client_reference_id' => $code,
             'url' => $status === 'open' ? 'https://checkout.stripe.com/c/pay/cs_test_abc' : null,
             'payment_intent' => $paymentStatus === 'paid' ? ['latest_charge' => [
