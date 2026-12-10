@@ -53,6 +53,18 @@ final class CheckoutState
         );
     }
 
+    /**
+     * @param  list<TicketLine>  $lines
+     */
+    public function withLines(array $lines): self
+    {
+        return new self(
+            $this->eventId, $this->functionId, $this->paymentType, $lines, $this->localityId,
+            $this->sectionId, $this->capacity, $this->promotion, $this->discount, $this->promotionText, $this->purchaseId,
+            $this->capacities, $this->participants, $this->coupon,
+        );
+    }
+
     public function isPurchased(): bool
     {
         return $this->purchaseId !== null;

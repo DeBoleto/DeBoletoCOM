@@ -357,9 +357,7 @@ class TicketPricing
         ?EventosLocalidadesEspeciales $special,
         bool $card,
     ): array {
-        $rule = config('boxoffice.rules.ten_percent_service_fee');
-        $tenPercent = in_array($event->pk_evento, $rule['events'], true)
-            || in_array($event->pk_evento_categoria, $rule['categories'], true);
+        $tenPercent = CommissionCalculator::tenPercentServiceFee($event->pk_evento, $event->pk_evento_categoria);
 
         $type = CommissionType::tryFrom((int) $event->pk_evento_comision_tipo);
         $useSpecialFee = $special && $type === CommissionType::Fixed && ! $tenPercent;

@@ -378,6 +378,7 @@ trait LegacyCheckoutSchema
             ['pk_evento_compra_tipo' => 2, 'comision_porcentaje' => 3],
             ['pk_evento_compra_tipo' => 3, 'comision_porcentaje' => 4],
             ['pk_evento_compra_tipo' => 4, 'comision_porcentaje' => 0],
+            ['pk_evento_compra_tipo' => 8, 'comision_porcentaje' => 3.6],
         ]);
     }
 

@@ -11,6 +11,7 @@ use App\Modules\Tickets\Enums\TicketStatus;
 use App\Modules\Tickets\Models\EventosFuncionesBoletos;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Testing\TestResponse;
@@ -106,12 +107,14 @@ class StripeFallbackTest extends TestCase
 
         $purchase = EventosCompras::query()->where('pk_stripe', 'cs_test_abc')->sole();
         $this->assertSame(PurchaseStatus::AwaitingPayment, $purchase->status());
+        $this->assertEqualsWithDelta(41.38, (float) $purchase->total_comision_pago_linea, 0.001);
+        $this->assertEqualsWithDelta(50.9, EventosFuncionesBoletos::query()->where('pk_evento_compra', $purchase->pk_evento_compra)->sum('comision_servicio'), 0.01);
 
         Http::assertSent(fn (Request $request) => $request->url() === self::SESSIONS
             && $request->hasHeader('Authorization', 'Bearer sk_test_123')
             && $request['client_reference_id'] === $purchase->codigo
             && $request['line_items'][0]['price_data']['currency'] === 'mxn'
-            && $request['line_items'][0]['price_data']['unit_amount'] === 113591
+            && $request['line_items'][0]['price_data']['unit_amount'] === 113090
             && str_contains($request['success_url'], '/compra/stripe/regreso?session_id={CHECKOUT_SESSION_ID}'));
 
         Http::fake([self::SESSIONS.'/cs_test_abc*' => Http::response($this->stripeSession('complete', 'paid', $purchase->codigo))]);
@@ -146,6 +149,34 @@ class StripeFallbackTest extends TestCase
         $this->assertSame(PurchaseStatus::Rejected, $purchase->status());
         $this->assertSame(0, EventosFuncionesBoletos::query()->where('pk_evento_compra', $purchase->pk_evento_compra)->count());
         Http::assertSent(fn (Request $request) => str_ends_with($request->url(), '/cs_test_abc/expire'));
+    }
+
+    public function test_stripe_quotes_the_bank_fee_with_its_own_rate(): void
+    {
+        $this->startPurchase();
+
+        $this->postJson('/compra/10/cotizacion', ['metodo' => 'card'])
+            ->assertOk()
+            ->assertJsonPath('quote.payment', 55.91);
+
+        $this->postJson('/compra/10/cotizacion', ['metodo' => 'stripe'])
+            ->assertOk()
+            ->assertJsonPath('quote.service', 80)
+            ->assertJsonPath('quote.payment', 50.9);
+    }
+
+    public function test_stripe_is_unavailable_without_its_payment_type(): void
+    {
+        DB::table('eventos_compras_tipos')->where('pk_evento_compra_tipo', 8)->delete();
+        $this->startPurchase();
+        $this->declinedCardPayment();
+        $this->declinedCardPayment();
+        Http::fake();
+
+        $this->post('/compra/10/pago', $this->stripePayment())
+            ->assertSessionHas('error', 'El pago con Stripe no está disponible en este momento.');
+
+        Http::assertNothingSent();
     }
 
     public function test_the_webhook_needs_a_valid_signature_and_confirms_with_stripe(): void
@@ -218,7 +249,7 @@ class StripeFallbackTest extends TestCase
             'id' => 'cs_test_abc',
             'status' => $status,
             'payment_status' => $paymentStatus,
-            'amount_total' => 113591,
+            'amount_total' => 113090,
             'client_reference_id' => $code,
             'url' => $status === 'open' ? 'https://checkout.stripe.com/c/pay/cs_test_abc' : null,
             'payment_intent' => $paymentStatus === 'paid' ? ['latest_charge' => [

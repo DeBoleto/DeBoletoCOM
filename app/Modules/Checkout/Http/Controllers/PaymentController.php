@@ -13,6 +13,7 @@ use App\Modules\Checkout\Services\PendingPurchaseWriter;
 use App\Modules\Checkout\Services\PurchaseFinalizer;
 use App\Modules\Checkout\Services\QuoteCalculator;
 use App\Modules\Checkout\Services\SelectionBuilder;
+use App\Modules\Checkout\Services\StripeFees;
 use App\Modules\Checkout\Services\WebCatalog;
 use App\Modules\Checkout\Support\CardFailures;
 use App\Modules\Checkout\Support\TestCharge;
@@ -47,6 +48,7 @@ class PaymentController extends Controller
         private readonly WebCartStore $carts,
         private readonly QuoteCalculator $quotes,
         private readonly CardFailures $failures,
+        private readonly StripeFees $stripeFees,
     ) {}
 
     public function show(Request $request, PaymentProcessor $payments, PaymentGateway $gateway, SelectionBuilder $selections, int $evento): Response|RedirectResponse
@@ -112,7 +114,8 @@ class PaymentController extends Controller
         abort_if($cart === null || $this->customer() === null, 409, 'Tu selección expiró. Elige tus boletos de nuevo.');
 
         try {
-            $quote = $this->quotes->quote($cart, $this->catalog->eventRow($evento), $request->options(WhatsAppDelivery::allowed($event)));
+            $options = $request->options(WhatsAppDelivery::allowed($event));
+            $quote = $this->quotes->quote($options->stripe ? $this->stripeFees->apply($cart, $event) : $cart, $this->catalog->eventRow($evento), $options);
         } catch (CheckoutException $exception) {
             return response()->json(['message' => $exception->getMessage(), 'errors' => ['cupon' => [$exception->getMessage()]]], 422);
         }
@@ -145,7 +148,9 @@ class PaymentController extends Controller
                 return $paid;
             }
 
-            $quote = $this->quotes->quote($cart, $this->catalog->eventRow($evento), $request->options(WhatsAppDelivery::allowed($event)));
+            $options = $request->options(WhatsAppDelivery::allowed($event));
+            $cart = $options->stripe ? $this->stripeFees->apply($cart, $event) : $cart;
+            $quote = $this->quotes->quote($cart, $this->catalog->eventRow($evento), $options);
 
             app(MetaTracker::class)->rememberContext($customer->pk_usuario, $evento);
 

@@ -10,7 +10,7 @@ class PayRequest extends QuoteRequest
 {
     public function rules(): array
     {
-        return parent::rules() + [
+        return array_merge(parent::rules(), [
             'metodo' => ['required', Rule::in(['card', StripeCheckout::METHOD, ...(config('checkout.transfer_enabled') ? ['transfer'] : [])])],
             'card_id' => ['nullable', 'string', 'max:64', 'regex:/^[A-Za-z0-9]+$/'],
             'token_id' => ['nullable', Rule::requiredIf(fn () => $this->input('metodo') === 'card' && ! $this->filled('card_id')), 'string', 'max:64', 'regex:/^[A-Za-z0-9]+$/'],
@@ -19,7 +19,7 @@ class PayRequest extends QuoteRequest
             'guardar_tarjeta' => ['boolean'],
             'whatsapp' => ['nullable', 'regex:/^\d{10}$/'],
             'acepto' => ['accepted'],
-        ];
+        ]);
     }
 
     protected function prepareForValidation(): void
@@ -37,7 +37,7 @@ class PayRequest extends QuoteRequest
         $options = parent::options($whatsappOffered);
 
         return $this->paysWithStripe()
-            ? new QuoteOptions(null, $options->defender, $options->coupon, $options->digitalDelivery)
+            ? new QuoteOptions(null, $options->defender, $options->coupon, $options->digitalDelivery, stripe: true)
             : $options;
     }
 

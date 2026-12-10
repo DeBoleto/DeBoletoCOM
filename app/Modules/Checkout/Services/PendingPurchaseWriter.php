@@ -17,6 +17,7 @@ use App\Modules\Orders\Enums\PurchaseStatus;
 use App\Modules\Orders\Models\EventosCompraLog;
 use App\Modules\Orders\Models\EventosCompras;
 use App\Modules\Orders\Models\EventosComprasTipos;
+use App\Modules\Payments\Stripe\StripeCheckout;
 use App\Modules\Tickets\Models\EventoEstacionamientoBoleto;
 use App\Modules\Users\Models\Usuarios;
 use Illuminate\Support\Facades\DB;
@@ -40,10 +41,11 @@ class PendingPurchaseWriter
         private readonly QuoteCalculator $quotes,
         private readonly SeatUpdates $updates,
         private readonly RaceRegistration $race,
+        private readonly StripeFees $stripeFees,
     ) {}
 
     /**
-     * @param  'card'|'transfer'  $method
+     * @param  'card'|'transfer'|'stripe'  $method
      *
      * @throws SeatsUnavailableException|CheckoutException
      */
@@ -99,7 +101,7 @@ class PendingPurchaseWriter
                 ]);
             }
 
-            $this->applyTotals($purchase, $lines, $quote, $event);
+            $this->applyTotals($purchase, $lines, $quote, $event, $method === StripeCheckout::METHOD);
 
             $testCharge = TestCharge::appliesTo($customer, $method);
             $amount = $testCharge ? TestCharge::amount() : $quote->total();
@@ -178,7 +180,7 @@ class PendingPurchaseWriter
      *
      * @param  list<TicketLine>  $lines
      */
-    private function applyTotals(EventosCompras $purchase, array $lines, Quote $quote, EventoVista $event): void
+    private function applyTotals(EventosCompras $purchase, array $lines, Quote $quote, EventoVista $event, bool $stripe): void
     {
         $total = array_sum(array_map(fn (TicketLine $line) => $line->courtesy ? 0 : $line->price, $lines));
         $appCommission = $quote->serviceFee;
@@ -187,7 +189,7 @@ class PendingPurchaseWriter
         if (! in_array($event->pk_evento, config('boxoffice.rules.card_fee_exempt_events'), true)) {
             $onlineCommission = $quote->installments !== null
                 ? ($total + $appCommission) * ($this->quotes->installmentRate($quote->installments) / 100) + (float) config('checkout.installments.fixed_fee')
-                : ($total + $appCommission) * ((float) EventosComprasTipos::query()->whereKey(PaymentType::Web->value)->value('comision_porcentaje') / 100) + (float) config('boxoffice.gateway_fixed_fee');
+                : ($total + $appCommission) * ($this->onlineRate($stripe) / 100) + (float) config('boxoffice.gateway_fixed_fee');
         }
 
         $purchase->forceFill([
@@ -201,5 +203,12 @@ class PendingPurchaseWriter
             'total_defender' => $quote->defender,
             'pk_evento_codigo' => $quote->coupon?->id,
         ])->save();
+    }
+
+    private function onlineRate(bool $stripe): float
+    {
+        return $stripe
+            ? $this->stripeFees->rate()
+            : (float) EventosComprasTipos::query()->whereKey(PaymentType::Web->value)->value('comision_porcentaje');
     }
 }
