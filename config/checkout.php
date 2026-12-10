@@ -20,6 +20,27 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Fila virtual
+    |--------------------------------------------------------------------------
+    |
+    | Con la fila encendida para un evento, elegir asientos requiere un pase.
+    | Cada 10 segundos `virtual-queue:release` deja pasar a la siguiente
+    | parte de la fila según las personas por minuto del evento. El pase dura
+    | `access_minutes` desde que se entrega; quien deja de consultar la sala de
+    | espera por `abandon_seconds` sale de la fila. El pago no pasa por la fila.
+    |
+    */
+
+    'virtual_queue' => [
+        'redis_connection' => env('VIRTUAL_QUEUE_REDIS_CONNECTION', 'default'),
+        'default_rate' => (int) env('VIRTUAL_QUEUE_RATE', 30),
+        'access_minutes' => (int) env('VIRTUAL_QUEUE_ACCESS_MINUTES', 15),
+        'abandon_seconds' => (int) env('VIRTUAL_QUEUE_ABANDON_SECONDS', 180),
+        'poll_seconds' => 10,
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
     | Límites de la compra
     |--------------------------------------------------------------------------
     */
