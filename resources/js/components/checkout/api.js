@@ -32,6 +32,11 @@ async function request(method, url, body) {
         data = null;
     }
 
+    if (response.status === 429 && data?.code === "VIRTUAL_QUEUE" && data.redirect) {
+        window.location.assign(data.redirect);
+        return new Promise(() => {});
+    }
+
     return { ok: response.ok, status: response.status, data };
 }
 

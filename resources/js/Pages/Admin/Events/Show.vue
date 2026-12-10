@@ -51,6 +51,47 @@
             </div>
 
             <aside class="space-y-2" aria-label="Acciones del evento">
+                <section class="mb-4 rounded-xl border border-bo-line bg-bo-card p-4" aria-labelledby="queue-title">
+                    <h2 id="queue-title" class="font-semibold">Fila virtual</h2>
+                    <template v-if="queue">
+                        <p class="mt-1 text-sm text-bo-slate">
+                            {{ queue.enabled ? "Para elegir asientos hay que hacer fila; el pago no pasa por ella." : "Apagada: todos entran directo a elegir asientos." }}
+                        </p>
+                        <dl v-if="queue.enabled" class="tabular mt-3 grid grid-cols-2 gap-2 text-sm">
+                            <div class="rounded-lg bg-bo-paper px-3 py-2">
+                                <dt class="text-bo-slate">En espera</dt>
+                                <dd class="text-lg font-semibold">{{ queue.waiting.toLocaleString("es-MX") }}</dd>
+                            </div>
+                            <div class="rounded-lg bg-bo-paper px-3 py-2">
+                                <dt class="text-bo-slate">Con pase</dt>
+                                <dd class="text-lg font-semibold">{{ queue.active.toLocaleString("es-MX") }}</dd>
+                            </div>
+                        </dl>
+                        <form class="mt-3 space-y-3" @submit.prevent="saveQueue(queueForm.enabled)">
+                            <label class="block text-sm">
+                                <span class="font-medium">Personas por minuto</span>
+                                <input v-model="queueForm.rate" type="number" min="1" max="5000" required :class="[cell, 'mt-1']" />
+                            </label>
+                            <p v-if="queueForm.errors.rate" class="text-sm text-bo-sold">{{ queueForm.errors.rate }}</p>
+                            <div class="flex gap-2">
+                                <button v-if="queue.enabled" type="submit" class="flex-1 rounded-lg border border-bo-line px-3 py-2 text-sm font-medium hover:border-bo-slate disabled:opacity-40" :disabled="queueForm.processing">
+                                    Guardar ritmo
+                                </button>
+                                <button
+                                    type="button"
+                                    class="flex-1 rounded-lg px-3 py-2 text-sm font-semibold disabled:opacity-40"
+                                    :class="queue.enabled ? 'border border-bo-sold text-bo-sold hover:bg-bo-sold-soft' : 'bg-bo-green text-white hover:bg-bo-green-dark'"
+                                    :disabled="queueForm.processing"
+                                    @click="toggleQueue"
+                                >
+                                    {{ queue.enabled ? "Apagar fila" : "Encender fila" }}
+                                </button>
+                            </div>
+                        </form>
+                    </template>
+                    <p v-else class="mt-1 text-sm text-bo-slate">No se pudo leer la fila virtual (Redis no responde).</p>
+                </section>
+
                 <Link :href="route('admin.tickets.index', event.id)" :class="action"><BoIcon name="ticket" :size="18" /> Boletos emitidos</Link>
                 <Link :href="route('admin.events.courtesies.selection', event.id)" :class="action"><BoIcon name="plus" :size="18" /> Crear cortesías</Link>
                 <Link :href="route('admin.refunds.index', event.id)" :class="action"><BoIcon name="cash" :size="18" /> Reembolsos</Link>
@@ -63,7 +104,7 @@
 
 <script setup>
 import { reactive, watch } from "vue";
-import { Link, router } from "@inertiajs/vue3";
+import { Link, router, useForm } from "@inertiajs/vue3";
 import BackOfficeLayout from "@/layouts/BackOfficeLayout.vue";
 import BoIcon from "@/components/BoxOffice/BoIcon.vue";
 import EventThumb from "@/components/BoxOffice/EventThumb.vue";
@@ -72,6 +113,7 @@ const props = defineProps({
     event: { type: Object, required: true },
     functions: { type: Array, required: true },
     localities: { type: Array, required: true },
+    queue: { type: Object, default: null },
 });
 
 const cell = "block w-full rounded-md border-bo-line py-1.5 text-sm focus:border-bo-green focus:ring-bo-green";
@@ -87,6 +129,31 @@ watch(
 function dirty(row) {
     const original = props.localities.find((locality) => locality.id === row.id);
     return ["name", "price", "commission", "webCommission", "capacity"].some((key) => String(original[key] ?? "") !== String(row[key] ?? ""));
+}
+
+const queueForm = useForm({ enabled: props.queue?.enabled ?? false, rate: props.queue?.rate ?? 30 });
+
+watch(
+    () => props.queue,
+    (queue) => {
+        if (queue) {
+            queueForm.enabled = queue.enabled;
+            queueForm.rate = queue.rate;
+        }
+    },
+);
+
+function saveQueue(enabled) {
+    queueForm.enabled = enabled;
+    queueForm.put(route("admin.events.queue", props.event.id), { preserveScroll: true });
+}
+
+function toggleQueue() {
+    if (props.queue.enabled && !window.confirm("¿Apagar la fila virtual? Quienes esperan entrarán todos de golpe y se pierden sus lugares.")) {
+        return;
+    }
+
+    saveQueue(!props.queue.enabled);
 }
 
 function save(row) {

@@ -10,3 +10,4 @@ Artisan::command('inspire', function () {
 
 Schedule::command('checkout:reconcile')->everyFiveMinutes()->withoutOverlapping()->appendOutputTo(storage_path('logs/checkout-reconcile.log'));
 Schedule::command('checkout:sweep-holds')->everyFifteenSeconds()->withoutOverlapping();
+Schedule::command('virtual-queue:release')->everyTenSeconds()->withoutOverlapping();

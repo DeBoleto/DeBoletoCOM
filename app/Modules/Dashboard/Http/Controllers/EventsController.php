@@ -5,6 +5,7 @@ namespace App\Modules\Dashboard\Http\Controllers;
 use App\Http\Controllers\Controller;
 use App\Modules\BoxOffice\Support\EventImage;
 use App\Modules\BoxOffice\Support\SpanishDate;
+use App\Modules\Checkout\Queue\VirtualQueue;
 use App\Modules\Dashboard\Http\Requests\StoreEventRequest;
 use App\Modules\Dashboard\Services\EventCreator;
 use App\Modules\Events\Models\Eventos;
@@ -107,7 +108,7 @@ class EventsController extends Controller
             ->with('success', "Evento {$event->evento} creado. Revisa localidades y actívalo cuando esté listo.");
     }
 
-    public function show(int $evento): Response
+    public function show(VirtualQueue $queue, int $evento): Response
     {
         $event = EventoVista::query()->findOrFail($evento);
 
@@ -132,7 +133,35 @@ class EventsController extends Controller
                     'webCommission' => $locality->comisionWeb,
                     'capacity' => $locality->capacidad,
                 ])->values(),
+            'queue' => rescue(fn () => [
+                'enabled' => $queue->settings($evento) !== null,
+                'rate' => $queue->settings($evento)['rate'] ?? (int) config('checkout.virtual_queue.default_rate'),
+            ] + $queue->counts($evento)),
         ]);
+    }
+
+    /**
+     * Enciende o apaga la fila virtual del evento y fija cuántas personas
+     * por minuto pasan a elegir asientos.
+     */
+    public function updateQueue(Request $request, VirtualQueue $queue, int $evento): RedirectResponse
+    {
+        $validated = $request->validate([
+            'enabled' => ['required', 'boolean'],
+            'rate' => ['required', 'integer', 'min:1', 'max:5000'],
+        ]);
+
+        $event = EventoVista::query()->findOrFail($evento);
+
+        if (! $validated['enabled']) {
+            $queue->disable($evento);
+
+            return back()->with('success', "Fila virtual apagada para {$event->evento}.");
+        }
+
+        $queue->enable($evento, (string) $event->friendly_url, (string) $event->evento, (int) $validated['rate']);
+
+        return back()->with('success', "Fila virtual encendida para {$event->evento}: {$validated['rate']} personas por minuto.");
     }
 
     public function updateLocality(Request $request, int $evento, int $localidad): RedirectResponse
