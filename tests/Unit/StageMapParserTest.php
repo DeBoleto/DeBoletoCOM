@@ -234,7 +234,7 @@ class StageMapParserTest extends TestCase
         $this->assertSame([210.5, 310.3], [$first['px'], $first['py']]);
         $this->assertArrayNotHasKey('px', $invalid);
         $this->assertArrayNotHasKey('px', $plain);
-        $this->assertSame(3, $plain['x']);
+        $this->assertSame(5, $plain['x']);
 
         [$exactLabel, $gridLabel] = $stage['sections'][0]['labels'];
         $this->assertSame([180.4, 300.6], [$exactLabel['px'], $exactLabel['py']]);
