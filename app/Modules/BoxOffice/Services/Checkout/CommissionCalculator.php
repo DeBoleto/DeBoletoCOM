@@ -31,28 +31,46 @@ class CommissionCalculator
             return ['service' => 0.0, 'payment' => 0.0];
         }
 
-        switch ($type) {
-            case CommissionType::Percentage:
-                $service = $price * ($serviceFeeBase / 100);
+        $service = match ($type) {
+            CommissionType::Percentage, CommissionType::PercentageNoCardFee => $price * ($serviceFeeBase / 100),
+            CommissionType::Fixed, CommissionType::FixedNoCardFee => $serviceFeeBase,
+        };
 
-                return ['service' => $service, 'payment' => $this->bankFee($price * ($paymentFeeRate / 100), $card)];
+        return ['service' => $service, 'payment' => $this->paymentFee($type, $price, $service, $paymentFeeRate, $card, $tenPercentServiceFee)];
+    }
 
-            case CommissionType::Fixed:
-                $service = $serviceFeeBase;
-                $bank = $tenPercentServiceFee
-                    ? round(($price + $service) * 0.10)
-                    : ($price + $service) * ($paymentFeeRate / 100);
-
-                return ['service' => $service, 'payment' => $this->bankFee($bank, $card)];
-
-            case CommissionType::PercentageNoCardFee:
-                return ['service' => $price * ($serviceFeeBase / 100), 'payment' => 0.0];
-
-            case CommissionType::FixedNoCardFee:
-                return ['service' => $serviceFeeBase, 'payment' => 0.0];
+    /**
+     * Cargo bancario de un boleto con el cargo por servicio ya calculado.
+     */
+    public function paymentFee(
+        ?CommissionType $type,
+        float $price,
+        float $service,
+        float $paymentFeeRate,
+        bool $card,
+        bool $tenPercentServiceFee = false,
+    ): float {
+        if ($price <= 0) {
+            return 0.0;
         }
 
-        return ['service' => 0.0, 'payment' => 0.0];
+        return match ($type) {
+            CommissionType::Percentage => $this->bankFee($price * ($paymentFeeRate / 100), $card),
+            CommissionType::Fixed => $this->bankFee($tenPercentServiceFee
+                ? round(($price + $service) * 0.10)
+                : ($price + $service) * ($paymentFeeRate / 100), $card),
+            default => 0.0,
+        };
+    }
+
+    /**
+     * Eventos (o categorías) cuyo cargo bancario es el 10 % de boleto + cargo.
+     */
+    public static function tenPercentServiceFee(int $eventId, ?int $categoryId): bool
+    {
+        $rule = config('boxoffice.rules.ten_percent_service_fee');
+
+        return in_array($eventId, $rule['events'], true) || in_array($categoryId, $rule['categories'], true);
     }
 
     /**

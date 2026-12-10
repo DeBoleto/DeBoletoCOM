@@ -38,6 +38,14 @@ final class TicketLine
         );
     }
 
+    public function withPaymentFee(float $paymentFee): self
+    {
+        return new self(
+            $this->localityId, $this->localityName, $this->seat, $this->price, $this->serviceFee, $paymentFee,
+            $this->courtesy, $this->specialLocalityId, $this->specialLocalityName, $this->package,
+        );
+    }
+
     public function isGeneralAdmission(): bool
     {
         return str_starts_with($this->seat, 'NA_NA');

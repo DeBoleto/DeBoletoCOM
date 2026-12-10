@@ -21,6 +21,7 @@ class QuoteCalculator
     public function __construct(
         private readonly WebCatalog $catalog,
         private readonly CouponResolver $coupons,
+        private readonly StripeFees $stripeFees,
     ) {}
 
     /**
@@ -36,7 +37,7 @@ class QuoteCalculator
         $serviceFee = array_sum(array_map(fn (TicketLine $line) => $line->serviceFee, $paid));
         $paymentFee = array_sum(array_map(fn (TicketLine $line) => $line->paymentFee, $paid));
 
-        $parking = $cart->parking ? $this->parking($event, $localities->get($this->mainLocalityId($cart))) : null;
+        $parking = $cart->parking ? $this->parking($event, $localities->get($this->mainLocalityId($cart)), $options->stripe) : null;
 
         $installments = $options->installments;
 
@@ -142,7 +143,7 @@ class QuoteCalculator
      *
      * @return array{label: string, price: float, service: float, payment: float}|null
      */
-    private function parking(Eventos $event, ?EventosLocalidades $locality): ?array
+    private function parking(Eventos $event, ?EventosLocalidades $locality, bool $stripe): ?array
     {
         $offer = $this->catalog->parkingOffer($event);
 
@@ -151,7 +152,7 @@ class QuoteCalculator
         }
 
         $price = $offer['price'];
-        $rate = (float) EventosComprasTipos::query()->whereKey(PaymentType::Web->value)->value('comision_porcentaje');
+        $rate = $stripe ? $this->stripeFees->rate() : (float) EventosComprasTipos::query()->whereKey(PaymentType::Web->value)->value('comision_porcentaje');
         $fixed = (float) config('boxoffice.gateway_fixed_fee');
         $vat = (float) config('boxoffice.vat_rate');
         $bankFee = fn (float $service) => (($price + $service) * ($rate / 100)) + ((($price + $service) * ($rate / 100)) + $fixed) * $vat + $fixed;

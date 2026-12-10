@@ -3,6 +3,7 @@
 namespace App\Modules\Checkout\Http\Requests;
 
 use App\Modules\Checkout\Services\QuoteOptions;
+use App\Modules\Payments\Stripe\StripeCheckout;
 use Illuminate\Foundation\Http\FormRequest;
 
 class QuoteRequest extends FormRequest
@@ -14,6 +15,7 @@ class QuoteRequest extends FormRequest
             'defender' => ['boolean'],
             'cupon' => ['nullable', 'string', 'max:40'],
             'envio_whatsapp' => ['boolean'],
+            'metodo' => ['nullable', 'string', 'max:20'],
         ];
     }
 
@@ -26,6 +28,7 @@ class QuoteRequest extends FormRequest
             $this->boolean('defender'),
             $this->validated('cupon'),
             ! $whatsappOffered || $this->sendsWhatsapp(),
+            $this->input('metodo') === StripeCheckout::METHOD,
         );
     }
 

@@ -517,6 +517,7 @@ async function requote() {
         defender: defender.value,
         cupon: couponCode.value,
         envio_whatsapp: props.whatsappAvailable && sendWhatsapp.value,
+        metodo: method.value,
     });
 
     quoting.value = false;
@@ -552,8 +553,13 @@ async function removeCoupon() {
 
 watch([installments, defender, sendWhatsapp], () => requote());
 
-watch(method, (value) => {
-    if (value !== "card" && installments.value !== null) installments.value = null;
+watch(method, (value, previous) => {
+    if (value !== "card" && installments.value !== null) {
+        installments.value = null;
+        return;
+    }
+
+    if (value === "stripe" || previous === "stripe") requote();
 });
 
 watch(
