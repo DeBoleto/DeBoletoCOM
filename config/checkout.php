@@ -100,10 +100,6 @@ return [
     // liberan los boletos.
     'stripe_session_minutes' => 30,
 
-    // Registro de eventos_compras_tipos con la comisión de Stripe
-    // (comision_porcentaje); la de OpenPay es el 3 (venta web).
-    'stripe_payment_type' => 8,
-
     // Envío por correo del enlace a los boletos de una compra web pagada.
     'purchase_email' => (bool) env('CHECKOUT_PURCHASE_EMAIL', false),
 

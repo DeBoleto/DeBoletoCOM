@@ -60,7 +60,7 @@ class DailySalesCsv
                     $ticket->creacion_fecha,
                     sprintf('%s %s %s', $ticket->nombre, $ticket->apellido_paterno, $ticket->apellido_materno),
                     $ticket->correo,
-                    $ticket->evento_compra_tipo,
+                    PaymentType::displayName((int) $ticket->pk_evento_compra_tipo, $ticket->evento_compra_tipo),
                     $courtesy ? 'Cortesia' : 'Venta',
                     $ticket->comentario,
                 ]);

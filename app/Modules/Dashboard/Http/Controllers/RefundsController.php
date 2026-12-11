@@ -183,7 +183,7 @@ class RefundsController extends Controller
             'pending' => $insured - $sold,
             'purchases' => DB::table('eventos_compras')
                 ->where('pk_evento', $eventId)
-                ->where('pk_evento_compra_tipo', PaymentType::Web->value)
+                ->whereIn('pk_evento_compra_tipo', PaymentType::Web->codes())
                 ->where('total_defender', '>', 0)
                 ->orderBy('pk_evento_compra')
                 ->get(['pk_evento_compra', 'tarjeta_banco', 'total_compra', 'total_defender'])

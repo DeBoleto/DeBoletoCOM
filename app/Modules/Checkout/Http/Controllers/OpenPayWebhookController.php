@@ -56,7 +56,7 @@ class OpenPayWebhookController extends Controller
 
         $purchase = EventosCompras::query()
             ->where('pk_openpay', $chargeId)
-            ->where('pk_evento_compra_tipo', PaymentType::Web->value)
+            ->whereIn('pk_evento_compra_tipo', PaymentType::Web->codes())
             ->first();
 
         // Las compras de deboletox las atiende su propio webhook.

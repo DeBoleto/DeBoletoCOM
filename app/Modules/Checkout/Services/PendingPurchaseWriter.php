@@ -77,7 +77,7 @@ class PendingPurchaseWriter
             $salesPeriodId = $this->issuer->salesPeriodId($event->pk_evento);
             $status = $method === 'transfer' ? PurchaseStatus::AwaitingTransfer : PurchaseStatus::AwaitingPayment;
 
-            $purchase = $this->issuer->newPurchase($customer, $event->pk_evento, $state->functionId, PaymentType::Web, [
+            $purchase = $this->issuer->newPurchase($customer, $event->pk_evento, $state->functionId, $method === StripeCheckout::METHOD ? PaymentType::Stripe : PaymentType::Web, [
                 'estatus' => $status->value,
             ]);
 

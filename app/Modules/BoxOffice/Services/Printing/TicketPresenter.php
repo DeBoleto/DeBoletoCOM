@@ -42,7 +42,7 @@ class TicketPresenter
     {
         $tickets = $purchase->boletos()->with('localidadEspecial')->orderBy('pk_evento_funcion_boleto')->get();
 
-        return $this->present($tickets, $strategy, $purchase->pk_evento_compra_tipo === PaymentType::Web->value, $purchase);
+        return $this->present($tickets, $strategy, PaymentType::isOnlineCode($purchase->pk_evento_compra_tipo), $purchase);
     }
 
     /**

@@ -41,18 +41,20 @@ class DailySalesCsvTest extends TestCase
         $this->ticket(2, 2, 'A2', 500, 0, '2026-12-01 23:59:00', $admin->pk_usuario, comisionServicio: 15);
         $this->ticket(3, 1, 'A3', 0, 1, '2026-12-01 12:00:00', $admin->pk_usuario);
         $this->ticket(4, 1, 'A4', 500, 0, '2026-12-02 09:00:00', $admin->pk_usuario);
+        $this->ticket(5, 8, 'A5', 500, 0, '2026-12-01 13:00:00', $admin->pk_usuario);
 
         $csv = $this->download($admin, '/dashboard/eventos/boletos-por-fecha?desde=2026-12-01');
         $lines = array_map('str_getcsv', array_filter(explode("\n", trim($csv))));
 
         $this->assertSame(['Folio', 'Evento', 'Zona', 'Asiento', 'Precio', 'Comision', 'Comision Tarjeta', 'Total_Compra', 'Folio_Compra', 'Fecha_Compra', 'Usuario', 'Correo_Usuario', 'Compra_tipo', 'Tipo_Boleto', 'Comentario'], $lines[0]);
-        $this->assertCount(4, $lines);
+        $this->assertCount(5, $lines);
         $this->assertSame(['Concierto de prueba', 'Preferente', 'A1', '1500', '20', '', '1,520.00', '1', '2026-12-01 10:00:00', 'Ana López Ruiz', 'admin@deboleto.mx', 'Efectivo', 'Venta', 'Pago exacto'], array_slice($lines[1], 1));
         $this->assertSame(['20', '15', '535', 'Tarjeta'], [$lines[2][5], $lines[2][6], $lines[2][7], $lines[2][12]]);
         $this->assertSame(['0', '0', 'Cortesia'], [$lines[3][5], $lines[3][7], $lines[3][13]]);
+        $this->assertSame(['', 'Venta web (Stripe)'], [$lines[4][6], $lines[4][12]]);
 
         $range = $this->download($admin, '/dashboard/eventos-excel/ticket?datea=01-12-2026&dateb=02-12-2026');
-        $this->assertCount(5, array_filter(explode("\n", trim($range))));
+        $this->assertCount(6, array_filter(explode("\n", trim($range))));
     }
 
     public function test_invalid_ranges_are_rejected(): void

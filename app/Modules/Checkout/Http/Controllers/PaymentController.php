@@ -203,7 +203,7 @@ class PaymentController extends Controller
 
         $purchase = EventosCompras::query()
             ->where('pk_openpay', $chargeId)
-            ->where('pk_evento_compra_tipo', PaymentType::Web->value)
+            ->whereIn('pk_evento_compra_tipo', PaymentType::Web->codes())
             ->first();
 
         abort_if($purchase === null || ($finalizer->snapshot($purchase)['source'] ?? null) !== PendingPurchaseWriter::SOURCE, 404);
@@ -253,7 +253,7 @@ class PaymentController extends Controller
 
         $purchase = EventosCompras::query()
             ->where('pk_stripe', $sessionId)
-            ->where('pk_evento_compra_tipo', PaymentType::Web->value)
+            ->whereIn('pk_evento_compra_tipo', PaymentType::Web->codes())
             ->first();
 
         $customer = $this->customer();

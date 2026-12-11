@@ -56,6 +56,7 @@ class EventReportsParityTest extends TestCase
         $this->purchase(2, 2, ['total_comision_aplicacion' => 20, 'total_comision_tarjeta' => 15], [[500, 0, 2, 1]]);
         $this->purchase(3, 3, ['total_comision_pago_linea' => 25], [[500, 0, 2, 3]]);
         $this->purchase(4, 3, ['estatus' => 4, 'total_compra' => 1000, 'total_comision_pago_linea' => 99], [[500, 0, 4, 2]]);
+        $this->purchase(5, 8, ['total_comision_pago_linea' => 10], [[500, 0, 2, 1]]);
 
         $report = $this->builder()->detailed($this->event())[0];
         $sales = collect($report['sales'])->keyBy('label');
@@ -63,10 +64,11 @@ class EventReportsParityTest extends TestCase
         $this->assertSame(['tickets' => 4, 'amount' => 2000.0], array_intersect_key($sales['Taquilla - Efectivo'], ['tickets' => 0, 'amount' => 0]));
         $this->assertSame(1, $sales['Taquilla - Tarjeta']['tickets']);
         $this->assertSame(0, $sales['Taquilla - Transferencia']['tickets']);
-        $this->assertSame(3, $sales['Website - Pago en línea']['tickets']);
+        $this->assertSame(['tickets' => 4, 'amount' => 2000.0], array_intersect_key($sales['Website - Pago en línea'], ['tickets' => 0, 'amount' => 0]));
+        $this->assertSame(4, $report['payments']['Web']['totals']['quantity']);
         $this->assertSame(['tickets' => 2, 'amount' => 1000.0], array_intersect_key($sales['Website - Por recibir pago'], ['tickets' => 0, 'amount' => 0]));
 
-        $this->assertSame(['service' => 60.0, 'card' => 15.0, 'online' => 25.0], $report['commissionSummary']);
+        $this->assertSame(['service' => 60.0, 'card' => 15.0, 'online' => 35.0], $report['commissionSummary']);
         $this->assertSame('Tabla Venta en Taquilla (Efectivo)', $report['payments']['Cash']['title']);
         $this->assertSame('Efectivo', $report['payments']['Cash']['rows'][0]['type']);
 
@@ -92,6 +94,7 @@ class EventReportsParityTest extends TestCase
     {
         DB::table('eventos')->update(['estacionamiento_precio' => 50, 'estacionamiento_comision' => 5]);
         $this->purchase(1, 1, ['creacion_fecha' => '2026-12-01 10:00:00'], [[500, 0, 2, 2]]);
+        $this->purchase(2, 8, ['creacion_fecha' => '2026-12-01 11:00:00'], [[500, 0, 2, 1]]);
         DB::table('eventos_estacionamiento_boleto')->insert(['pk_evento' => 10, 'pk_evento_compra' => 1, 'lugar' => 'E1', 'precio' => 50]);
 
         $parking = $this->builder()->parking($this->event());
@@ -100,7 +103,8 @@ class EventReportsParityTest extends TestCase
 
         $daily = $this->builder()->daily($this->event(), Carbon::parse('2026-12-01'));
         $this->assertSame(['Efectivo', 'Terminal bancaria', 'En línea', 'Canje', 'Transferencia'], array_column($daily['sections'], 'title'));
-        $this->assertSame(1000.0 + $daily['totals']['commission'], $daily['totals']['total']);
+        $this->assertSame(1500.0 + $daily['totals']['commission'], $daily['totals']['total']);
+        $this->assertSame(1, $daily['sections'][2]['totals']['tickets']);
     }
 
     private function purchase(int $id, int $type, array $attributes, array $tickets): void

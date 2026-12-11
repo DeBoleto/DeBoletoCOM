@@ -8,12 +8,13 @@ use App\Modules\Checkout\Exceptions\CheckoutException;
 use App\Modules\Checkout\Support\WebCart;
 use App\Modules\Events\Enums\CommissionType;
 use App\Modules\Events\Models\Views\EventoVista;
+use App\Modules\Orders\Enums\PaymentType;
 use App\Modules\Orders\Models\EventosComprasTipos;
 
 /**
  * Stripe cobra otra comisión que OpenPay: el cargo bancario de cada boleto se
- * recalcula con comision_porcentaje del tipo de compra de Stripe
- * (checkout.stripe_payment_type). El cargo por servicio no cambia.
+ * recalcula con comision_porcentaje del tipo de compra de Stripe (8). El
+ * cargo por servicio no cambia.
  */
 class StripeFees
 {
@@ -24,7 +25,7 @@ class StripeFees
      */
     public function rate(): float
     {
-        $rate = EventosComprasTipos::query()->whereKey((int) config('checkout.stripe_payment_type'))->value('comision_porcentaje');
+        $rate = EventosComprasTipos::query()->whereKey(PaymentType::Stripe->value)->value('comision_porcentaje');
 
         if ($rate === null) {
             throw new CheckoutException('El pago con Stripe no está disponible en este momento.');

@@ -97,7 +97,7 @@ class OrderController extends Controller
         $purchase = EventosCompras::query()
             ->where('codigo', $code)
             ->where('pk_usuario', $customer->pk_usuario)
-            ->where('pk_evento_compra_tipo', PaymentType::Web->value)
+            ->whereIn('pk_evento_compra_tipo', PaymentType::Web->codes())
             ->first();
 
         abort_if($purchase === null || ($finalizer->snapshot($purchase)['source'] ?? null) !== PendingPurchaseWriter::SOURCE, 404);
