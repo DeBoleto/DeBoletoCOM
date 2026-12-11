@@ -196,7 +196,7 @@ function errorFor(index, key) {
 }
 
 function categoryLabel(locality, participant) {
-    const status = isFull(locality, participant) ? " · Agotado" : spotsLeft(locality) <= 20 ? ` · Quedan ${spotsLeft(locality)}` : "";
+    const status = isFull(locality, participant) ? " · Agotado" : ` · Quedan ${Math.max(0, spotsLeft(locality)).toLocaleString("es-MX")}`;
     return `${locality.name} — ${money(locality.price)}${status}`;
 }
 

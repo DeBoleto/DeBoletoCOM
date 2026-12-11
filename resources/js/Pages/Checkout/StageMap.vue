@@ -99,7 +99,7 @@
                                                 label="boletos"
                                                 @update:model-value="(value) => setQuantity(activeKey, value)"
                                             />
-                                            <p v-if="activeInfo.remaining > 0 && activeInfo.remaining <= 20" class="ga-left">¡Solo quedan {{ activeInfo.remaining }}!</p>
+                                            <p v-if="activeInfo.remaining > 0" class="ga-left">{{ spotsText(activeInfo.remaining) }}</p>
                                         </template>
                                         <p v-else class="ga-text">Consultando disponibilidad…</p>
                                     </div>
@@ -501,6 +501,10 @@ watch(sheetOpen, (open) => {
 });
 
 const EMPTY_PICK = Object.freeze({ seats: [], quantity: 0, specials: {}, extraChairs: [] });
+
+function spotsText(remaining) {
+    return remaining <= 20 ? `¡Solo quedan ${remaining}!` : `${remaining.toLocaleString("es-MX")} lugares disponibles`;
+}
 
 function readPick(key) {
     return (key !== null && picks[key]) || EMPTY_PICK;
