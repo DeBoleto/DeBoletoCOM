@@ -107,6 +107,7 @@ class StripeFallbackTest extends TestCase
 
         $purchase = EventosCompras::query()->where('pk_stripe', 'cs_test_abc')->sole();
         $this->assertSame(PurchaseStatus::AwaitingPayment, $purchase->status());
+        $this->assertSame(8, $purchase->pk_evento_compra_tipo);
         $this->assertEqualsWithDelta(41.38, (float) $purchase->total_comision_pago_linea, 0.001);
         $this->assertEqualsWithDelta(50.9, EventosFuncionesBoletos::query()->where('pk_evento_compra', $purchase->pk_evento_compra)->sum('comision_servicio'), 0.01);
 

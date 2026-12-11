@@ -38,7 +38,7 @@ class SalesBreakdownQuery
             ->join('eventos_localidades as l', 'l.pk_evento_localidad', '=', 'b.pk_evento_localidad')
             ->where('b.ocultar', 0)
             ->where('b.pk_evento', $eventId)
-            ->where('c.pk_evento_compra_tipo', $type->value)
+            ->whereIn('c.pk_evento_compra_tipo', $type->codes())
             ->when($sellerId !== null, fn (Builder $query) => $query->where('b.adquisicion_pk_usuario', $sellerId))
             ->when(! $cashCut, fn (Builder $query) => $query->where('b.pk_evento_funcion_boleto_status', TicketStatus::Issued->value))
             ->when($cashCut || $hasDates, fn (Builder $query) => $query->where('c.estatus', 0))

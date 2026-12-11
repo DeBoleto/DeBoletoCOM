@@ -102,7 +102,7 @@ class PurchaseFinalizer
         return DB::transaction(function () use ($purchase, $status) {
             $locked = EventosCompras::query()->whereKey($purchase->pk_evento_compra)->lockForUpdate()->firstOrFail();
 
-            if (! $locked->status()?->isPending() || $locked->pk_evento_compra_tipo !== PaymentType::Web->value) {
+            if (! $locked->status()?->isPending() || ! PaymentType::isOnlineCode($locked->pk_evento_compra_tipo)) {
                 return false;
             }
 

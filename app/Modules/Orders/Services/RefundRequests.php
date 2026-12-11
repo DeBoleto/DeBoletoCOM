@@ -194,7 +194,7 @@ class RefundRequests
             'event' => $event?->evento ?? '',
             'venue' => trim(implode(', ', array_filter([$event?->escenario, $event?->ciudad]))),
             'date' => $function?->fecha ? SpanishDate::long($function->fecha) : null,
-            'boxOffice' => (int) $purchase->pk_evento_compra_tipo !== PaymentType::Web->value,
+            'boxOffice' => ! PaymentType::isOnlineCode((int) $purchase->pk_evento_compra_tipo),
             'payment' => PaymentType::tryFrom((int) $purchase->pk_evento_compra_tipo)?->label() ?? 'Venta web',
             'tickets' => $tickets->map(fn (EventosFuncionesBoletos $ticket) => [
                 'zone' => $ticket->localidad?->evento_localidad ?? '',

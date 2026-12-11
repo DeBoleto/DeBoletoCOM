@@ -33,8 +33,8 @@ class EventReportQuery
             ->selectRaw('SUM(b.precio) as amount')
             ->selectRaw('SUM(b.comision_deboleto) as service_fee')
             ->selectRaw('SUM(b.comision_servicio) as payment_fee')
-            ->selectRaw('SUM(CASE WHEN c.pk_evento_compra_tipo = ? THEN 1 ELSE 0 END) as web_tickets', [PaymentType::Web->value])
-            ->selectRaw('COUNT(DISTINCT CASE WHEN c.pk_evento_compra_tipo = ? THEN c.pk_evento_compra END) as web_purchases', [PaymentType::Web->value])
+            ->selectRaw('SUM(CASE WHEN c.pk_evento_compra_tipo IN (?, ?) THEN 1 ELSE 0 END) as web_tickets', PaymentType::Web->codes())
+            ->selectRaw('COUNT(DISTINCT CASE WHEN c.pk_evento_compra_tipo IN (?, ?) THEN c.pk_evento_compra END) as web_purchases', PaymentType::Web->codes())
             ->get()
             ->map(function ($row) {
                 foreach (['pk_evento_funcion', 'pk_evento_localidad', 'pk_evento_funcion_boleto_status', 'cortesia', 'total', 'web_tickets', 'web_purchases'] as $key) {
@@ -79,7 +79,7 @@ class EventReportQuery
         return DB::table('eventos_funciones_boletos as b')
             ->join('eventos_localidades as l', 'l.pk_evento_localidad', '=', 'b.pk_evento_localidad')
             ->join('eventos_compras as c', 'c.pk_evento_compra', '=', 'b.pk_evento_compra')
-            ->where('c.pk_evento_compra_tipo', PaymentType::Web->value)
+            ->whereIn('c.pk_evento_compra_tipo', PaymentType::Web->codes())
             ->where('b.pk_evento', $eventId)
             ->groupBy('b.pk_evento_funcion', 'l.evento_localidad')
             ->select(['b.pk_evento_funcion', 'l.evento_localidad'])
@@ -276,7 +276,7 @@ class EventReportQuery
         return DB::table('eventos_compras as c')
             ->leftJoinSub($tickets, 't', 't.pk_evento_compra', '=', 'c.pk_evento_compra')
             ->where('c.pk_evento', $eventId)
-            ->where('c.pk_evento_compra_tipo', PaymentType::Web->value)
+            ->whereIn('c.pk_evento_compra_tipo', PaymentType::Web->codes())
             ->where('c.estatus', 4)
             ->when($defenderOnly, fn (Builder $query) => $query->where('c.total_defender', '>', 0))
             ->groupBy('c.pk_evento_funcion')

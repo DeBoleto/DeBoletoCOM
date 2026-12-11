@@ -83,7 +83,7 @@ class ReconcilePendingPurchases extends Command
     private function releaseExpiredTransfers(PaymentProcessor $payments, PurchaseFinalizer $finalizer, Carbon $now): void
     {
         EventosCompras::query()
-            ->where('pk_evento_compra_tipo', PaymentType::Web->value)
+            ->whereIn('pk_evento_compra_tipo', PaymentType::Web->codes())
             ->where('estatus', PurchaseStatus::AwaitingTransfer->value)
             ->where('creacion_fecha', '<', $now->copy()->subHours((int) config('checkout.transfer_hours'))->subMinutes(15))
             ->orderBy('pk_evento_compra')
@@ -123,7 +123,7 @@ class ReconcilePendingPurchases extends Command
         $closed = 0;
 
         EventosCompras::query()
-            ->where('pk_evento_compra_tipo', PaymentType::Web->value)
+            ->whereIn('pk_evento_compra_tipo', PaymentType::Web->codes())
             ->where('estatus', PurchaseStatus::AwaitingPayment->value)
             ->whereNotNull('pk_stripe')
             ->where('creacion_fecha', '<', $now->copy()->subMinutes(max(30, (int) config('checkout.stripe_session_minutes')) + 5))
@@ -151,7 +151,7 @@ class ReconcilePendingPurchases extends Command
     private function cardPayments(Carbon $since): Builder
     {
         return EventosCompras::query()
-            ->where('pk_evento_compra_tipo', PaymentType::Web->value)
+            ->whereIn('pk_evento_compra_tipo', PaymentType::Web->codes())
             ->where('estatus', PurchaseStatus::AwaitingPayment->value)
             ->where('creacion_fecha', '>=', $since);
     }

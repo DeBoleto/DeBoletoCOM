@@ -42,7 +42,7 @@ class StripeWebhookController extends Controller
 
         $purchase = EventosCompras::query()
             ->where('pk_stripe', $sessionId)
-            ->where('pk_evento_compra_tipo', PaymentType::Web->value)
+            ->whereIn('pk_evento_compra_tipo', PaymentType::Web->codes())
             ->first();
 
         if ($purchase === null || ($finalizer->snapshot($purchase)['source'] ?? null) !== PendingPurchaseWriter::SOURCE) {

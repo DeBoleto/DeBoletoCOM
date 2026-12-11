@@ -62,7 +62,7 @@ class TicketsController extends Controller
                 'price' => (float) $row->precio,
                 'courtesy' => (bool) $row->cortesia,
                 'printed' => (bool) $row->impresion,
-                'payment' => $row->evento_compra_tipo,
+                'payment' => PaymentType::displayName((int) $row->pk_evento_compra_tipo, $row->evento_compra_tipo),
                 'buyer' => $row->correo,
                 'date' => $row->adquisicion_fecha ? Carbon::parse($row->adquisicion_fecha)->format('d/m/Y H:i') : null,
             ]);
@@ -129,7 +129,7 @@ class TicketsController extends Controller
             ->leftJoin('eventos_localidades_especiales as le', 'le.pk_evento_localidad_especiales', '=', 'b.pk_evento_localidad_especiales')
             ->join('eventos_funciones as f', 'f.pk_evento_funcion', '=', 'b.pk_evento_funcion')
             ->whereNotIn('b.pk_evento_funcion_boleto_status', [6, 7])
-            ->addSelect(['f.fecha as funcion', 'l.comision', 'le.comision as comision_especial', 'b.comision_deboleto', 'b.comision_servicio', 'b.codigo', 'c.pk_evento_compra_tipo', 'c.comentario', 'c.entrega_medio', 'u.nombre', 'u.apellido_paterno', 'u.apellido_materno', 'u.telefono'])
+            ->addSelect(['f.fecha as funcion', 'l.comision', 'le.comision as comision_especial', 'b.comision_deboleto', 'b.comision_servicio', 'b.codigo', 'c.comentario', 'c.entrega_medio', 'u.nombre', 'u.apellido_paterno', 'u.apellido_materno', 'u.telefono'])
             ->orderBy('b.pk_evento_funcion_boleto')
             ->get()
             ->map(function ($row) use ($type, $stored, $whatsappFee) {
@@ -150,7 +150,7 @@ class TicketsController extends Controller
                     'Precio' => (float) $row->precio,
                     'Comisión' => round($commission, 2),
                     'Comisión tarjeta' => round($card, 2),
-                    'Comisión WhatsApp' => (int) $row->pk_evento_compra_tipo === PaymentType::Web->value ? round($whatsappFee, 2) : 0,
+                    'Comisión WhatsApp' => PaymentType::isOnlineCode((int) $row->pk_evento_compra_tipo) ? round($whatsappFee, 2) : 0,
                     'Total' => $row->cortesia ? 0 : round((float) $row->precio + $commission + $card, 2),
                     'Folio de compra' => (int) $row->pk_evento_compra,
                     'Fecha de compra' => $row->adquisicion_fecha,
@@ -158,7 +158,7 @@ class TicketsController extends Controller
                     'Correo' => $row->correo,
                     'Teléfono' => $row->telefono,
                     'Código' => $row->codigo,
-                    'Forma de pago' => $row->evento_compra_tipo,
+                    'Forma de pago' => PaymentType::displayName((int) $row->pk_evento_compra_tipo, $row->evento_compra_tipo),
                     'Tipo de boleto' => $row->cortesia ? 'Cortesía' : 'Venta',
                     'Impreso' => $row->impresion ? 'Sí' : 'No',
                     'Entrega' => DeliveryMethod::labelFor($row->entrega_medio),
@@ -249,7 +249,7 @@ class TicketsController extends Controller
             ->leftJoin('usuarios as u', 'u.pk_usuario', '=', 'b.adquisicion_pk_usuario')
             ->where('b.pk_evento', $eventId)
             ->where('b.ocultar', 0)
-            ->select(['b.pk_evento_funcion_boleto', 'b.pk_evento_compra', 'l.evento_localidad', 'b.asiento', 'b.precio', 'b.cortesia', 'b.impresion', 't.evento_compra_tipo', 'u.correo', 'b.adquisicion_fecha']);
+            ->select(['b.pk_evento_funcion_boleto', 'b.pk_evento_compra', 'l.evento_localidad', 'b.asiento', 'b.precio', 'b.cortesia', 'b.impresion', 'c.pk_evento_compra_tipo', 't.evento_compra_tipo', 'u.correo', 'b.adquisicion_fecha']);
     }
 
     /**
@@ -261,7 +261,7 @@ class TicketsController extends Controller
             ->join('eventos_compras as c', 'c.pk_evento_compra', '=', 'b.pk_evento_compra')
             ->where('b.pk_evento', $eventId)
             ->where('b.ocultar', 0)
-            ->where('c.pk_evento_compra_tipo', PaymentType::Web->value)
+            ->whereIn('c.pk_evento_compra_tipo', PaymentType::Web->codes())
             ->whereNotIn('b.pk_evento_funcion_boleto_status', [6, 7])
             ->count();
 
@@ -269,7 +269,7 @@ class TicketsController extends Controller
             return 0.0;
         }
 
-        $webPurchases = EventosCompras::query()->where('pk_evento', $eventId)->where('pk_evento_compra_tipo', PaymentType::Web->value)->count();
+        $webPurchases = EventosCompras::query()->where('pk_evento', $eventId)->whereIn('pk_evento_compra_tipo', PaymentType::Web->codes())->count();
 
         return $webPurchases * (float) config('boxoffice.whatsapp_fee', 15) / $webTickets;
     }

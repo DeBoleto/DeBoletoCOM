@@ -276,8 +276,8 @@ class EventReportBuilder
             $byTypeHere = $salesByType->where('pk_evento_funcion', $function->pk_evento_funcion)->keyBy('pk_evento_compra_tipo');
             $sale = fn (PaymentType $type, string $label) => [
                 'label' => $label,
-                'tickets' => (int) ($byTypeHere->get($type->value)->tickets ?? 0),
-                'amount' => (float) ($byTypeHere->get($type->value)->amount ?? 0),
+                'tickets' => (int) $byTypeHere->only($type->codes())->sum('tickets'),
+                'amount' => (float) $byTypeHere->only($type->codes())->sum('amount'),
             ];
             $pending = $pendingWeb->get($function->pk_evento_funcion);
             $functionCommissions = $commissions->get($function->pk_evento_funcion, ['service' => 0.0, 'card' => 0.0, 'online' => 0.0]);
@@ -421,9 +421,9 @@ class EventReportBuilder
         $rows = $this->query->dailySales($event->pk_evento, $day, $percentage);
 
         $byType = collect(PaymentType::cases())
-            ->reject(fn (PaymentType $type) => $type === PaymentType::Courtesy)
+            ->reject(fn (PaymentType $type) => $type === PaymentType::Courtesy || $type === PaymentType::Stripe)
             ->map(function (PaymentType $type) use ($rows) {
-                $mine = $rows->where('pk_evento_compra_tipo', $type->value)->map(fn ($row) => [
+                $mine = $rows->whereIn('pk_evento_compra_tipo', $type->codes())->map(fn ($row) => [
                     'purchase' => (int) $row->pk_evento_compra,
                     'time' => Carbon::parse($row->creacion_fecha)->format('H:i'),
                     'seat' => str_starts_with((string) $row->asiento, 'NA_NA') ? null : $row->asiento,
