@@ -129,9 +129,7 @@
                                                 label="boletos"
                                                 @update:model-value="(value) => setQuantity(activeKey, value)"
                                             />
-                                            <p v-if="activeInfo.remaining > 0 && activeInfo.remaining <= 20" class="ga-left">
-                                                ¡Solo quedan {{ activeInfo.remaining }}!
-                                            </p>
+                                            <p v-if="activeInfo.remaining > 0" class="ga-left">{{ spotsText(activeInfo.remaining) }}</p>
                                         </div>
                                     </div>
 
@@ -226,7 +224,7 @@
                                     <p class="locality-name">{{ locality.name }}</p>
                                     <p class="locality-price">{{ money(locality.price) }}</p>
                                     <p v-if="promotions?.zones?.[locality.id] || locality.promotion" class="locality-promo">Promoción {{ promotions?.zones?.[locality.id]?.label ?? locality.promotion.label }}</p>
-                                    <p v-if="locality.remaining > 0 && locality.remaining <= 20" class="locality-left">Quedan {{ locality.remaining }}</p>
+                                    <p v-if="locality.remaining > 0" class="locality-left">{{ spotsText(locality.remaining) }}</p>
                                     <button v-if="locality.rules" type="button" class="link-btn" @click="rules = { zone: locality.name, text: locality.rules }">
                                         Ver reglas de la zona
                                     </button>
@@ -642,6 +640,10 @@ function quantityGroups() {
                 };
             }), locality.package),
         }));
+}
+
+function spotsText(remaining) {
+    return remaining <= 20 ? `¡Solo quedan ${remaining}!` : `${remaining.toLocaleString("es-MX")} lugares disponibles`;
 }
 
 function blankParticipant(localidad = null) {

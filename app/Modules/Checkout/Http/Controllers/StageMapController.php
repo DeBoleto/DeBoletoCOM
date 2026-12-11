@@ -102,7 +102,6 @@ class StageMapController extends Controller
         $localities = $this->catalog->openLocalities($evento)->keyBy('pk_evento_localidad');
         $stage = $this->catalog->stage($event, $localities->values());
         $owner = $this->carts->owner();
-        $max = $this->catalog->maxTickets($evento);
         $statusesByLocality = [];
         $zones = [];
 
@@ -115,7 +114,7 @@ class StageMapController extends Controller
 
             if ($section['capacity'] !== null) {
                 $zones[$section['key']] = [
-                    'remaining' => min($max, $availability->remaining($evento, $funcion, $locality->pk_evento_localidad, $section['capacity'])),
+                    'remaining' => $availability->remaining($evento, $funcion, $locality->pk_evento_localidad, $section['capacity']),
                     'statuses' => (object) [],
                 ];
 

@@ -149,6 +149,20 @@ class WebCheckoutTest extends TestCase
         $this->assertSame([30 => 2, 31 => 2], $tickets->countBy('pk_evento_localidad')->sortKeys()->all());
     }
 
+    public function test_general_zones_show_their_real_availability_beyond_the_ticket_limit(): void
+    {
+        $this->addGeneralZone(capacity: 50);
+
+        $this->getJson('/compra/10/funciones/20/secciones/gen')->assertOk()->assertJsonPath('remaining', 50);
+        $this->getJson('/compra/10/funciones/20/mapa')->assertOk()->assertJsonPath('zones', fn (array $zones) => collect($zones)->contains('remaining', 50));
+
+        DB::table('view_eventos')->update(['sin_estructura' => 1]);
+        DB::table('eventos_localidades')->update(['capacidad' => 30]);
+
+        $this->get('/checkoutprocess/concierto-de-prueba')
+            ->assertInertia(fn (Assert $page) => $page->where('localities.0.remaining', 30)->where('limits.maxTickets', 10));
+    }
+
     public function test_general_zone_capacity_is_enforced_in_multi_zone_purchases(): void
     {
         $this->addGeneralZone(capacity: 1);

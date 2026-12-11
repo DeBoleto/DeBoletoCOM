@@ -118,7 +118,6 @@ class SeatsController extends Controller
         [$section, $locality] = $this->resolveSection($event, $seccion);
 
         $generalAdmission = $section['capacity'] !== null;
-        $max = $this->catalog->maxTickets($evento);
         $owner = $this->carts->owner();
 
         $statuses = $generalAdmission ? [] : $this->catalog->seatStatuses($evento, $funcion, $locality->pk_evento_localidad);
@@ -144,7 +143,7 @@ class SeatsController extends Controller
             'price' => $this->catalog->listPrice($event, $locality),
             'capacity' => $section['capacity'],
             'remaining' => $generalAdmission
-                ? min($max, $availability->remaining($evento, $funcion, $locality->pk_evento_localidad, $section['capacity']))
+                ? $availability->remaining($evento, $funcion, $locality->pk_evento_localidad, $section['capacity'])
                 : null,
             'statuses' => (object) $statuses,
             'specials' => $this->catalog->specials($event, $locality),
@@ -267,13 +266,11 @@ class SeatsController extends Controller
 
     private function quantityLocalities(EventoVista $event, Collection $localities, int $functionId, SeatAvailability $availability): array
     {
-        $max = $this->catalog->maxTickets($event->pk_evento);
-
         return $localities->map(fn (EventosLocalidades $locality) => [
             'id' => $locality->pk_evento_localidad,
             'name' => $locality->evento_localidad,
             'price' => $this->catalog->listPrice($event, $locality),
-            'remaining' => min($max, $availability->remaining($event->pk_evento, $functionId, $locality->pk_evento_localidad, (int) $locality->capacidad)),
+            'remaining' => $availability->remaining($event->pk_evento, $functionId, $locality->pk_evento_localidad, (int) $locality->capacidad),
             'promotion' => $this->catalog->promotion($event, $locality),
             'package' => $this->catalog->package($event, $locality),
             'rules' => $this->catalog->rules($locality),
