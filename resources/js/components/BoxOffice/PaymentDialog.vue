@@ -139,7 +139,7 @@
                 </div>
             </form>
 
-            <form v-else class="space-y-5" novalidate @submit.prevent="confirm">
+            <form v-else class="space-y-5" novalidate @submit.prevent="confirm(false)">
                 <section class="rounded-xl border border-bo-line bg-bo-card p-5" aria-labelledby="customer-step-title">
                     <h3 id="customer-step-title" class="text-lg font-semibold">Datos del cliente</h3>
                     <p class="text-sm text-bo-slate">Solo el teléfono es obligatorio. Si el teléfono o el correo ya tienen cuenta, se usa la existente.</p>
@@ -178,6 +178,18 @@
                 >
                     {{ form.processing ? "Registrando venta…" : `Registrar venta ${money(totals.total)}` }}
                 </button>
+
+                <div v-if="payment.canSkipCustomer" class="rounded-xl border border-dashed border-bo-line p-4">
+                    <button
+                        type="button"
+                        class="w-full rounded-lg border border-bo-line bg-bo-card px-4 py-2.5 text-sm font-semibold hover:border-bo-green hover:text-bo-green-dark disabled:cursor-not-allowed disabled:opacity-50"
+                        :disabled="form.processing"
+                        @click="confirm(true)"
+                    >
+                        Omitir datos del cliente
+                    </button>
+                    <p class="mt-2 text-xs text-bo-slate">La función es hoy: la venta se registra a tu nombre, sin datos del cliente.</p>
+                </div>
 
                 <button type="button" class="inline-flex items-center gap-1 text-sm font-medium text-bo-slate hover:text-bo-ink" @click="step = 'payment'">
                     <BoIcon name="chevronLeft" :size="16" />
@@ -250,7 +262,8 @@ function toCustomer() {
     });
 }
 
-function confirm() {
+function confirm(skipCustomer = false) {
+    form.transform((data) => (skipCustomer ? { acepto: data.acepto, token: data.token, omitir_cliente: true } : data));
     form.post(route("boxoffice.tickets.checkout.confirm", props.event.id), {
         preserveScroll: true,
         preserveState: true,

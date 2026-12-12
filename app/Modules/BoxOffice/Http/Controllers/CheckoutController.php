@@ -34,6 +34,7 @@ use App\Modules\Orders\Models\EventosCompras;
 use App\Modules\Users\Models\Usuarios;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Str;
@@ -177,13 +178,20 @@ class CheckoutController extends Controller
             return redirect()->route('boxoffice.cash.open')->with('error', 'Abre tu caja para vender boletos.');
         }
 
+        if ($request->skipsCustomer() && ! $this->isToday($state->functionId)) {
+            throw ValidationException::withMessages(['telefono' => 'Solo se pueden omitir los datos del cliente en funciones de hoy.']);
+        }
+
         try {
             $purchaseId = $guard->once(
                 "{$request->user()->pk_usuario}:sale:{$evento}:{$request->validated('token')}",
                 fn () => DB::transaction(function () use ($purchases, $customers, $registers, $register, $state, $event, $request) {
                     $purchase = $purchases->purchase($state, $event, $request->user());
                     $registers->attach($register, $purchase);
-                    $customers->assign($purchase, $request->customer());
+
+                    if (! $request->skipsCustomer()) {
+                        $customers->assign($purchase, $request->customer());
+                    }
 
                     return $purchase->pk_evento_compra;
                 }),
@@ -253,6 +261,18 @@ class CheckoutController extends Controller
         ] : null;
     }
 
+    /**
+     * En funciones de hoy (hora de la taquilla) la venta puede quedar a nombre
+     * del vendedor sin capturar los datos del cliente.
+     */
+    private function isToday(int $functionId): bool
+    {
+        $date = EventoFuncionVista::query()->whereKey($functionId)->value('fecha');
+        $timezone = config('boxoffice.timezone', 'America/Mexico_City');
+
+        return $date !== null && Carbon::parse($date, $timezone)->isSameDay(Carbon::now($timezone));
+    }
+
     private function paymentSummary(EventoVista $event, CheckoutState $state): array
     {
         $function = EventoFuncionVista::query()->findOrFail($state->functionId);
@@ -260,6 +280,7 @@ class CheckoutController extends Controller
 
         return [
             'function' => ['date' => $function->fecha_natural, 'time' => $function->hora_natural],
+            'canSkipCustomer' => $this->isToday($state->functionId),
             'paymentType' => ['value' => $state->paymentType->value, 'label' => $state->paymentType->label()],
             'promotionText' => $state->promotionText,
             'discount' => $state->discount,
