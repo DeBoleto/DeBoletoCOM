@@ -6,6 +6,7 @@ use App\Http\Controllers\SitemapController;
 use App\Modules\Checkout\Tracking\MetaTracker;
 use App\Modules\Events\Models\Eventos;
 use App\Modules\Events\Support\EventPromotions;
+use App\Modules\Events\Support\EventSalesPoints;
 use App\Modules\Events\Support\RaceRoutes;
 use App\Modules\Events\Support\SaleOpening;
 use App\Support\Seo\SchemaOrg;
@@ -435,6 +436,8 @@ Route::get('/evento/{slug}', function ($slug) use ($getData, $imageUrl) {
             ? config('app.convocatorias_url').'/'.rawurlencode($convocatoria)
             : null,
         'sponsors' => $sponsors,
+        // Puntos de venta físicos del evento (puntos_ventas).
+        'salesPoints' => EventSalesPoints::for($currentEventId),
         // Carreras: ruta de cada distancia (eventos_rutas), la capturan deboletoadmin y el organizador.
         'raceRoutes' => RaceRoutes::for($currentEventId),
         'nearbyEvents' => $nearbyEvents,

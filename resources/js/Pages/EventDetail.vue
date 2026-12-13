@@ -465,6 +465,46 @@
                                     </a>
                                 </div>
                             </section>
+
+                            <section
+                                v-if="salesPoints.length"
+                                class="sales-points-section"
+                                aria-labelledby="sales-points-title"
+                            >
+                                <h2 id="sales-points-title" class="block-title">
+                                    <svg
+                                        width="22"
+                                        height="22"
+                                        viewBox="0 0 24 24"
+                                        fill="none"
+                                        stroke="currentColor"
+                                        stroke-width="2"
+                                        stroke-linecap="round"
+                                        stroke-linejoin="round"
+                                        aria-hidden="true"
+                                    >
+                                        <path d="M3 9l1.5-5h15L21 9" />
+                                        <path d="M4 9v11h16V9" />
+                                        <path d="M3 9h18" />
+                                        <path d="M9 20v-6h6v6" />
+                                    </svg>
+                                    Puntos de venta
+                                </h2>
+                                <ul class="sales-points">
+                                    <li
+                                        v-for="(point, index) in salesPoints"
+                                        :key="index"
+                                        class="sales-point"
+                                    >
+                                        <h3 class="sales-point-name">{{ point.name }}</h3>
+                                        <p v-if="point.address" class="sales-point-address">{{ point.address }}</p>
+                                        <p v-if="point.hours" class="sales-point-hours">
+                                            <span>Horario de atención</span>
+                                            {{ point.hours }}
+                                        </p>
+                                    </li>
+                                </ul>
+                            </section>
                         </div>
 
                         <aside class="sidebar">
@@ -673,6 +713,7 @@ const props = defineProps({
     // { label: "Martes 10 de junio a las 10:00 AM", secondsLeft }.
     saleOpening: { type: Object, default: null },
     sponsors: { type: Array, default: () => [] },
+    salesPoints: { type: Array, default: () => [] },
     // Carreras: ruta de cada distancia ({ name, laps, distance, path, points }).
     raceRoutes: { type: Array, default: () => [] },
     nearbyEvents: { type: Array, default: () => [] },
@@ -1630,6 +1671,47 @@ main {
 
 .sponsors-title {
     margin-bottom: var(--space-5);
+}
+
+.sales-points {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 240px), 1fr));
+    gap: var(--space-3);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.sales-point {
+    padding: var(--space-4);
+    border-radius: var(--radius-sm);
+    background: var(--color-surface-2);
+    border-left: 3px solid var(--color-brand);
+}
+
+.sales-point-name {
+    font-size: var(--text-base);
+    font-weight: 700;
+    color: var(--color-text-primary);
+}
+
+.sales-point-address {
+    margin-top: var(--space-1);
+    font-size: var(--text-sm);
+    color: var(--color-text-secondary);
+    white-space: pre-line;
+}
+
+.sales-point-hours {
+    margin-top: var(--space-3);
+    font-size: var(--text-sm);
+    color: var(--color-text-primary);
+}
+
+.sales-point-hours span {
+    display: block;
+    font-size: var(--text-xs);
+    color: var(--color-text-secondary);
 }
 
 .sponsor-wrapper {
