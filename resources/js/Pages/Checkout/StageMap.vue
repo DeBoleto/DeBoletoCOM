@@ -63,7 +63,7 @@
                                 </template>
                             </nav>
                             <p v-if="activeSection" class="map-price">
-                                <strong>{{ money(activeInfo?.price ?? sectionPrice(activeSection)) }}</strong> por boleto
+                                <strong>{{ money(activeInfo?.price ?? sectionPrice(activeSection)) }}</strong> por boleto{{ pricesIncludeFees ? " con cargo por servicio" : "" }}
                             </p>
                             <p v-else class="map-hint" :class="{ 'is-direct': directPick }">
                                 {{ directPick ? "Toca un asiento para elegirlo" : "Toca dos veces el mapa para acercar y elegir asientos" }}
@@ -291,6 +291,7 @@ const props = defineProps({
     function: { type: Object, default: null },
     stage: { type: Object, default: null },
     limits: { type: Object, required: true },
+    pricesIncludeFees: { type: Boolean, default: false },
     parking: { type: Object, default: null },
     cart: { type: Object, default: null },
     promotions: { type: Object, default: null },

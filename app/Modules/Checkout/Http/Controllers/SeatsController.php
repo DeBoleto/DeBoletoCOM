@@ -66,6 +66,7 @@ class SeatsController extends Controller
                 'maxTickets' => $this->catalog->maxTickets($event->pk_evento),
                 'holdMinutes' => (int) config('checkout.hold_minutes'),
             ],
+            'pricesIncludeFees' => $this->catalog->pricesIncludeFees($event->pk_evento),
         ];
 
         if ($function === null) {

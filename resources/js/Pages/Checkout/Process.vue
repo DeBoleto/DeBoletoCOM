@@ -67,7 +67,7 @@
                                 </template>
                             </nav>
                             <p v-if="activeInfo" class="map-price">
-                                <strong>{{ money(activeInfo.price) }}</strong> por boleto
+                                <strong>{{ money(activeInfo.price) }}</strong> por boleto{{ pricesIncludeFees ? " con cargo por servicio" : "" }}
                             </p>
                             <p v-else-if="!activeSection" class="map-hint">Toca una zona para ver sus lugares</p>
                         </div>
@@ -363,6 +363,7 @@ const props = defineProps({
     stage: { type: Object, default: null },
     localities: { type: Array, default: () => [] },
     limits: { type: Object, required: true },
+    pricesIncludeFees: { type: Boolean, default: false },
     parking: { type: Object, default: null },
     cart: { type: Object, default: null },
     race: { type: Object, default: null },

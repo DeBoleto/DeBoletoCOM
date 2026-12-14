@@ -51,6 +51,7 @@ trait LegacyCheckoutSchema
                 $table->boolean('sin_estructura')->default(0);
                 $table->integer('bono')->default(0);
                 $table->integer('msi')->default(0);
+                $table->boolean('precio_con_comision')->default(0);
                 $table->integer('defender')->default(0);
                 $table->integer('estacionamiento')->default(0);
                 $table->float('estacionamiento_precio')->default(0);
