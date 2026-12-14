@@ -35,13 +35,18 @@ class StageView
             $locality->pk_evento_localidad => $this->catalog->promotion($event, $locality),
         ]);
 
-        $stage['sections'] = array_map(function (array $section) use ($prices, $promotions) {
+        $byId = $localities->keyBy('pk_evento_localidad');
+
+        $stage['sections'] = array_map(function (array $section) use ($event, $prices, $promotions, $byId) {
             $price = $prices->get((int) $section['localityId']);
+            $original = isset($section['price']['originalPrice']) && $price !== null
+                ? $this->catalog->displayPrice($event, $byId->get((int) $section['localityId']), (float) $section['price']['originalPrice'])
+                : $price;
             $section['available'] = $price !== null;
             $section['promotion'] = $promotions->get((int) $section['localityId']);
             $section['price'] = $price === null ? null : [
-                'originalPrice' => $section['price']['originalPrice'] ?? $price,
-                'discountPrice' => $price < ($section['price']['originalPrice'] ?? $price) ? $price : null,
+                'originalPrice' => $original,
+                'discountPrice' => $price < $original ? $price : null,
             ];
 
             return $section;

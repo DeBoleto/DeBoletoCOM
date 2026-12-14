@@ -237,6 +237,16 @@ class TicketPricing
     }
 
     /**
+     * Cargo por servicio de DeBoleto de un boleto a ese precio (sin cargo bancario).
+     */
+    public function serviceFee(EventoVista $event, EventosLocalidades $locality, float $price, ?EventosLocalidadesEspeciales $special = null): float
+    {
+        [$type, $base, $tenPercent] = $this->serviceFeeRule($event, $locality, $special);
+
+        return $this->commissions->calculate($type, $price, $base, 0.0, false, $tenPercent)['service'];
+    }
+
+    /**
      * Promoción "N+1 x N" vigente para la localidad (0 = sin promoción).
      */
     public function promotionFor(EventoVista $event, EventosLocalidades $locality): int
@@ -357,19 +367,21 @@ class TicketPricing
         ?EventosLocalidadesEspeciales $special,
         bool $card,
     ): array {
-        $tenPercent = CommissionCalculator::tenPercentServiceFee($event->pk_evento, $event->pk_evento_categoria);
+        [$type, $base, $tenPercent] = $this->serviceFeeRule($event, $locality, $special);
 
+        return $this->commissions->calculate($type, $price, $base, $payment->comision_porcentaje, $card, $tenPercent);
+    }
+
+    /**
+     * @return array{0: ?CommissionType, 1: float, 2: bool}
+     */
+    private function serviceFeeRule(EventoVista $event, EventosLocalidades $locality, ?EventosLocalidadesEspeciales $special): array
+    {
+        $tenPercent = CommissionCalculator::tenPercentServiceFee($event->pk_evento, $event->pk_evento_categoria);
         $type = CommissionType::tryFrom((int) $event->pk_evento_comision_tipo);
         $useSpecialFee = $special && $type === CommissionType::Fixed && ! $tenPercent;
 
-        return $this->commissions->calculate(
-            $type,
-            $price,
-            $useSpecialFee ? $special->comisionWeb : $locality->comisionWeb,
-            $payment->comision_porcentaje,
-            $card,
-            $tenPercent,
-        );
+        return [$type, (float) ($useSpecialFee ? $special->comisionWeb : $locality->comisionWeb), $tenPercent];
     }
 
     /**

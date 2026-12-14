@@ -11,6 +11,7 @@ use App\Modules\Events\Models\EventosLocalidadesPromos;
 use App\Modules\Events\Models\Views\EventoFuncionVista;
 use App\Modules\Events\Models\Views\EventoVista;
 use App\Modules\Events\Support\SaleOpening;
+use App\Modules\Events\Support\TicketPackage;
 use App\Modules\Orders\Enums\PaymentType;
 use App\Modules\Tickets\Models\EventoEstacionamientoBoleto;
 use Illuminate\Database\Eloquent\Collection;
@@ -26,6 +27,9 @@ class WebCatalog
         private readonly SaleCatalog $catalog,
         private readonly TicketPricing $pricing,
     ) {}
+
+    /** @var array<int, bool> */
+    private array $feesIncluded = [];
 
     public function eventBySlug(string $slug): EventoVista
     {
@@ -140,7 +144,26 @@ class WebCatalog
 
     public function listPrice(EventoVista $event, EventosLocalidades $locality): float
     {
-        return round($this->pricing->listPrice($event, $locality), 2);
+        return $this->displayPrice($event, $locality, $this->pricing->listPrice($event, $locality));
+    }
+
+    /**
+     * El mapa muestra los precios con el cargo por servicio de DeBoleto
+     * (eventos.precio_con_comision); por defecto, solo el precio del boleto.
+     */
+    public function pricesIncludeFees(int $eventId): bool
+    {
+        return $this->feesIncluded[$eventId] ??= (int) Eventos::query()->whereKey($eventId)->value('precio_con_comision') === 1;
+    }
+
+    /**
+     * Precio que se muestra en el mapa. Solo es informativo: el cobro lo calcula TicketPricing.
+     */
+    public function displayPrice(EventoVista $event, EventosLocalidades $locality, float $price, ?EventosLocalidadesEspeciales $special = null): float
+    {
+        $fee = $this->pricesIncludeFees($event->pk_evento) ? $this->pricing->serviceFee($event, $locality, $price, $special) : 0.0;
+
+        return round($price + $fee, 2);
     }
 
     /**
@@ -168,7 +191,15 @@ class WebCatalog
      */
     public function package(EventoVista $event, EventosLocalidades $locality): ?array
     {
-        return $this->pricing->package($event, $locality, PaymentType::Web)?->toArray();
+        $package = $this->pricing->package($event, $locality, PaymentType::Web);
+
+        if ($package === null || ! $this->pricesIncludeFees($event->pk_evento)) {
+            return $package?->toArray();
+        }
+
+        $fee = $this->pricing->serviceFee($event, $locality, $package->total / $package->tickets) * $package->tickets;
+
+        return (new TicketPackage($package->id, $package->tickets, round($package->total + $fee, 2)))->toArray();
     }
 
     /**
@@ -186,7 +217,7 @@ class WebCatalog
             ->map(fn (EventosLocalidadesEspeciales $special) => [
                 'id' => $special->pk_evento_localidad_especiales,
                 'name' => $special->evento_localidad,
-                'price' => (float) $special->precio,
+                'price' => $this->displayPrice($event, $locality, (float) $special->precio, $special),
             ])
             ->values()
             ->all();

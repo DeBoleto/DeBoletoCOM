@@ -251,6 +251,40 @@ class WebCheckoutTest extends TestCase
             ->assertInertia(fn (Assert $page) => $page->component('Checkout/Payment')->where('whatsappAvailable', false));
     }
 
+    public function test_map_shows_ticket_prices_without_fees_by_default(): void
+    {
+        $this->get('/checkoutprocess/concierto-de-prueba')
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('pricesIncludeFees', false)
+                ->where('stage.sections.0.price.originalPrice', 500));
+
+        $this->getJson('/compra/10/funciones/20/secciones/pref')->assertJsonPath('price', 500);
+    }
+
+    public function test_map_can_show_prices_with_the_deboleto_fee_without_changing_the_charge(): void
+    {
+        DB::table('eventos')->update(['precio_con_comision' => 1]);
+
+        $this->get('/checkoutprocess/concierto-de-prueba')
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('pricesIncludeFees', true)
+                ->where('stage.sections.0.price.originalPrice', 540));
+        $this->get('/eventos/mapa/10?function=20')
+            ->assertInertia(fn (Assert $page) => $page->where('pricesIncludeFees', true)->where('stage.sections.0.price.originalPrice', 540));
+        $this->getJson('/compra/10/funciones/20/secciones/pref')->assertJsonPath('price', 540);
+
+        DB::table('view_eventos')->update(['pk_evento_comision_tipo' => 1]);
+        DB::table('eventos_localidades')->where('pk_evento_localidad', 30)->update(['comisionWeb' => 10]);
+        $this->getJson('/compra/10/funciones/20/secciones/pref')->assertJsonPath('price', 550);
+
+        DB::table('view_eventos')->update(['pk_evento_comision_tipo' => 2]);
+        DB::table('eventos_localidades')->where('pk_evento_localidad', 30)->update(['comisionWeb' => 40]);
+        $this->actingAs($this->createCustomer(), 'customer')->post('/compra/10/seleccion', $this->selection());
+        $this->post('/compra/10/pago', $this->cardPayment(), ['X-Inertia' => 'true'])->assertStatus(409);
+
+        $this->assertSame(1135.91, $this->gateway->requests[0]->amount);
+    }
+
     public function test_seats_held_by_another_session_cannot_be_taken(): void
     {
         $this->seatLocks->hold(20, 'Preferente', ['A1'], 'otra-sesion', 10, (int) (microtime(true) * 1000) + 60000);
