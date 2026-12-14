@@ -17,6 +17,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Schema;
 use Inertia\Testing\AssertableInertia as Assert;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\Support\FakePaymentGateway;
 use Tests\Support\LegacyCheckoutSchema;
 use Tests\TestCase;
@@ -332,6 +333,34 @@ class WebCheckoutTest extends TestCase
 
         $this->get('/compra/'.$purchase->codigo)
             ->assertInertia(fn (Assert $page) => $page->component('Checkout/Complete')->where('order.status', 'paid')->missing('order.downloadUrl'));
+    }
+
+    #[DataProvider('takenSeatStatuses')]
+    public function test_seats_taken_meanwhile_are_not_charged(TicketStatus $status, string $method): void
+    {
+        $this->actingAs($this->createCustomer(), 'customer')->post('/compra/10/seleccion', $this->selection());
+
+        DB::table('eventos_funciones_boletos')->insert([
+            'pk_evento' => 10, 'pk_evento_funcion' => 20, 'pk_evento_localidad' => 30,
+            'pk_evento_funcion_boleto_status' => $status->value, 'asiento' => 'A2',
+        ]);
+
+        $payment = $method === 'card' ? $this->cardPayment() : ['metodo' => 'transfer', 'acepto' => true];
+
+        $this->post('/compra/10/pago', $payment)->assertSessionHas('error');
+
+        $this->assertSame([], $this->gateway->requests);
+        $this->assertSame(0, EventosCompras::query()->count());
+        $this->assertSame(1, EventosFuncionesBoletos::query()->count());
+    }
+
+    public static function takenSeatStatuses(): array
+    {
+        return [
+            'vendido, tarjeta' => [TicketStatus::Issued, 'card'],
+            'vendido, transferencia' => [TicketStatus::Issued, 'transfer'],
+            'en otra compra pendiente, tarjeta' => [TicketStatus::Pending, 'card'],
+        ];
     }
 
     public function test_declined_payment_releases_the_seats(): void
