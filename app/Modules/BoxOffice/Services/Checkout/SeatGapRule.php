@@ -14,6 +14,8 @@ use Illuminate\Validation\ValidationException;
  */
 class SeatGapRule
 {
+    private const AISLE_FACTOR = 1.6;
+
     public function __construct(private readonly SaleCatalog $catalog) {}
 
     /**
@@ -38,7 +40,8 @@ class SeatGapRule
             + array_flip(array_map('strval', $alsoTaken));
 
         foreach (self::lines($resolved['section']['rows']) as $line) {
-            $byPosition = collect($line['seats'])->keyBy($line['axis']);
+            $seats = $line['seats'];
+            $touching = self::neighbourTest($seats);
             $state = fn (?array $seat) => match (true) {
                 $seat === null || ! ($seat['selectable'] ?? true) => 'edge',
                 isset($chosen[(string) $seat['id']]) => 'chosen',
@@ -46,13 +49,17 @@ class SeatGapRule
                 default => 'open',
             };
 
-            foreach ($line['seats'] as $seat) {
+            foreach ($seats as $i => $seat) {
                 if ($state($seat) !== 'open') {
                     continue;
                 }
 
-                $position = $seat[$line['axis']];
-                $sides = [$state($byPosition->get($position - 1)), $state($byPosition->get($position + 1))];
+                $left = $seats[$i - 1] ?? null;
+                $right = $seats[$i + 1] ?? null;
+                $sides = [
+                    $state($left !== null && $touching($left, $seat) ? $left : null),
+                    $state($right !== null && $touching($seat, $right) ? $right : null),
+                ];
 
                 if (! in_array('chosen', $sides, true) || in_array('open', $sides, true)) {
                     continue;
@@ -70,10 +77,10 @@ class SeatGapRule
     }
 
     /**
-     * Filas a revisar: solo las horizontales, por su columna (x). Las verticales
-     * y las sillas de una mesa no aplican.
+     * Filas a revisar: solo las horizontales, ordenadas por su columna (x). Las
+     * verticales y las sillas de una mesa no aplican.
      *
-     * @return list<array{fila: string, axis: 'x', seats: list<array>}>
+     * @return list<array{fila: string, seats: list<array>}>
      */
     public static function lines(array $rows): array
     {
@@ -84,9 +91,41 @@ class SeatGapRule
                 continue;
             }
 
-            $lines[] = ['fila' => (string) $row['fila'], 'axis' => 'x', 'seats' => $row['seats']];
+            $seats = array_values($row['seats']);
+            usort($seats, fn (array $a, array $b) => [$a['x'], $a['px'] ?? 0] <=> [$b['x'], $b['px'] ?? 0]);
+
+            $lines[] = ['fila' => (string) $row['fila'], 'seats' => $seats];
         }
 
         return $lines;
+    }
+
+    /**
+     * Si dos asientos seguidos de la fila están pegados. Las filas curvas o en V
+     * traen su posición exacta (px/py) y sus celdas pueden saltarse una columna:
+     * ahí solo es pasillo una separación mucho mayor que la normal de la fila.
+     * Igual que `seatGap.js` en el navegador.
+     */
+    private static function neighbourTest(array $seats): \Closure
+    {
+        $placed = count($seats) > 1 && collect($seats)->every(
+            fn (array $seat) => is_numeric($seat['px'] ?? null) && is_numeric($seat['py'] ?? null),
+        );
+
+        if (! $placed) {
+            return fn (array $a, array $b) => $b['x'] - $a['x'] === 1;
+        }
+
+        $distance = fn (array $a, array $b) => hypot($b['px'] - $a['px'], $b['py'] - $a['py']);
+        $steps = [];
+
+        for ($i = 1; $i < count($seats); $i++) {
+            $steps[] = $distance($seats[$i - 1], $seats[$i]);
+        }
+
+        sort($steps);
+        $usual = $steps[intdiv(count($steps) - 1, 2)];
+
+        return fn (array $a, array $b) => $distance($a, $b) <= $usual * self::AISLE_FACTOR;
     }
 }
