@@ -39,7 +39,7 @@
                             </div>
                             <div class="pass-when-wide">
                                 <dt>Lugar</dt>
-                                <dd>{{ [event.venue, event.city].filter(Boolean).join(", ") || "—" }}</dd>
+                                <dd>{{ event.place || [event.venue, event.city].filter(Boolean).join(", ") || "—" }}</dd>
                             </div>
                         </dl>
 

@@ -41,7 +41,7 @@
                 <tr>
                     <td>
                         <h1>{{ $evento->evento }}</h1>
-                        <p class="muted" style="margin: 0">{{ $evento->escenario }}, {{ $evento->ciudad }}</p>
+                        <p class="muted" style="margin: 0">{{ $evento->direccionEvento() ?? $evento->escenario.', '.$evento->ciudad }}</p>
 
                         <table class="facts">
                             <tr>
