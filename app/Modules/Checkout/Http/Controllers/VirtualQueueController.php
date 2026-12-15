@@ -36,7 +36,7 @@ class VirtualQueueController extends Controller
 
         return Inertia::render('Checkout/Queue', [
             'event' => ['id' => $evento, 'name' => $settings['name']],
-            'turn' => $this->turn($pass['ahead'], $settings['rate']),
+            'turn' => $this->turn($pass, $settings['rate']),
             'pollSeconds' => (int) config('checkout.virtual_queue.poll_seconds', 10),
             'limits' => [
                 'accessMinutes' => (int) config('checkout.virtual_queue.access_minutes', 15),
@@ -56,16 +56,22 @@ class VirtualQueueController extends Controller
             return $pass === null ? $response : $response->withCookie(EnterVirtualQueue::cookie($evento, $pass['token']));
         }
 
-        return response()->json(['status' => 'waiting'] + $this->turn($pass['ahead'], $settings['rate']))
+        return response()->json(['status' => 'waiting'] + $this->turn($pass, $settings['rate']))
             ->withCookie(EnterVirtualQueue::cookie($evento, $pass['token']));
     }
 
     /**
-     * @return array{ahead: int, minutes: int}
+     * @param  array{ahead: int, number: int, serving: int}  $pass
+     * @return array{ahead: int, minutes: int, number: int, serving: int}
      */
-    private function turn(int $ahead, int $rate): array
+    private function turn(array $pass, int $rate): array
     {
-        return ['ahead' => $ahead, 'minutes' => max(1, (int) ceil(($ahead + 1) / max(1, $rate)))];
+        return [
+            'ahead' => $pass['ahead'],
+            'minutes' => max(1, (int) ceil(($pass['ahead'] + 1) / max(1, $rate))),
+            'number' => $pass['number'],
+            'serving' => $pass['serving'],
+        ];
     }
 
     /**

@@ -22,6 +22,12 @@ class InMemoryVirtualQueue implements VirtualQueue
     /** @var array<int, array<string, int>> */
     private array $active = [];
 
+    /** @var array<int, array<string, int>> */
+    private array $numbers = [];
+
+    /** @var array<int, int> */
+    private array $sequence = [];
+
     public function settings(int $eventId): ?array
     {
         return $this->events[$eventId] ?? null;
@@ -50,7 +56,7 @@ class InMemoryVirtualQueue implements VirtualQueue
 
     public function disable(int $eventId): void
     {
-        unset($this->events[$eventId], $this->waiting[$eventId], $this->seen[$eventId], $this->active[$eventId]);
+        unset($this->events[$eventId], $this->waiting[$eventId], $this->seen[$eventId], $this->active[$eventId], $this->numbers[$eventId], $this->sequence[$eventId]);
     }
 
     public function enter(int $eventId, ?string $token): array
@@ -60,7 +66,7 @@ class InMemoryVirtualQueue implements VirtualQueue
 
         if ($token !== null && $token !== '') {
             if (($this->active[$eventId][$token] ?? 0) > $now) {
-                return ['status' => 'active', 'token' => $token, 'ahead' => 0];
+                return ['status' => 'active', 'token' => $token, 'ahead' => 0, 'number' => 0, 'serving' => 0];
             }
 
             $rank = array_search($token, $waiting, true);
@@ -68,15 +74,16 @@ class InMemoryVirtualQueue implements VirtualQueue
             if ($rank !== false) {
                 $this->seen[$eventId][$token] = $now;
 
-                return ['status' => 'waiting', 'token' => $token, 'ahead' => $rank];
+                return ['status' => 'waiting', 'token' => $token, 'ahead' => $rank, 'number' => $this->numbers[$eventId][$token], 'serving' => $this->serving($eventId)];
             }
         }
 
         $token = Str::random(40);
         $this->waiting[$eventId][] = $token;
         $this->seen[$eventId][$token] = $now;
+        $this->numbers[$eventId][$token] = $this->sequence[$eventId] = ($this->sequence[$eventId] ?? 0) + 1;
 
-        return ['status' => 'waiting', 'token' => $token, 'ahead' => count($this->waiting[$eventId]) - 1];
+        return ['status' => 'waiting', 'token' => $token, 'ahead' => count($this->waiting[$eventId]) - 1, 'number' => $this->numbers[$eventId][$token], 'serving' => $this->serving($eventId)];
     }
 
     public function release(int $eventId, int $amount): array
@@ -111,6 +118,13 @@ class InMemoryVirtualQueue implements VirtualQueue
             'waiting' => count($this->waiting[$eventId] ?? []),
             'active' => count(array_filter($this->active[$eventId] ?? [], fn (int $expires) => $expires > $now)),
         ];
+    }
+
+    private function serving(int $eventId): int
+    {
+        $first = $this->waiting[$eventId][0] ?? null;
+
+        return $first === null ? 0 : $this->numbers[$eventId][$first];
     }
 
     private function now(): int

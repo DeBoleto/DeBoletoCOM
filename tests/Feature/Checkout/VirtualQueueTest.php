@@ -52,7 +52,9 @@ class VirtualQueueTest extends TestCase
                 ->component('Checkout/Queue', false)
                 ->where('event.name', 'Concierto de prueba')
                 ->where('turn.ahead', 1)
-                ->where('turn.minutes', 1));
+                ->where('turn.minutes', 1)
+                ->where('turn.number', 2)
+                ->where('turn.serving', 1));
     }
 
     public function test_seat_calls_without_a_pass_answer_429(): void
@@ -73,7 +75,7 @@ class VirtualQueueTest extends TestCase
 
         $this->withCredentials()->withCookie('vq_10', $token)->getJson('/compra/fila/10/estado')
             ->assertOk()
-            ->assertJson(['status' => 'waiting', 'ahead' => 0]);
+            ->assertJson(['status' => 'waiting', 'ahead' => 0, 'number' => 1, 'serving' => 1]);
 
         $this->artisan('virtual-queue:release')->assertSuccessful();
 
