@@ -24,21 +24,26 @@ class RedisVirtualQueue implements VirtualQueue
     private const ENTER = <<<'LUA'
 local now = tonumber(ARGV[1])
 local token = ARGV[2]
+local function front()
+    local first = redis.call('ZRANGE', KEYS[1], 0, 0, 'WITHSCORES')
+    return tonumber(first[2])
+end
 if token ~= '' then
     local expires = redis.call('ZSCORE', KEYS[3], token)
     if expires and tonumber(expires) > now then
-        return {'active', token, 0}
+        return {'active', token, 0, 0, 0}
     end
     local rank = redis.call('ZRANK', KEYS[1], token)
     if rank then
         redis.call('ZADD', KEYS[2], now, token)
-        return {'waiting', token, rank}
+        return {'waiting', token, rank, tonumber(redis.call('ZSCORE', KEYS[1], token)), front()}
     end
 end
 token = ARGV[3]
-redis.call('ZADD', KEYS[1], redis.call('INCR', KEYS[4]), token)
+local number = redis.call('INCR', KEYS[4])
+redis.call('ZADD', KEYS[1], number, token)
 redis.call('ZADD', KEYS[2], now, token)
-return {'waiting', token, redis.call('ZCARD', KEYS[1]) - 1}
+return {'waiting', token, redis.call('ZCARD', KEYS[1]) - 1, number, front()}
 LUA;
 
     private const RELEASE = <<<'LUA'
@@ -119,11 +124,11 @@ LUA;
 
     public function enter(int $eventId, ?string $token): array
     {
-        [$status, $token, $ahead] = $this->redis()->eval(
+        [$status, $token, $ahead, $number, $serving] = $this->redis()->eval(
             self::ENTER, 4, ...[...$this->keys($eventId), $this->nowMs(), (string) $token, Str::random(40)],
         );
 
-        return ['status' => $status, 'token' => $token, 'ahead' => (int) $ahead];
+        return ['status' => $status, 'token' => $token, 'ahead' => (int) $ahead, 'number' => (int) $number, 'serving' => (int) $serving];
     }
 
     public function release(int $eventId, int $amount): array

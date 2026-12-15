@@ -32,9 +32,10 @@ interface VirtualQueue
 
     /**
      * Forma al visitante (o consulta su turno si ya trae uno) y marca que
-     * sigue esperando. `ahead` es cuántas personas tiene delante.
+     * sigue esperando. `ahead` es cuántas personas tiene delante, `number`
+     * su número de llegada y `serving` el número que sigue en entrar.
      *
-     * @return array{status: 'active'|'waiting', token: string, ahead: int}
+     * @return array{status: 'active'|'waiting', token: string, ahead: int, number: int, serving: int}
      */
     public function enter(int $eventId, ?string $token): array;
 
