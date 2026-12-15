@@ -17,6 +17,8 @@ class EnterVirtualQueue
 {
     public const COOKIE_MINUTES = 720;
 
+    private const SEAT_PAGES = '#^/(eventos/mapa/\d+|checkoutprocess/[^/]+)/?$#';
+
     public function __construct(private readonly VirtualQueue $queue) {}
 
     public static function cookieName(int $eventId): string
@@ -47,8 +49,8 @@ class EnterVirtualQueue
             return $response;
         }
 
-        if ($request->isMethod('GET') && ! $request->expectsJson()) {
-            $request->session()->put("virtual_queue.{$eventId}", $request->getRequestUri());
+        if (($destination = $this->destination($request)) !== null) {
+            $request->session()->put(self::destinationKey($eventId), $destination);
         }
 
         $url = route('checkout.queue', $eventId);
@@ -57,6 +59,30 @@ class EnterVirtualQueue
             : redirect()->to($url);
 
         return $response->withCookie(self::cookie($eventId, $pass['token']));
+    }
+
+    public static function destinationKey(int $eventId): string
+    {
+        return "virtual_queue.{$eventId}";
+    }
+
+    /**
+     * Página de asientos a la que volver tras la fila: la pedida o, en las
+     * llamadas del mapa (JSON), la página del mapa desde la que se hicieron.
+     */
+    private function destination(Request $request): ?string
+    {
+        if ($request->isMethod('GET') && ! $request->expectsJson()) {
+            return $request->getRequestUri();
+        }
+
+        $referer = parse_url((string) $request->headers->get('referer'));
+
+        if (($referer['host'] ?? null) !== $request->getHost() || ! preg_match(self::SEAT_PAGES, $referer['path'] ?? '')) {
+            return null;
+        }
+
+        return $referer['path'].(isset($referer['query']) ? '?'.$referer['query'] : '');
     }
 
     private function eventId(Request $request): ?int

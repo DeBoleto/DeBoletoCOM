@@ -24,13 +24,13 @@ class VirtualQueueController extends Controller
         $settings = $this->queue->settings($evento);
 
         if ($settings === null) {
-            return redirect()->to($this->destination($request, $evento, null));
+            return redirect()->to($this->destination($request, $evento));
         }
 
         $pass = $this->queue->enter($evento, $request->cookie(EnterVirtualQueue::cookieName($evento)));
 
         if ($pass['status'] === 'active') {
-            return redirect()->to($this->destination($request, $evento, $settings))
+            return redirect()->to($this->destination($request, $evento))
                 ->withCookie(EnterVirtualQueue::cookie($evento, $pass['token']));
         }
 
@@ -51,7 +51,7 @@ class VirtualQueueController extends Controller
         $pass = $settings === null ? null : $this->queue->enter($evento, $request->cookie(EnterVirtualQueue::cookieName($evento)));
 
         if ($pass === null || $pass['status'] === 'active') {
-            $response = response()->json(['status' => 'active', 'redirect' => $this->destination($request, $evento, $settings)]);
+            $response = response()->json(['status' => 'active', 'redirect' => $this->destination($request, $evento)]);
 
             return $pass === null ? $response : $response->withCookie(EnterVirtualQueue::cookie($evento, $pass['token']));
         }
@@ -75,18 +75,18 @@ class VirtualQueueController extends Controller
     }
 
     /**
-     * @param  array{slug: string}|null  $settings
+     * Página de asientos a la que iba el visitante. No se borra al leerla: si
+     * la redirección falla y vuelve a la sala, regresa al mismo lugar. Sin
+     * ella, el mapa del evento (que manda al proceso por zonas si no hay mapa).
      */
-    private function destination(Request $request, int $evento, ?array $settings): string
+    private function destination(Request $request, int $evento): string
     {
-        $url = $request->session()->pull("virtual_queue.{$evento}");
+        $url = $request->session()->get(EnterVirtualQueue::destinationKey($evento));
 
         if (is_string($url) && str_starts_with($url, '/') && ! str_starts_with($url, '//')) {
             return $url;
         }
 
-        return $settings !== null && $settings['slug'] !== ''
-            ? route('checkout.process', $settings['slug'])
-            : route('checkout.map', $evento);
+        return route('checkout.map', $evento);
     }
 }

@@ -189,7 +189,40 @@ class VirtualQueueTest extends TestCase
         $this->queue->release(10, 1);
 
         $this->withCredentials()->withCookie('vq_10', $token)->getJson('/compra/fila/10/estado')
-            ->assertJson(['status' => 'active', 'redirect' => route('checkout.process', 'concierto-de-prueba')]);
+            ->assertJson(['status' => 'active', 'redirect' => route('checkout.map', 10)]);
+    }
+
+    public function test_seat_calls_from_the_map_return_to_that_map(): void
+    {
+        $this->queue->enable(10, 'concierto-de-prueba', 'Concierto de prueba', 30);
+
+        $token = $this->token($this->getJson('/compra/10/funciones/20/mapa', ['Referer' => url('/eventos/mapa/10?function=20')])->assertStatus(429));
+        $this->queue->release(10, 1);
+
+        $this->withCookie('vq_10', $token)->get('/compra/fila/10')->assertRedirect('/eventos/mapa/10?function=20');
+    }
+
+    public function test_a_failed_redirect_still_returns_to_the_map(): void
+    {
+        $this->queue->enable(10, 'concierto-de-prueba', 'Concierto de prueba', 30);
+
+        $token = $this->token($this->get('/eventos/mapa/10?function=20'));
+        $this->queue->release(10, 1);
+
+        $this->withCredentials()->withCookie('vq_10', $token)->getJson('/compra/fila/10/estado')
+            ->assertJson(['status' => 'active', 'redirect' => '/eventos/mapa/10?function=20']);
+        $this->withCookie('vq_10', $token)->get('/compra/fila/10')->assertRedirect('/eventos/mapa/10?function=20');
+        $this->withCredentials()->withCookie('vq_10', $token)->getJson('/compra/fila/10/estado')
+            ->assertJson(['status' => 'active', 'redirect' => '/eventos/mapa/10?function=20']);
+    }
+
+    public function test_without_a_saved_page_the_queue_leads_to_the_event_map(): void
+    {
+        $this->queue->enable(10, 'concierto-de-prueba', 'Concierto de prueba', 30);
+        $pass = $this->queue->enter(10, null);
+        $this->queue->release(10, 1);
+
+        $this->withCookie('vq_10', $pass['token'])->get('/compra/fila/10')->assertRedirect(route('checkout.map', 10));
     }
 
     private function token(TestResponse $response): ?string
