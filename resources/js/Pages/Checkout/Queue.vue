@@ -53,7 +53,7 @@
 
                 <ul class="queue-notes">
                     <li>Deja esta pestaña abierta: cuando sea tu turno pasas solo a elegir tus boletos.</li>
-                    <li>Recargar la página no te quita tu lugar. Si cierras la pestaña por más de {{ limits.abandonMinutes }} minutos, lo pierdes.</li>
+                    <li>Si cierras la pestaña por más de {{ limits.abandonMinutes }} minutos, pierdes tu lugar.</li>
                     <li>Una vez dentro tienes {{ limits.accessMinutes }} minutos para apartar tus asientos.</li>
                 </ul>
 
