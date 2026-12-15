@@ -6,7 +6,7 @@
 
         <main id="main-content" class="container queue-page">
             <section class="queue-main">
-                <h1>Ya tienes tu lugar en la fila</h1>
+                <h1>Estás en FILA VIRTUAL, no actualices tu navegador</h1>
                 <p class="queue-lead">{{ event.name }}</p>
 
                 <article class="turn-ticket" :class="{ 'is-ready': ready }" aria-label="Tu boleto de turno">
