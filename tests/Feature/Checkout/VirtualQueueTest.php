@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Checkout;
 
+use App\Http\Middleware\HandleInertiaRequests;
 use App\Modules\Checkout\Queue\VirtualQueue;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Testing\TestResponse;
@@ -143,6 +144,52 @@ class VirtualQueueTest extends TestCase
 
         $this->get('/compra/fila/10')->assertRedirect(self::PROCESS);
         $this->get(self::PROCESS)->assertOk();
+    }
+
+    public function test_visitors_from_the_full_map_return_to_the_full_map(): void
+    {
+        $this->queue->enable(10, 'concierto-de-prueba', 'Concierto de prueba', 30);
+
+        $token = $this->token($this->get('/eventos/mapa/10?function=20')->assertRedirect('/compra/fila/10'));
+        $this->queue->release(10, 1);
+
+        $this->withCookie('vq_10', $token)->get('/compra/fila/10')->assertRedirect('/eventos/mapa/10?function=20');
+        $this->withCookie('vq_10', $token)->get('/eventos/mapa/10?function=20')->assertOk();
+    }
+
+    public function test_inertia_visits_remember_where_they_were_going(): void
+    {
+        $this->queue->enable(10, 'concierto-de-prueba', 'Concierto de prueba', 30);
+
+        $version = app(HandleInertiaRequests::class)->version(request());
+        $token = $this->token($this->get(self::PROCESS.'?function=20', ['X-Inertia' => 'true', 'X-Inertia-Version' => (string) $version, 'X-Requested-With' => 'XMLHttpRequest'])
+            ->assertRedirect('/compra/fila/10'));
+        $this->queue->release(10, 1);
+
+        $this->withCredentials()->withCookie('vq_10', $token)->getJson('/compra/fila/10/estado')
+            ->assertJson(['status' => 'active', 'redirect' => self::PROCESS.'?function=20']);
+    }
+
+    public function test_turning_the_queue_off_sends_waiting_visitors_where_they_were_going(): void
+    {
+        $this->queue->enable(10, 'concierto-de-prueba', 'Concierto de prueba', 30);
+        $token = $this->token($this->get(self::PROCESS.'?function=20'));
+
+        $this->queue->disable(10);
+
+        $this->withCredentials()->withCookie('vq_10', $token)->getJson('/compra/fila/10/estado')
+            ->assertJson(['status' => 'active', 'redirect' => self::PROCESS.'?function=20']);
+    }
+
+    public function test_seat_calls_never_become_the_destination(): void
+    {
+        $this->queue->enable(10, 'concierto-de-prueba', 'Concierto de prueba', 30);
+
+        $token = $this->token($this->getJson('/compra/10/funciones/20/mapa')->assertStatus(429));
+        $this->queue->release(10, 1);
+
+        $this->withCredentials()->withCookie('vq_10', $token)->getJson('/compra/fila/10/estado')
+            ->assertJson(['status' => 'active', 'redirect' => route('checkout.process', 'concierto-de-prueba')]);
     }
 
     private function token(TestResponse $response): ?string
