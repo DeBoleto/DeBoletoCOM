@@ -88,6 +88,24 @@ class RaceTicketTest extends TestCase
         );
     }
 
+    public function test_the_ticket_shows_the_event_address_instead_of_the_venue(): void
+    {
+        $this->seedSeatMapEvent();
+        $customer = $this->createCustomer();
+        $this->paidPurchase($customer->pk_usuario, 1);
+
+        $this->get(route('ticket.shared', 'RACE1'))->assertOk()->assertInertia(fn (Assert $page) => $page
+            ->where('event.venue', 'Foro')
+            ->where('event.place', null)
+        );
+
+        DB::table('view_eventos')->update(['direccion_evento' => '  Parque La Choca, Villahermosa  ']);
+
+        $this->get(route('ticket.shared', 'RACE1'))->assertOk()->assertInertia(fn (Assert $page) => $page
+            ->where('event.place', 'Parque La Choca, Villahermosa')
+        );
+    }
+
     public function test_profile_ticket_links_open_without_logging_in(): void
     {
         $this->seedSeatMapEvent();

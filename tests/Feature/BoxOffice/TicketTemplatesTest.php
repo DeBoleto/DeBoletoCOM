@@ -52,6 +52,24 @@ class TicketTemplatesTest extends TestCase
         $this->assertStringStartsWith('%PDF', $output);
     }
 
+    public function test_digital_tickets_show_the_event_address_when_it_has_one(): void
+    {
+        $classic = ['logo' => null, 'color' => '#2ba17c', 'patrocinadores' => []];
+
+        $data = $this->ticketData();
+        $this->assertStringContainsString('Teatro Esperanza Iris, Villahermosa', view('boxoffice.pdf.digital-ticket', $data)->render());
+        $this->assertStringContainsString('<span>Teatro Esperanza Iris</span>', view('boxoffice.pdf.digital-ticket-classic', $data + $classic)->render());
+
+        $data['evento']->direccion_evento = 'Parque La Choca, Villahermosa';
+        $modern = view('boxoffice.pdf.digital-ticket', $data)->render();
+        $old = view('boxoffice.pdf.digital-ticket-classic', $data + $classic)->render();
+
+        foreach ([$modern, $old] as $html) {
+            $this->assertStringContainsString('Parque La Choca, Villahermosa', $html);
+            $this->assertStringNotContainsString('Teatro Esperanza Iris', $html);
+        }
+    }
+
     public function test_cash_cut_and_sales_reports_render(): void
     {
         $section = fn (string $title, bool $card) => [

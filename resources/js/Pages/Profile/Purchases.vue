@@ -89,7 +89,7 @@
                                 <p>
                                     <strong>Fecha del evento</strong>
                                     <span>{{ fullDate(purchase.event.iso) || purchase.event.date || "--" }}</span>
-                                    <span v-if="purchase.event.venue" class="ticket-muted">Lugar: {{ purchase.event.venue }}</span>
+                                    <span v-if="purchase.event.place || purchase.event.venue" class="ticket-muted">Lugar: {{ purchase.event.place || purchase.event.venue }}</span>
                                 </p>
                             </div>
 
@@ -213,7 +213,7 @@ function actionLabel(purchase, short = false) {
 }
 
 function place(purchase) {
-    return [purchase.event.venue, purchase.event.city].filter(Boolean).join(", ");
+    return purchase.event.place || [purchase.event.venue, purchase.event.city].filter(Boolean).join(", ");
 }
 
 function zone(purchase) {

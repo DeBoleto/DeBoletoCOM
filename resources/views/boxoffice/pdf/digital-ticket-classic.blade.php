@@ -62,7 +62,7 @@
 
                             <div class="event" style="background: {{ $color }};">
                                 <h1>{{ $evento->evento }}</h1>
-                                <span>{{ $evento->escenario }}</span>
+                                <span>{{ $evento->direccionEvento() ?? $evento->escenario }}</span>
                             </div>
 
                             <table class="when">

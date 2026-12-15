@@ -71,4 +71,15 @@ class EventoVista extends ReadOnlyViewModel
     {
         return (string) ($this->direccion_evento ?: $this->escenario);
     }
+
+    /**
+     * Dirección capturada en el evento (`eventos.direccion`); cuando existe,
+     * los boletos la muestran como lugar en vez del recinto.
+     */
+    public function direccionEvento(): ?string
+    {
+        $address = trim((string) $this->direccion_evento);
+
+        return $address === '' ? null : $address;
+    }
 }

@@ -85,6 +85,8 @@ const props = defineProps({
 const runner = computed(() => props.ticket.runner);
 
 const place = computed(() => {
+    if (props.event.place) return props.event.place;
+
     const where = [props.event.city, props.event.state].filter(Boolean).join(", ");
     return [props.event.venue, where].filter(Boolean).join(" - ");
 });

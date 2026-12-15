@@ -208,7 +208,7 @@ class DigitalTickets
 
         if ($description === '') {
             $when = trim(implode(' ', array_filter([$event['date'] ?? null, isset($event['time']) ? "a las {$event['time']} h" : null])));
-            $where = implode(', ', array_filter([$event['venue'] ?? null, $event['city'] ?? null]));
+            $where = $event['place'] ?? implode(', ', array_filter([$event['venue'] ?? null, $event['city'] ?? null]));
             $description = 'Boleto digital para '.$event['name'].($when !== '' ? ", {$when}" : '').($where !== '' ? " en {$where}" : '').'.';
         }
 
@@ -227,6 +227,7 @@ class DigitalTickets
             'image' => EventImage::url($event->imagen),
             'venue' => $event->escenario,
             'address' => $event->direccionVisible(),
+            'place' => $event->direccionEvento(),
             'city' => $event->ciudad,
             'state' => $event->estado,
             'date' => $function?->fecha_natural,
