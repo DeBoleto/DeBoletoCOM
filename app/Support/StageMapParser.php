@@ -93,6 +93,7 @@ class StageMapParser
                         'seats' => $seats,
                         ...($tableId !== '' ? ['table' => $tableId] : []),
                         ...($rowIcon !== null ? ['icon' => $rowIcon] : []),
+                        ...(self::isCourtesy($row) ? ['courtesy' => true] : []),
                     ];
                 }
             }
@@ -106,6 +107,7 @@ class StageMapParser
                         'x' => (int) $label['x'],
                         'y' => (int) $label['y'],
                         ...self::exactPosition($label),
+                        ...(self::isCourtesy($label) ? ['courtesy' => true] : []),
                     ];
                 }
             }
@@ -178,6 +180,62 @@ class StageMapParser
             'objects' => self::objects($xml),
             'sections' => $sections,
         ];
+    }
+
+    /**
+     * Mapa sin las filas marcadas en el mapeador como solo para cortesías
+     * (row@courtesy="true"), ni sus etiquetas o sillas de mesa. Una sección que
+     * se queda sin filas desaparece. Así lo ven la web y la taquilla; solo el
+     * panel de cortesías ve el mapa completo (SaleCatalog::stage).
+     */
+    public static function withoutCourtesyRows(array $stage): array
+    {
+        $sections = [];
+
+        foreach ($stage['sections'] ?? [] as $section) {
+            $hidden = [];
+            $rows = [];
+
+            foreach ($section['rows'] as $row) {
+                if ($row['courtesy'] ?? false) {
+                    foreach ($row['seats'] as $seat) {
+                        $hidden[(string) $seat['id']] = true;
+                    }
+
+                    continue;
+                }
+
+                $rows[] = $row;
+            }
+
+            if ($hidden === []) {
+                $sections[] = $section;
+
+                continue;
+            }
+
+            if ($rows === [] && $section['capacity'] === null) {
+                continue;
+            }
+
+            $section['rows'] = $rows;
+            $section['labels'] = array_values(array_filter($section['labels'], fn (array $label) => ! ($label['courtesy'] ?? false)));
+            $section['tables'] = array_values(array_filter(array_map(function (array $table) use ($hidden) {
+                $table['seats'] = array_values(array_filter($table['seats'], fn ($seat) => ! isset($hidden[(string) $seat])));
+
+                return $table;
+            }, $section['tables']), fn (array $table) => $table['seats'] !== []));
+            $sections[] = $section;
+        }
+
+        $stage['sections'] = $sections;
+
+        return $stage;
+    }
+
+    private static function isCourtesy(SimpleXMLElement $element): bool
+    {
+        return strtolower(trim((string) ($element['courtesy'] ?? ''))) === 'true';
     }
 
     /**
