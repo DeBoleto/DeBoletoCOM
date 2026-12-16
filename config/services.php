@@ -69,7 +69,7 @@ return [
     ],
 
     'facebook' => [
-        'graph_version' => env('FACEBOOK_GRAPH_VERSION', 'v21.0'),
+        'graph_version' => env('FACEBOOK_GRAPH_VERSION', 'v26.0'),
     ],
 
     'ligamx' => [
