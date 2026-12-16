@@ -209,6 +209,8 @@ footer kbd,.ins kbd,.kbd{background:var(--soft);border:1px solid var(--line);bor
 .marq{fill:rgba(37,99,235,.07);stroke:#2563eb;stroke-dasharray:4 3}
 .drect{fill:rgba(37,99,235,.06);stroke:#2563eb;stroke-width:1.5;stroke-dasharray:5 4}
 .obj{cursor:move}
+.objtxt{fill:transparent;stroke:#94a3b8;stroke-width:1;stroke-dasharray:4 3}
+.objtxt.pv{stroke:none}
 .obj.on{stroke:var(--accent);stroke-width:2}
 .objt{fill:#fff;font-weight:800;letter-spacing:.06em;text-anchor:middle;dominant-baseline:central;pointer-events:none}
 .gsel{fill:none;stroke:var(--accent);stroke-width:2;stroke-dasharray:6 4;pointer-events:none}
@@ -934,8 +936,17 @@ function mount(host, options) {
                 s += '<text class="secname' + (on ? " on" : "") + '" x="' + (b.x1 + 13 / k) + '" y="' + (b.y1 - 5 / k) + '" font-size="' + fs + '">' + esc(sc.name) + '</text>';
             }
         });
-        doc.objects.forEach(function (o) {
+        // Los textos (etiquetas) van al final: quedan encima del escenario y de los demás objetos, como en DeBoletoCOM.
+        doc.objects.filter(function (o) { return o.kind !== "texto"; }).concat(doc.objects.filter(function (o) { return o.kind === "texto"; })).forEach(function (o) {
             var on = sel.kind === "object" && sel.ids.indexOf(o.id) >= 0;
+            if (o.kind === "texto") {
+                // Etiqueta: solo el texto con su color; en el editor, un marco punteado para tomarla.
+                var tt = o.rotation ? ' transform="rotate(' + o.rotation + ' ' + (o.x + o.w / 2) + ' ' + (o.y + o.h / 2) + ')"' : "";
+                s += '<rect class="obj objtxt' + (preview ? " pv" : "") + (on ? " on" : "") + '" x="' + o.x + '" y="' + o.y + '" width="' + o.w + '" height="' + o.h + '" rx="4"' + tt + ' ' + (preview ? "" : 'data-h="obj" data-id="' + o.id + '"') + '/>';
+                s += '<text class="objt" style="fill:' + o.color + '" x="' + (o.x + o.w / 2) + '" y="' + (o.y + o.h / 2) + '"' + tt + ' font-size="' + Math.max(8, Math.min(48, o.h * 0.5, o.w / Math.max(3, String(o.label).length) * 1.25)) + '">' + esc(o.label) + '</text>';
+                if (on) s += '<circle class="gsize" data-h="objsize" data-id="' + o.id + '" cx="' + (o.x + o.w) + '" cy="' + (o.y + o.h) + '" r="' + 6 / k + '"/>';
+                return;
+            }
             if (o.points) {
                 // Forma libre (escenario en T, con pasarela…): se dibuja con sus puntos, como una zona.
                 var lp = labelPoint(o.points), ob = bbox(o.points), room = Math.min(ob.x2 - ob.x1, lp.size * 1.8);

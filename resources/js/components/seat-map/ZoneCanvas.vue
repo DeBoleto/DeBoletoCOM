@@ -9,7 +9,7 @@
                 <v-rect v-if="frame.stageBar && !frame.stageBar.points" :config="stageBarConfig" />
                 <v-line v-if="frame.stageBar?.points" :config="stageShapeConfig" />
                 <v-text v-if="frame.stageBar" :config="stageBarTextConfig" />
-                <template v-for="(object, index) in shownObjects" :key="`object-${index}`">
+                <template v-for="(object, index) in shapeObjects" :key="`object-${index}`">
                     <v-line v-if="object.points" :config="objectShapeConfig(object)" />
                     <v-group v-else :config="objectGroupConfig(object)">
                         <v-ellipse v-if="object.kind !== 'texto' && object.shape === 'ellipse'" :config="objectEllipseConfig(object)" />
@@ -32,6 +32,14 @@
                     :key="`${section.key}-label`"
                     :config="labelConfig(section)"
                 />
+                <!-- Etiquetas (objetos "texto"): encima del escenario, los objetos y las zonas. -->
+                <v-group
+                    v-for="(object, index) in textObjects"
+                    :key="`text-${index}`"
+                    :config="objectGroupConfig(object)"
+                >
+                    <v-text v-if="object.label" :config="objectBoxTextConfig(object)" />
+                </v-group>
                 <template v-for="section in badged" :key="`${section.key}-badge`">
                     <v-circle :config="badgeConfig(section)" />
                     <v-text :config="badgeTextConfig(section)" />
@@ -92,6 +100,8 @@ const shownObjects = computed(() =>
         .filter((object) => object.kind !== "mesa" && object.width > 0 && object.height > 0)
         .map((object) => ({ ...object, points: object.points?.length >= 3 && object.kind !== "texto" ? object.points : null })),
 );
+const shapeObjects = computed(() => shownObjects.value.filter((object) => object.kind !== "texto"));
+const textObjects = computed(() => shownObjects.value.filter((object) => object.kind === "texto"));
 
 const frame = computed(() => {
     if (!drawable.value.length) {
