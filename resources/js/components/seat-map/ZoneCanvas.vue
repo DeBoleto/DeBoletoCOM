@@ -8,7 +8,7 @@
             <v-layer>
                 <v-rect v-if="frame.stageBar && !frame.stageBar.points" :config="stageBarConfig" />
                 <v-line v-if="frame.stageBar?.points" :config="stageShapeConfig" />
-                <v-text v-if="frame.stageBar" :config="stageBarTextConfig" />
+                <v-text v-if="frame.stageBar?.label" :config="stageBarTextConfig" />
                 <template v-for="(object, index) in shapeObjects" :key="`object-${index}`">
                     <v-line v-if="object.points" :config="objectShapeConfig(object)" />
                     <v-group v-else :config="objectGroupConfig(object)">
@@ -139,7 +139,7 @@ const frame = computed(() => {
             y: props.mainStage.y,
             width: props.mainStage.width,
             height: props.mainStage.height,
-            label: props.mainStage.label || "ESCENARIO",
+            label: props.mainStage.label ?? "ESCENARIO",
             points: props.mainStage.points?.length >= 3 ? props.mainStage.points : null,
         };
     } else {

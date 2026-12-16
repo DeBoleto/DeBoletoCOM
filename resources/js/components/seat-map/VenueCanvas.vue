@@ -612,7 +612,8 @@ function addArea(group, area) {
 
 // El escenario viene en px del mapa general, la misma escala que los asientos (1 celda = GRID px).
 function addMainStage(group, bar) {
-    const label = bar.label || "ESCENARIO";
+    // Sin texto si en el mapeador se dejó vacío (label="").
+    const label = bar.label ?? "ESCENARIO";
 
     // Forma libre (escenario en T, con pasarela…): se dibuja con sus puntos y el nombre en su parte más ancha.
     if (bar.points?.length >= 3) {
@@ -630,8 +631,8 @@ function addMainStage(group, bar) {
                 fillLinearGradientStartPoint: { x: bar.x, y: 0 },
                 fillLinearGradientEndPoint: { x: bar.x + bar.width, y: 0 },
             }),
-            new Konva.Text({ x: spot.x - width / 2, y: spot.y - text.fontSize / 2, width, text: label, ...text }),
         );
+        if (label) group.add(new Konva.Text({ x: spot.x - width / 2, y: spot.y - text.fontSize / 2, width, text: label, ...text }));
 
         return;
     }
@@ -640,8 +641,8 @@ function addMainStage(group, bar) {
 
     group.add(
         new Konva.Rect({ x: bar.x, y: bar.y, width: bar.width, height: bar.height, ...stageBarStyle(bar.width, bar.height) }),
-        new Konva.Text({ x: bar.x, y: bar.y + bar.height / 2 - text.fontSize / 2, width: bar.width, text: label, ...text }),
     );
+    if (label) group.add(new Konva.Text({ x: bar.x, y: bar.y + bar.height / 2 - text.fontSize / 2, width: bar.width, text: label, ...text }));
 }
 
 // Objeto del recinto en px del mapa general; gira alrededor de su centro como en el editor.
