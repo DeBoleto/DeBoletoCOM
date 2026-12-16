@@ -32,6 +32,10 @@ class PurchaseMetaConversionTest extends TestCase
 {
     use LegacyCheckoutSchema, RefreshDatabase;
 
+    private const SELECTION = ['funcion' => 20, 'localidad' => 30, 'seccion' => 'pref', 'asientos' => ['A1', 'A2']];
+
+    private const CARD = ['metodo' => 'card', 'token_id' => 'tok123', 'device_session_id' => 'dev-1', 'acepto' => true];
+
     private FakePaymentGateway $gateway;
 
     private Usuarios $customer;
@@ -114,6 +118,59 @@ class PurchaseMetaConversionTest extends TestCase
         app(PaymentProcessor::class)->sync($purchase);
 
         Bus::assertNotDispatched(SendConversionEvent::class);
+    }
+
+    public function test_approved_card_sends_purchase_before_showing_the_summary(): void
+    {
+        $this->gateway->nextStatus = ChargeStatus::Completed;
+        $this->actingAs($this->customer, 'customer')->post('/compra/10/seleccion', self::SELECTION);
+
+        $response = $this->post('/compra/10/pago', self::CARD);
+
+        $purchase = EventosCompras::query()->sole();
+        $response->assertRedirect('/compra/'.$purchase->codigo);
+        // Antes de cargar el resumen ya está en la cola de la API de conversiones.
+        $this->assertSame(['purchase-'.$purchase->codigo], $this->serverPurchases());
+
+        $this->assertSummaryFiresPurchase($purchase);
+        $this->assertSame(['purchase-'.$purchase->codigo], $this->serverPurchases());
+    }
+
+    public function test_3d_secure_sends_purchase_before_showing_the_summary(): void
+    {
+        $this->actingAs($this->customer, 'customer')->post('/compra/10/seleccion', self::SELECTION);
+        $this->post('/compra/10/pago', self::CARD, ['X-Inertia' => 'true'])->assertStatus(409);
+        $purchase = EventosCompras::query()->sole();
+        $this->assertSame([], $this->serverPurchases());
+
+        $this->gateway->settle($purchase->pk_openpay, ChargeStatus::Completed);
+        $this->get('/compra/confirmacion?id='.$purchase->pk_openpay)->assertRedirect('/compra/'.$purchase->codigo);
+        $this->assertSame(['purchase-'.$purchase->codigo], $this->serverPurchases());
+
+        $this->assertSummaryFiresPurchase($purchase);
+    }
+
+    /**
+     * @return list<string> event_id de los Purchase encolados para la API de conversiones.
+     */
+    private function serverPurchases(): array
+    {
+        return Bus::dispatched(SendConversionEvent::class, fn (SendConversionEvent $job) => $job->name === 'Purchase')
+            ->map(fn (SendConversionEvent $job) => $job->metaEventId)
+            ->values()
+            ->all();
+    }
+
+    private function assertSummaryFiresPurchase(EventosCompras $purchase): void
+    {
+        $this->get('/compra/'.$purchase->codigo)
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('Checkout/Complete')
+                ->where('metaPixel', fn ($events) => collect($events)
+                    ->where('name', 'Purchase')
+                    ->pluck('eventId')
+                    ->all() === ['purchase-'.$purchase->codigo]));
     }
 
     private function purchase(string $code, ChargeStatus $status, bool $testCharge = false): EventosCompras
