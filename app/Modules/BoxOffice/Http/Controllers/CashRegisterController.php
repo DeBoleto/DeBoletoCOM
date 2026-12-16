@@ -15,11 +15,18 @@ use Inertia\Inertia;
 use Inertia\Response;
 
 /**
- * Apertura y cierre de la caja del cajero de taquilla.
+ * Apertura y cierre de la caja del cajero de taquilla. El corte es ciego: el
+ * cajero declara el efectivo que tiene sin ver cuánto debería tener; los
+ * montos de su corte los ve hasta que un supervisor le da el visto bueno.
  */
 class CashRegisterController extends Controller
 {
-    public function __construct(private readonly CashRegister $registers) {}
+    private const PER_PAGE = 20;
+
+    public function __construct(
+        private readonly CashRegister $registers,
+        private readonly CashCutReview $review,
+    ) {}
 
     public function create(Request $request): Response|RedirectResponse
     {
@@ -29,12 +36,6 @@ class CashRegisterController extends Controller
 
         return Inertia::render('BoxOffice/CashRegister/Open', [
             'cashier' => $this->person($request->user()),
-            'lastClosed' => CajaApertura::query()
-                ->activas()
-                ->where('pk_usuario', $request->user()->pk_usuario)
-                ->where('estatus', CajaApertura::STATUS_CLOSED)
-                ->latest('cierre_fecha')
-                ->value('pk_caja_apertura'),
         ]);
     }
 
@@ -58,7 +59,7 @@ class CashRegisterController extends Controller
             return redirect()->route('boxoffice.cash.open')->with('error', 'No tienes una caja abierta.');
         }
 
-        return $this->render($register);
+        return $this->render($register, $request->user());
     }
 
     public function close(CloseCashRegisterRequest $request): RedirectResponse
@@ -74,25 +75,81 @@ class CashRegisterController extends Controller
         return redirect()->route('boxoffice.cash.closed', $closed->pk_caja_apertura)->with('success', 'Caja cerrada. El corte queda pendiente de revisión.');
     }
 
-    public function closed(Request $request, CashCutReview $review, int $apertura): Response
+    public function closed(Request $request, int $apertura): Response
     {
         $register = CajaApertura::query()->activas()->where('estatus', CajaApertura::STATUS_CLOSED)->findOrFail($apertura);
         $user = $request->user();
 
         abort_unless(
-            $register->pk_usuario === $user->pk_usuario || $register->revision_pk_usuario === $user->pk_usuario || $review->canReview($user),
+            $register->pk_usuario === $user->pk_usuario || $register->revision_pk_usuario === $user->pk_usuario || $this->review->canReview($user),
             403,
         );
 
-        return $this->render($register);
+        return $this->render($register, $user);
     }
 
-    private function render(CajaApertura $register): Response
+    /**
+     * Cortes del cajero, del más reciente al más antiguo. Los montos solo
+     * aparecen en los que tienen visto bueno.
+     */
+    public function index(Request $request): Response
+    {
+        $cuts = CajaApertura::query()
+            ->activas()
+            ->where('pk_usuario', $request->user()->pk_usuario)
+            ->where('estatus', CajaApertura::STATUS_CLOSED)
+            ->latest('cierre_fecha')
+            ->latest('pk_caja_apertura')
+            ->paginate(self::PER_PAGE)
+            ->through(fn (CajaApertura $register) => [
+                'id' => $register->pk_caja_apertura,
+                'name' => $register->caja,
+                'openedAt' => $register->apertura_fecha?->format('d/m/Y H:i'),
+                'closedAt' => $register->cierre_fecha?->format('d/m/Y H:i'),
+                'countedCash' => $register->efectivo_contado,
+                'review' => ['status' => (int) $register->revision_estatus, 'label' => $register->reviewLabel()],
+                'result' => $register->isApproved() ? [
+                    'sales' => $register->total_ventas,
+                    'expectedCash' => $register->efectivo_esperado,
+                    'difference' => $register->diferencia,
+                ] : null,
+            ]);
+
+        return Inertia::render('BoxOffice/CashRegister/Index', [
+            'cuts' => $cuts,
+            'hasOpenRegister' => $this->registers->current($request->user()) !== null,
+        ]);
+    }
+
+    /**
+     * Quien no es el cajero y puede revisar cortes ve todo; el cajero ve los
+     * montos de su corte solo cuando tiene visto bueno.
+     */
+    private function reveals(CajaApertura $register, Usuarios $viewer): bool
+    {
+        if ($viewer->pk_usuario === $register->pk_usuario) {
+            return $register->isApproved();
+        }
+
+        return $this->review->canReview($viewer);
+    }
+
+    private function render(CajaApertura $register, Usuarios $viewer): Response
     {
         $register->loadMissing(['cajero', 'revisor']);
         $summary = $this->registers->summary($register);
+        $reveal = $this->reveals($register, $viewer);
+
+        $purchases = $summary['purchases']->values();
+        $totals = $summary['totals'];
+
+        if (! $reveal) {
+            $purchases = $purchases->map(fn (array $purchase) => collect($purchase)->except('total')->all());
+            $totals = ['purchases' => $totals['purchases'], 'tickets' => $totals['tickets']];
+        }
 
         return Inertia::render('BoxOffice/CashRegister/Show', [
+            'reveal' => $reveal,
             'register' => [
                 'id' => $register->pk_caja_apertura,
                 'name' => $register->caja,
@@ -103,7 +160,7 @@ class CashRegisterController extends Controller
                 'openingComment' => $register->comentario_apertura,
                 'closingComment' => $register->comentario_cierre,
                 'countedCash' => $register->efectivo_contado,
-                'difference' => $register->diferencia,
+                'difference' => $reveal ? $register->diferencia : null,
                 'cashier' => $this->person($register->cajero),
                 'review' => [
                     'status' => (int) $register->revision_estatus,
@@ -113,8 +170,8 @@ class CashRegisterController extends Controller
                     'observation' => $register->revision_observacion,
                 ],
             ],
-            'purchases' => $summary['purchases']->values(),
-            'totals' => $summary['totals'],
+            'purchases' => $purchases,
+            'totals' => $totals,
         ]);
     }
 

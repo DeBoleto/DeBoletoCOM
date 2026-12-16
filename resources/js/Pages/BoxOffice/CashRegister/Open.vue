@@ -53,10 +53,9 @@
                 </label>
 
                 <div class="flex flex-col-reverse gap-3 sm:flex-row sm:items-center sm:justify-between">
-                    <Link v-if="lastClosed" :href="route('boxoffice.cash.closed', lastClosed)" class="text-sm font-semibold text-bo-slate hover:text-bo-ink">
-                        Ver mi último corte
+                    <Link :href="route('boxoffice.cash.cuts')" class="text-sm font-semibold text-bo-slate hover:text-bo-ink">
+                        Ver mis cortes
                     </Link>
-                    <span v-else />
                     <button
                         type="submit"
                         class="rounded-lg bg-bo-green px-5 py-2.5 font-semibold text-white hover:bg-bo-green-dark disabled:opacity-50"
@@ -77,7 +76,6 @@ import BoIcon from "@/components/BoxOffice/BoIcon.vue";
 
 defineProps({
     cashier: { type: Object, required: true },
-    lastClosed: { type: Number, default: null },
 });
 
 const form = useForm({ monto_apertura: "", caja: "", comentario: "" });

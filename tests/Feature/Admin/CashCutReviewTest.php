@@ -54,6 +54,81 @@ class CashCutReviewTest extends TestCase
             ->assertInertia(fn (Assert $page) => $page->where('register.review.label', 'Pendiente de revisión'));
     }
 
+    public function test_the_cashier_counts_blind_while_the_register_is_open(): void
+    {
+        $cashier = $this->createCustomer(['pk_usuario_tipo' => 2, 'correo' => 'cajero@deboleto.mx']);
+        $this->register($cashier, ['estatus' => CajaApertura::STATUS_OPEN, 'monto_apertura' => 500]);
+
+        $this->asCashier($cashier)->get('/boxoffice/caja')
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('BoxOffice/CashRegister/Show')
+                ->where('reveal', false)
+                ->where('totals', ['purchases' => 0, 'tickets' => 0])
+                ->where('register.difference', null));
+    }
+
+    public function test_the_cashier_sees_the_result_only_after_the_approval(): void
+    {
+        $cashier = $this->createCustomer(['pk_usuario_tipo' => 2, 'correo' => 'cajero@deboleto.mx']);
+        $pending = $this->register($cashier, ['efectivo_contado' => 480, 'diferencia' => -20]);
+        $observed = $this->register($cashier, ['efectivo_contado' => 480, 'diferencia' => -20, 'revision_estatus' => CajaApertura::REVIEW_OBSERVED]);
+        $approved = $this->register($cashier, ['efectivo_contado' => 500, 'diferencia' => 0, 'revision_estatus' => CajaApertura::REVIEW_APPROVED]);
+
+        foreach ([$pending, $observed] as $register) {
+            $this->asCashier($cashier)->get("/boxoffice/caja/cortes/{$register}")
+                ->assertOk()
+                ->assertInertia(fn (Assert $page) => $page
+                    ->where('reveal', false)
+                    ->where('register.countedCash', 480)
+                    ->where('register.difference', null)
+                    ->missing('totals.expectedCash')
+                    ->missing('totals.cash'));
+        }
+
+        $this->asCashier($cashier)->get("/boxoffice/caja/cortes/{$approved}")
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('reveal', true)
+                ->where('register.difference', 0)
+                ->has('totals.expectedCash'));
+    }
+
+    public function test_a_supervisor_sees_the_amounts_of_a_pending_cut(): void
+    {
+        $cashier = $this->createCustomer(['pk_usuario_tipo' => 2, 'correo' => 'cajero@deboleto.mx']);
+        $supervisor = $this->createCustomer(['pk_usuario_tipo' => 2, 'correo' => 'supervisor@deboleto.mx']);
+        $register = $this->register($cashier, ['efectivo_contado' => 480, 'diferencia' => -20]);
+
+        $this->actingAs($supervisor, 'boxoffice')
+            ->withSession(['backoffice.menu.boxoffice' => [], 'backoffice.menu.admin' => self::REVIEWER_MENU])
+            ->get("/boxoffice/caja/cortes/{$register}")
+            ->assertInertia(fn (Assert $page) => $page->where('reveal', true)->where('register.difference', -20));
+    }
+
+    public function test_the_cashier_lists_only_their_cuts_with_amounts_once_approved(): void
+    {
+        $cashier = $this->createCustomer(['pk_usuario_tipo' => 2, 'correo' => 'cajero@deboleto.mx']);
+        $other = $this->createCustomer(['pk_usuario_tipo' => 2, 'correo' => 'otro@deboleto.mx']);
+        $this->register($cashier, ['efectivo_contado' => 480, 'diferencia' => -20, 'cierre_fecha' => '2026-12-01 20:00:00']);
+        $this->register($cashier, [
+            'efectivo_contado' => 500, 'diferencia' => 0, 'efectivo_esperado' => 500, 'total_ventas' => 1200,
+            'revision_estatus' => CajaApertura::REVIEW_APPROVED, 'cierre_fecha' => '2026-12-02 20:00:00',
+        ]);
+        $this->register($cashier, ['estatus' => CajaApertura::STATUS_OPEN]);
+        $this->register($other);
+
+        $this->asCashier($cashier)->get('/boxoffice/caja/cortes')
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('BoxOffice/CashRegister/Index')
+                ->where('hasOpenRegister', true)
+                ->has('cuts.data', 2)
+                ->where('cuts.data.0.review.label', 'Visto bueno')
+                ->where('cuts.data.0.result', ['sales' => 1200, 'expectedCash' => 500, 'difference' => 0])
+                ->where('cuts.data.1.countedCash', 480)
+                ->where('cuts.data.1.result', null));
+    }
+
     public function test_the_administrator_lists_the_cuts_of_a_day_and_reviews_them(): void
     {
         $admin = $this->createCustomer(['pk_usuario_tipo' => 1, 'correo' => 'admin@deboleto.mx']);
@@ -128,6 +203,11 @@ class CashCutReviewTest extends TestCase
 
         $this->asAdmin($admin)->get('/dashboard/cortes-caja')
             ->assertInertia(fn (Assert $page) => $page->where('backoffice.menu.0.items.0.url', '/dashboard/cortes-caja'));
+    }
+
+    private function asCashier(Usuarios $user): static
+    {
+        return $this->actingAs($user, 'boxoffice')->withSession(['backoffice.menu.boxoffice' => [], 'backoffice.menu.admin' => []]);
     }
 
     private function asAdmin(Usuarios $user): static

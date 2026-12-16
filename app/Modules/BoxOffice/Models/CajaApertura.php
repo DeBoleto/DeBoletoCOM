@@ -107,6 +107,11 @@ class CajaApertura extends LegacyModel
         return $this->belongsTo(Usuarios::class, 'revision_pk_usuario', 'pk_usuario');
     }
 
+    public function isApproved(): bool
+    {
+        return ! $this->isOpen() && (int) $this->revision_estatus === self::REVIEW_APPROVED;
+    }
+
     public function reviewLabel(): string
     {
         return self::REVIEW_LABELS[(int) $this->revision_estatus] ?? self::REVIEW_LABELS[self::REVIEW_PENDING];
