@@ -577,9 +577,10 @@
                                         :key="zone.id"
                                         class="zone-row"
                                     >
-                                        <span class="zone-name">{{
-                                            zone.name
-                                        }}</span>
+                                        <span class="zone-name">
+                                            {{ zone.name }}
+                                            <span v-if="zone.comment" class="zone-comment">{{ zone.comment }}</span>
+                                        </span>
                                         <!-- Precio + comisión de DeBoleto; al pasar o tocar, el desglose. -->
                                         <ZonePrice :zone="zone" />
                                     </div>
@@ -1667,6 +1668,17 @@ main {
     font-weight: 600;
     color: var(--color-text-primary);
     flex: 1;
+}
+
+.zone-comment {
+    display: block;
+    margin-top: 2px;
+    font-size: var(--text-xs);
+    font-weight: 400;
+    line-height: 1.4;
+    color: var(--color-text-secondary);
+    white-space: pre-line;
+    overflow-wrap: anywhere;
 }
 
 .sponsors-title {

@@ -9,6 +9,7 @@ use App\Modules\Events\Support\EventPromotions;
 use App\Modules\Events\Support\EventSalesPoints;
 use App\Modules\Events\Support\RaceRoutes;
 use App\Modules\Events\Support\SaleOpening;
+use App\Modules\Events\Support\ZoneComments;
 use App\Support\Seo\SchemaOrg;
 use App\Support\Seo\SeoMeta;
 use App\Support\TopSelling;
@@ -371,6 +372,8 @@ Route::get('/evento/{slug}', function ($slug) use ($getData, $imageUrl) {
         ])
         ->all();
 
+    $zoneComments = ZoneComments::for((array) ($event['zonas'] ?? []));
+
     $eventProps = [
         'id' => $event['id'],
         'name' => $event['nombre'],
@@ -402,6 +405,7 @@ Route::get('/evento/{slug}', function ($slug) use ($getData, $imageUrl) {
             'fee' => isset($z['comision']) ? (float) $z['comision'] : null,
             'totalPrice' => isset($z['total_comision']) ? (float) $z['total_comision'] : null,
             'hasPromotion' => $z['tiene_promocion'],
+            'comment' => $zoneComments[(int) $z['id']] ?? null,
         ], $event['zonas'] ?? []),
     ];
 

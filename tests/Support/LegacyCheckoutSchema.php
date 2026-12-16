@@ -91,6 +91,7 @@ trait LegacyCheckoutSchema
             $table->integer('pk_evento_localidad')->primary();
             $table->integer('pk_evento');
             $table->string('evento_localidad');
+            $table->text('descripcion')->nullable();
             $table->float('precio')->default(0);
             $table->float('comision')->default(0);
             $table->float('comisionWeb')->default(0);
