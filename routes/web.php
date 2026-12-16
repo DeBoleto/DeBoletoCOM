@@ -11,6 +11,7 @@ use App\Modules\Events\Support\RaceRoutes;
 use App\Modules\Events\Support\SaleOpening;
 use App\Support\Seo\SchemaOrg;
 use App\Support\Seo\SeoMeta;
+use App\Support\TopSelling;
 use App\Support\VenueNameNormalizer;
 use Illuminate\Support\Facades\Redis;
 use Illuminate\Support\Facades\Route;
@@ -99,11 +100,11 @@ Route::get('/', function () use ($getData, $imageUrl) {
         ->values()
         ->all();
 
+    // "Lo más vendido": los 10 eventos con más recaudación de ayer
+    // (orden_recaudacion, lo calcula deboletoadmin cada día). Sin ranking,
     // "Eventos Populares": 6 siguientes después de los próximos.
-    $popularEvents = collect($events)
-        ->sortBy(fn ($e) => $e['id'])
-        ->skip(6)
-        ->take(6)
+    $topSelling = TopSelling::top(is_array($events) ? $events : []);
+    $popularEvents = ($topSelling !== [] ? collect($topSelling) : collect($events)->sortBy(fn ($e) => $e['id'])->skip(6)->take(6))
         ->values()
         ->map(fn ($e) => [
             'id' => $e['id'] ?? 0,
@@ -213,6 +214,7 @@ Route::get('/', function () use ($getData, $imageUrl) {
         'nextEvents' => $nextEvents,
         'promotionEvents' => $promotionEvents,
         'popularEvents' => $popularEvents,
+        'popularAreTopSelling' => $topSelling !== [],
         'banners' => $banners,
         'sidebarEvents' => $sidebarEvents,
         'activosEvents' => $activosEvents,
