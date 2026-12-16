@@ -52,9 +52,29 @@ class SaleCatalog
     }
 
     /**
-     * Mapa del recinto con el precio de cada sección.
+     * Rutas del panel de cortesías (taquilla y administración): las únicas que
+     * ven las filas marcadas como solo para cortesías.
+     */
+    public const COURTESY_ROUTES = ['boxoffice.courtesies.create.*', 'admin.events.courtesies.*'];
+
+    /**
+     * Mapa del recinto con el precio de cada sección. Fuera del panel de
+     * cortesías no trae las filas solo para cortesías (row@courtesy="true"),
+     * así no se ven ni se pueden elegir en la web ni en taquilla.
      */
     public function stage(EventoVista $event, Collection $localities): ?array
+    {
+        $stage = $this->fullStage($event, $localities);
+
+        return $stage === null || $this->forCourtesies() ? $stage : StageMapParser::withoutCourtesyRows($stage);
+    }
+
+    private function forCourtesies(): bool
+    {
+        return app()->bound('request') && request()->route() !== null && request()->routeIs(...self::COURTESY_ROUTES);
+    }
+
+    private function fullStage(EventoVista $event, Collection $localities): ?array
     {
         $xml = EventoVista::query()->whereKey($event->pk_evento)->value('escenario_xml');
 

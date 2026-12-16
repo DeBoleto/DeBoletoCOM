@@ -327,4 +327,56 @@ class StageMapParserTest extends TestCase
         $this->assertArrayNotHasKey('icon', $oro['rows'][0]);
         $this->assertSame('corazon', $oro['rows'][1]['icon']);
     }
+
+    /**
+     * Filas solo para cortesías (mapeador, row@courtesy="true"): el parser las
+     * marca y withoutCourtesyRows las quita con sus etiquetas y sillas de mesa;
+     * una sección que se queda sin filas desaparece.
+     */
+    public function test_courtesy_rows_are_removed_outside_the_courtesy_panel(): void
+    {
+        $stage = StageMapParser::parseXml(
+            '<stage><sections>'
+            .'<section name="VIP" section_id="VIP" locality_id="1"><labels>'
+            .'<label name="A" x="1" y="1" /><label name="B" x="1" y="2" courtesy="true" />'
+            .'</labels><rows>'
+            .'<row y="1" fila="A"><seat seat_id="A1" x="1" /><seat seat_id="A2" x="2" /></row>'
+            .'<row y="2" fila="B" courtesy="true"><seat seat_id="B1" x="1" /></row>'
+            .'<row y="3" fila="M1" table="M1" courtesy="TRUE"><seat seat_id="M1-1" x="1" /></row>'
+            .'<row y="4" fila="M2" table="M2"><seat seat_id="M2-1" x="1" /></row>'
+            .'</rows><tables>'
+            .'<table table_id="M1" shape="round" x="1" y="3" chairs="1" sale="table" />'
+            .'<table table_id="M2" shape="round" x="1" y="4" chairs="1" sale="table" />'
+            .'</tables></section>'
+            .'<section name="PALCO" section_id="PALCO" locality_id="2"><rows>'
+            .'<row y="1" fila="P" courtesy="true"><seat seat_id="P1" x="1" /></row>'
+            .'</rows></section>'
+            .'<section name="GENERAL" section_id="GENERAL" locality_id="3" capacity="100" />'
+            .'</sections></stage>',
+        );
+
+        $vip = $stage['sections'][0];
+        $this->assertArrayNotHasKey('courtesy', $vip['rows'][0]);
+        $this->assertTrue($vip['rows'][1]['courtesy']);
+        $this->assertTrue($vip['rows'][2]['courtesy']);
+        $this->assertTrue($vip['labels'][1]['courtesy']);
+        $this->assertCount(3, $stage['sections']);
+
+        $public = StageMapParser::withoutCourtesyRows($stage);
+
+        $this->assertSame(['VIP', 'GENERAL'], array_column($public['sections'], 'sectionId'));
+        $vip = $public['sections'][0];
+        $this->assertSame(['A', 'M2'], array_column($vip['rows'], 'fila'));
+        $this->assertSame(['A'], array_column($vip['labels'], 'name'));
+        $this->assertSame(['M2'], array_column($vip['tables'], 'id'));
+        $this->assertSame(['A1', 'A2', 'M2'], \App\Support\StageTables::saleUnits($vip));
+        $this->assertSame($stage['sections'][2], $public['sections'][1]);
+    }
+
+    public function test_map_without_courtesy_rows_is_unchanged(): void
+    {
+        $stage = StageMapParser::parse(dirname(__DIR__, 2).'/PosadaConSabor.xml');
+
+        $this->assertSame($stage, StageMapParser::withoutCourtesyRows($stage));
+    }
 }

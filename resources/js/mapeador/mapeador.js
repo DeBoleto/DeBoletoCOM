@@ -142,6 +142,21 @@ footer kbd,.ins kbd,.kbd{background:var(--soft);border:1px solid var(--line);bor
 .err{color:var(--danger);font-weight:600}
 .stage.dragging:after{content:"Suelta el XML del mapa para abrirlo";position:absolute;inset:12px;border:3px dashed var(--accent);border-radius:16px;background:rgba(37,99,235,.06);display:grid;place-items:center;font-size:18px;font-weight:700;color:var(--accent);pointer-events:none}
 .modal textarea{flex:1;min-height:420px;border:0;padding:14px 18px;font:12px/1.5 ui-monospace,monospace;resize:none;outline:none;background:#fbfbfc}
+:host(:fullscreen),:host(.mp-full){background:var(--bg);padding:0}
+:host(.mp-full){position:fixed!important;inset:0!important;z-index:2147483000;width:auto!important;height:auto!important;min-height:0}
+:host(:fullscreen) .app,:host(.mp-full) .app{border-radius:0;border:0}
+.app{position:relative}
+.app.nl:not(.preview){grid-template-columns:0 56px minmax(0,1fr) 296px}
+.app.nr:not(.preview){grid-template-columns:256px 56px minmax(0,1fr) 0}
+.app.nl.nr:not(.preview){grid-template-columns:0 56px minmax(0,1fr) 0}
+/* Siguen en su celda de la cuadrícula (fila del medio): top/bottom 0 es esa fila. */
+.app.nl:not(.preview) #left,.app.nr:not(.preview) #right{position:absolute;top:0;bottom:0;z-index:30;visibility:hidden;transition:transform .18s ease,visibility 0s linear .18s;box-shadow:0 12px 32px rgba(15,23,42,.18)}
+.app.nl:not(.preview) #left{left:0;width:256px;transform:translateX(-100%)}
+.app.nr:not(.preview) #right{right:0;width:296px;transform:translateX(100%)}
+.app.nl.peekl:not(.preview) #left,.app.nr.peekr:not(.preview) #right{transform:none;visibility:visible;transition:transform .18s ease}
+.edge{position:absolute;top:54px;bottom:38px;width:10px;z-index:29;display:none}
+.edge.l{left:0}.edge.r{right:0}
+.app.nl:not(.preview) .edge.l,.app.nr:not(.preview) .edge.r{display:block}
 .app.preview aside,.app.preview .rail{display:none}
 .app.preview{grid-template-columns:0 0 1fr 0}
 .app.preview footer{grid-column:1/-1}
@@ -163,6 +178,7 @@ footer kbd,.ins kbd,.kbd{background:var(--soft);border:1px solid var(--line);bor
 .seat{stroke:rgba(0,0,0,.14);stroke-width:1;cursor:pointer}
 .seat.nozone{fill:#d6dae0;stroke:#9aa1ab;stroke-dasharray:2 2}
 .seat.sel{stroke:#0f172a;stroke-width:2}
+.seat.courtesy{opacity:.45;stroke:#7c3aed;stroke-width:1.5;stroke-dasharray:3 2}
 .seat.hot{stroke:#0f172a;stroke-width:2.5}
 .off{fill:rgba(255,255,255,.6);stroke:#aab0b9;stroke-dasharray:2 2;cursor:pointer}
 .sicon-bg{fill:#fff;stroke:rgba(15,23,42,.35);stroke-width:.6;pointer-events:none}.sicon{fill:#0f172a;pointer-events:none}
@@ -231,6 +247,10 @@ var HTML = `<div class="app">
     <button class="btn ghost" id="zin" title="Acercar (+)">+</button>
     <button class="btn ghost" id="zfit" title="Ver todo (0)">⤢</button>
     <div class="sep"></div>
+    <button class="btn on" id="pinl" title="Panel izquierdo fijo. Clic para ocultarlo: se muestra al acercar el mouse al borde izquierdo" aria-label="Fijar u ocultar el panel izquierdo">◧</button>
+    <button class="btn on" id="pinr" title="Panel derecho fijo. Clic para ocultarlo: se muestra al acercar el mouse al borde derecho" aria-label="Fijar u ocultar el panel derecho">◨</button>
+    <button class="btn" id="full" title="Pantalla completa" aria-label="Pantalla completa">⛶</button>
+    <div class="sep"></div>
     <button class="btn" id="nums">Números</button>
     <button class="btn" id="open" title="Abrir el XML de un mapa">Abrir XML</button>
         <button class="btn" id="xml">Ver XML</button>
@@ -259,6 +279,8 @@ var HTML = `<div class="app">
   </main>
 
   <aside class="right" id="right"></aside>
+  <div class="edge l" id="edgel"></div>
+  <div class="edge r" id="edger"></div>
 
   <footer><div class="hint" id="hint"></div><div class="sp"></div><div class="opts" id="opts"></div></footer>
 </div>
@@ -815,7 +837,7 @@ function mount(host, options) {
 
     /* ---------- creación ---------- */
     function newRow(path, extra) {
-        return Object.assign({id: uid("r"), sectionId: null, zoneId: null, path: path, curve: 0, pitch: opt.pitch, label: "A", start: 1, step: 1, dir: "ltr", gapsCount: false, labels: "both", removed: [], blockId: null, icon: ""}, extra || {});
+        return Object.assign({id: uid("r"), sectionId: null, zoneId: null, path: path, curve: 0, pitch: opt.pitch, label: "A", start: 1, step: 1, dir: "ltr", gapsCount: false, labels: "both", removed: [], blockId: null, icon: "", courtesy: false}, extra || {});
     }
     function newSection(points, extra) {
         return Object.assign({id: uid("s"), name: "Sección " + (doc.sections.length + 1), zoneId: null, points: points, radius: 0, hideColor: false, outline: false, general: false, capacity: 100, web: true, sectionId: null, icon: ""}, extra || {});
@@ -944,7 +966,7 @@ function mount(host, options) {
                 }
                 // En una mesa que se vende completa se resalta toda la mesa: es lo que se elige al comprar.
                 var isHot = hot && hot.row === r.id && (hot.i === st.i || (r.table && r.table.sale === "table"));
-                s += '<circle class="seat' + (z ? "" : " nozone") + (on && !preview ? " sel" : "") + (isHot ? " hot" : "") + '" cx="' + st.x.toFixed(1) + '" cy="' + st.y.toFixed(1) + '" r="' + R + '"' + (z ? ' style="fill:' + z.color + '"' : "") + data + '/>';
+                s += '<circle class="seat' + (z ? "" : " nozone") + (r.courtesy && !preview ? " courtesy" : "") + (on && !preview ? " sel" : "") + (isHot ? " hot" : "") + '" cx="' + st.x.toFixed(1) + '" cy="' + st.y.toFixed(1) + '" r="' + R + '"' + (z ? ' style="fill:' + z.color + '"' : "") + data + '/>';
                 if (showNums && !preview && k * R >= 6.4) s += '<text class="num' + (z ? "" : " dark") + '" x="' + st.x.toFixed(1) + '" y="' + st.y.toFixed(1) + '"' + (R < SEAT_R || String(st.num).length > 2 ? ' style="font-size:' + (7.5 * R / SEAT_R * Math.min(1, 2.5 / String(st.num).length)).toFixed(2) + 'px"' : "") + '>' + esc(st.num) + '</text>';
                 // Ícono de la fila o sección: insignia en la esquina del asiento (el número sigue visible).
                 if (ico && k * R >= 3) {
@@ -1251,6 +1273,9 @@ function mount(host, options) {
         var ic = rows.every(function (x) { return (x.icon || "") === (r.icon || ""); }) ? r.icon || "" : null, scIc = section(same("sectionId"));
         scIc = scIc && iconOf(scIc.icon) ? "El de la sección (" + iconOf(scIc.icon)[1] + ")" : "Sin ícono";
         h += field("Ícono de los asientos", iconSelect(ic == null ? "" : ic, scIc), ic == null ? "Las filas elegidas tienen íconos distintos." : "Se ve en los asientos del mapa de DeBoletoCOM.");
+        var cv = rows.every(function (x) { return !!x.courtesy === !!r.courtesy; }) ? !!r.courtesy : null;
+        h += '<label class="check f"><input type="checkbox" data-f="courtesy"' + (cv ? " checked" : "") + '> Ocultar</label>';
+        if (cv == null) h += '<p class="help" style="margin:-4px 0 10px">Algunas de las filas elegidas están ocultas.</p>';
         h += field("Letra junto a la fila", '<select data-f="labels"><option value="both"' + (lv === "both" ? " selected" : "") + '>En ambos extremos</option><option value="start"' + (lv === "start" ? " selected" : "") + '>Solo al inicio</option><option value="end"' + (lv === "end" ? " selected" : "") + '>Solo al final</option><option value="none"' + (lv === "none" ? " selected" : "") + '>No mostrar</option></select>');
         h += '<div class="divider"></div><div class="flabel" style="margin-bottom:10px">Zona y sección</div>';
         var zs = same("zoneId"), sc = section(same("sectionId"));
@@ -2289,6 +2314,7 @@ function mount(host, options) {
             else if (f === "gapsCount") rows.forEach(function (r) { r.gapsCount = v; });
             else if (f === "labels") rows.forEach(function (r) { r.labels = v; });
             else if (f === "icon") rows.forEach(function (r) { r.icon = v; });
+            else if (f === "courtesy") rows.forEach(function (r) { r.courtesy = !!v; });
             else if (f === "zoneId") rows.forEach(function (r) { r.zoneId = v || null; });
             else if (f === "sectionId") rows.forEach(function (r) { r.sectionId = v || null; });
             if (renum) dropImported(rows);
@@ -2336,6 +2362,66 @@ function mount(host, options) {
     $("#zout").onclick = function () { var r = svg.getBoundingClientRect(); zoomAt(r.left + r.width / 2, r.top + r.height / 2, 0.8); };
     $("#zfit").onclick = fit;
     $("#nums").onclick = function () { showNums = !showNums; render(); };
+
+    /* ---------- paneles fijos u ocultos y pantalla completa ---------- */
+    // Un panel oculto aparece encima del mapa al acercar el mouse a su borde y se va al salir
+    // (no mientras se escribe en uno de sus campos). La preferencia se recuerda en el navegador.
+    var PANELS_KEY = "mapeador.paneles", panels = {l: true, r: true};
+    try { var savedPanels = JSON.parse(localStorage.getItem(PANELS_KEY) || "null"); if (savedPanels) panels = {l: savedPanels.l !== false, r: savedPanels.r !== false}; } catch (e) { /* sin localStorage */ }
+    var peekTimer = {l: null, r: null};
+    function panelEl(side) { return $(side === "l" ? "#left" : "#right"); }
+    function typingIn(el) { var a = R.activeElement; return !!(a && el.contains(a) && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName) && !/^(checkbox|radio|button|range|color|file)$/.test(a.type)); }
+    function peek(side, show) {
+        clearTimeout(peekTimer[side]);
+        if (show) { $(".app").classList.add("peek" + side); return; }
+        peekTimer[side] = setTimeout(function () {
+            var el = panelEl(side);
+            if (el.matches(":hover") || typingIn(el)) return;
+            $(".app").classList.remove("peek" + side);
+        }, 350);
+    }
+    function applyPanels() {
+        var app = $(".app");
+        app.classList.toggle("nl", !panels.l); app.classList.toggle("nr", !panels.r);
+        if (panels.l) app.classList.remove("peekl");
+        if (panels.r) app.classList.remove("peekr");
+        $("#pinl").classList.toggle("on", panels.l); $("#pinr").classList.toggle("on", panels.r);
+        $("#pinl").title = panels.l ? "Panel izquierdo fijo. Clic para ocultarlo: se muestra al acercar el mouse al borde izquierdo" : "Panel izquierdo oculto (acerca el mouse al borde izquierdo). Clic para fijarlo";
+        $("#pinr").title = panels.r ? "Panel derecho fijo. Clic para ocultarlo: se muestra al acercar el mouse al borde derecho" : "Panel derecho oculto (acerca el mouse al borde derecho). Clic para fijarlo";
+        try { localStorage.setItem(PANELS_KEY, JSON.stringify(panels)); } catch (e) { /* sin localStorage */ }
+        setTimeout(renderCanvas, 0);
+    }
+    $("#pinl").onclick = function () { panels.l = !panels.l; applyPanels(); };
+    $("#pinr").onclick = function () { panels.r = !panels.r; applyPanels(); };
+    ["l", "r"].forEach(function (side) {
+        var el = panelEl(side);
+        on($(side === "l" ? "#edgel" : "#edger"), "mouseenter", function () { peek(side, true); });
+        on(el, "mouseenter", function () { if (!panels[side]) peek(side, true); });
+        on(el, "mouseleave", function () { if (!panels[side]) peek(side, false); });
+        on(el, "focusout", function () { if (!panels[side]) peek(side, false); });
+    });
+    applyPanels();
+
+    function isFull() { return document.fullscreenElement === host || host.classList.contains("mp-full"); }
+    function renderFull() {
+        var f = isFull();
+        $("#full").classList.toggle("on", f);
+        $("#full").title = f ? "Salir de pantalla completa (Esc)" : "Pantalla completa";
+        setTimeout(function () { renderCanvas(); }, 50);
+    }
+    $("#full").onclick = function () {
+        if (document.fullscreenElement === host) { document.exitFullscreen(); return; }
+        if (host.classList.contains("mp-full")) { host.classList.remove("mp-full"); renderFull(); return; }
+        // Sin la API de pantalla completa (o si el navegador la niega) se ocupa toda la ventana.
+        var cssFull = function () { host.classList.add("mp-full"); renderFull(); };
+        if (host.requestFullscreen) host.requestFullscreen().catch(cssFull); else cssFull();
+    };
+    on(document, "fullscreenchange", renderFull);
+    on(document, "keydown", function (e) {
+        var kt = evTarget(e);
+        if (e.key !== "Escape" || !host.classList.contains("mp-full") || R.querySelector(".modal.show") || (kt && kt.closest && kt.closest("input,select,textarea"))) return;
+        host.classList.remove("mp-full"); renderFull();
+    });
     $("#pv").onclick = togglePreview; $("#pvexit").onclick = togglePreview;
     function togglePreview() { preview = !preview; draft = null; $(".app").classList.toggle("preview", preview); render(); setTimeout(fit, 0); }
     $("#save").onclick = function () { save(false); };
@@ -2514,13 +2600,13 @@ function mount(host, options) {
             if (cells) {
                 L.push(t3 + "<labels>");
                 cells.rows.forEach(function (cr) {
-                    rowLabelPoints(cr.r).forEach(function (q) { L.push(t4 + '<label name="' + esc(cr.r.label) + '" x="' + (Math.round(q.x / GRID) - cells.numx) + '" y="' + cr.y + '" px="' + f1(q.x) + '" py="' + f1(q.y) + '" />'); });
+                    rowLabelPoints(cr.r).forEach(function (q) { L.push(t4 + '<label name="' + esc(cr.r.label) + '" x="' + (Math.round(q.x / GRID) - cells.numx) + '" y="' + cr.y + '" px="' + f1(q.x) + '" py="' + f1(q.y) + '"' + (cr.r.courtesy ? ' courtesy="true"' : "") + ' />'); });
                 });
                 L.push(t3 + "</labels>");
                 L.push(t3 + "<rows>");
                 cells.rows.forEach(function (cr) {
                     var r = cr.r, shaped = !cr.table && (r.exact || r.curve || r.path.length > 2);
-                    L.push(t4 + '<row y="' + cr.y + '" fila="' + esc(r.label) + '" orientation="horizontal"' + (shaped ? ' shape="arc"' : "") + (cr.table ? ' table="' + esc(r.label) + '"' : "") + (r.labels === "none" ? ' labels="false"' : "") + (!cr.table && (r.icon === "none" || iconOf(r.icon)) ? ' icon="' + r.icon + '"' : "") + '>');
+                    L.push(t4 + '<row y="' + cr.y + '" fila="' + esc(r.label) + '" orientation="horizontal"' + (shaped ? ' shape="arc"' : "") + (cr.table ? ' table="' + esc(r.label) + '"' : "") + (r.labels === "none" ? ' labels="false"' : "") + (!cr.table && (r.icon === "none" || iconOf(r.icon)) ? ' icon="' + r.icon + '"' : "") + (r.courtesy ? ' courtesy="true"' : "") + '>');
                     cr.seats.forEach(function (st, i) { L.push(t5 + '<seat seat_id="' + esc(st.id) + '" x="' + cr.xs[i] + '" px="' + f1(st.x) + '" py="' + f1(st.y) + '" />'); });
                     L.push(t4 + "</row>");
                 });
@@ -2545,7 +2631,7 @@ function mount(host, options) {
         doc.rows.forEach(function (r) {
             L.push(t2 + '<mrow section_id="' + esc(idOf[r.sectionId || "_loose"]) + '" fila="' + esc(r.label) + '" points="' + r.path.map(function (q) { return f1(q.x) + "," + f1(q.y); }).join(" ") +
                 '" curve="' + f1(r.curve || 0) + '" pitch="' + f1(r.pitch) + '" start="' + r.start + '" step="' + r.step + '" dir="' + r.dir + '" gaps="' + (r.gapsCount ? 1 : 0) + '" removed="' + r.removed.join(",") +
-                '" labels="' + r.labels + '" exact="' + (r.exact ? 1 : 0) + '" block="' + esc(r.blockId || "") + '"' + (r.table ? ' table="' + r.table.shape + "," + r.table.sale + '"' : "") + (r.imported ? ' ids="' + esc(JSON.stringify(r.imported)) + '"' : "") + (r.icon === "none" || iconOf(r.icon) ? ' icon="' + r.icon + '"' : "") + ' />');
+                '" labels="' + r.labels + '" exact="' + (r.exact ? 1 : 0) + '" block="' + esc(r.blockId || "") + '"' + (r.table ? ' table="' + r.table.shape + "," + r.table.sale + '"' : "") + (r.imported ? ' ids="' + esc(JSON.stringify(r.imported)) + '"' : "") + (r.icon === "none" || iconOf(r.icon) ? ' icon="' + r.icon + '"' : "") + (r.courtesy ? ' courtesy="1"' : "") + ' />');
         });
         L.push(t + "</mapper>");
         L.push("</stage>");
@@ -2583,7 +2669,7 @@ function mount(host, options) {
         var sections = kids(secsEl, "section").map(function (s, idx) {
             var rows = kids(kid(s, "rows"), "row").map(function (r) {
                 return {
-                    y: toInt(attr(r, "y")), fila: attr(r, "fila"), table: attr(r, "table"), orientation: attr(r, "orientation") === "vertical" ? "vertical" : "horizontal", hideLabels: attr(r, "labels") === "false", icon: attr(r, "icon").trim(),
+                    y: toInt(attr(r, "y")), fila: attr(r, "fila"), table: attr(r, "table"), orientation: attr(r, "orientation") === "vertical" ? "vertical" : "horizontal", hideLabels: attr(r, "labels") === "false", icon: attr(r, "icon").trim(), courtesy: attr(r, "courtesy") === "true",
                     seats: kids(r, "seat").map(function (st) {
                         var o = {id: attr(st, "seat_id"), x: toInt(attr(st, "x"))}, e = exactOf(st);
                         if (e) { o.px = e.px; o.py = e.py; }
@@ -2641,7 +2727,7 @@ function mount(host, options) {
                     return {
                         sectionId: attr(m, "section_id"), label: attr(m, "fila"), points: parsePoints(attr(m, "points")), curve: +attr(m, "curve") || 0, pitch: +attr(m, "pitch") || 22,
                         start: numeric(attr(m, "start")) ? +attr(m, "start") : 1, step: +attr(m, "step") || 1, dir: attr(m, "dir") === "rtl" ? "rtl" : "ltr", gaps: attr(m, "gaps") === "1",
-                        removed: attr(m, "removed").split(",").filter(function (x) { return x !== ""; }).map(Number), labels: attr(m, "labels") || "both", exact: attr(m, "exact") === "1", block: attr(m, "block"), ids: ids, icon: attr(m, "icon").trim(),
+                        removed: attr(m, "removed").split(",").filter(function (x) { return x !== ""; }).map(Number), labels: attr(m, "labels") || "both", exact: attr(m, "exact") === "1", block: attr(m, "block"), ids: ids, icon: attr(m, "icon").trim(), courtesy: attr(m, "courtesy") === "1",
                         table: m.hasAttribute("table") ? {shape: attr(m, "table").split(",")[0] === "rect" ? "rect" : "round", sale: attr(m, "table").split(",")[1] === "table" ? "table" : "seat"} : null
                     };
                 })
@@ -2812,16 +2898,17 @@ function mount(host, options) {
             var sc = parent || newSection([], {name: s.name || s.sectionId || "Sección " + (i + 1), sectionId: s.sectionId, zoneId: zid, hideColor: s.areaHidden, outline: s.areaOutline, general: s.capacity !== null, capacity: s.capacity || 0, web: s.web, icon: iconOf(s.icon) ? s.icon : ""});
             var rows = [];
             if (s.capacity === null) {
-                var tableGroups = {}, tableOrder = [];
+                var tableGroups = {}, tableOrder = [], tableCourtesy = {};
                 s.rows.forEach(function (xr, ri) {
                     var pts = (bySection[s.key] || {})[ri];
                     if (!pts || !pts.length) return;
                     // Las sillas de una mesa vienen en varias <row table="M1">: se juntan en una sola mesa.
-                    if (xr.table) { if (!tableGroups[xr.table]) { tableGroups[xr.table] = []; tableOrder.push(xr.table); } tableGroups[xr.table] = tableGroups[xr.table].concat(pts); return; }
+                    if (xr.table) { if (!tableGroups[xr.table]) { tableGroups[xr.table] = []; tableOrder.push(xr.table); } tableGroups[xr.table] = tableGroups[xr.table].concat(pts); if (xr.courtesy) tableCourtesy[xr.table] = true; return; }
                     var r = rowFromSeats(pts, xr.fila, GRID * (pts[0].size || 1));
                     r.sectionId = sc.id; r.blockId = "x" + s.key; r.fromXml = true;
                     if (parent && zid !== parent.zoneId) r.zoneId = zid;
                     if (xr.hideLabels) r.labels = "none";
+                    if (xr.courtesy) r.courtesy = true;
                     if (xr.icon === "none" || (iconOf(xr.icon) && xr.icon !== sc.icon)) r.icon = xr.icon;
                     if (r.imported) adoptNumbering(r);
                     if (r.exact) rep.exact++;
@@ -2833,6 +2920,7 @@ function mount(host, options) {
                     var pts = tableGroups[name], r = rowFromSeats(pts, name, GRID * (pts[0].size || 1));
                     if (!r.exact) { r.path = rowPoints(r); r.exact = true; }
                     r.table = s.tables[name] || {shape: "round", sale: "seat"}; r.labels = "none";
+                    if (tableCourtesy[name]) r.courtesy = true;
                     r.sectionId = sc.id; r.blockId = "x" + s.key; r.fromXml = true;
                     if (parent && zid !== parent.zoneId) r.zoneId = zid;
                     rep.seats += pts.length; rep.rows++;
@@ -2861,7 +2949,7 @@ function mount(host, options) {
             st.mapper.rows.forEach(function (mr) {
                 var sc = bySid[mr.sectionId];
                 if (!sc || mr.points.length < 2) return;
-                var cand = newRow(mr.points, {sectionId: sc.id, label: mr.label, curve: mr.curve, pitch: mr.pitch, start: mr.start, step: mr.step, dir: mr.dir, gapsCount: mr.gaps, removed: mr.removed, labels: mr.labels, blockId: mr.block || null, fromXml: true, icon: mr.icon === "none" || iconOf(mr.icon) ? mr.icon : ""});
+                var cand = newRow(mr.points, {sectionId: sc.id, label: mr.label, curve: mr.curve, pitch: mr.pitch, start: mr.start, step: mr.step, dir: mr.dir, gapsCount: mr.gaps, removed: mr.removed, labels: mr.labels, blockId: mr.block || null, fromXml: true, icon: mr.icon === "none" || iconOf(mr.icon) ? mr.icon : "", courtesy: mr.courtesy});
                 if (mr.exact) cand.exact = true;
                 if (mr.table) { cand.table = mr.table; cand.labels = "none"; }
                 if (mr.ids) cand.imported = mr.ids;
