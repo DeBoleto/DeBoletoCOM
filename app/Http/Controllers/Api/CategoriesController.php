@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Modules\Events\Support\EventPromotions;
 use App\Support\Seo\SeoMeta;
+use App\Support\TopSelling;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Redis;
@@ -24,7 +25,7 @@ class CategoriesController extends Controller
 
     // "Ver todos" de cada sección del inicio (/buscar?filtro=...).
     private const LISTINGS = [
-        'populares' => ['name' => 'Eventos Populares', 'description' => 'Los eventos más buscados en este momento.'],
+        'populares' => ['name' => 'Lo más vendido', 'description' => 'Los eventos con más venta de ayer y después todos los demás.'],
         'proximos' => ['name' => 'Próximos Eventos', 'description' => 'Todos los eventos, de la fecha más cercana a la más lejana.'],
         'promociones' => ['name' => 'Promociones', 'description' => 'Eventos con 2x1, 3x2 y descuentos.'],
     ];
@@ -108,7 +109,9 @@ class CategoriesController extends Controller
             ->filter(fn ($e) => is_array($e))
             ->when($filter === 'promociones', fn ($events) => $events
                 ->filter(fn ($e) => isset($promotions[(int) ($e['id'] ?? 0)])))
-            ->sortBy(fn ($e) => $this->dateKey($e))
+            ->sortBy(fn ($e) => $filter === 'populares'
+                ? [TopSelling::rank($e) === null, TopSelling::rank($e) ?? 0, $this->dateKey($e)]
+                : $this->dateKey($e))
             ->values();
 
         return Inertia::render('CategorySearch', [

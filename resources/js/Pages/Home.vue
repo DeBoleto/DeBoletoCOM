@@ -73,8 +73,8 @@
             </section>
 
             <EventSection
-                title="Eventos Populares"
-                subtitle="Los más buscados en este momento"
+                :title="popularAreTopSelling ? 'Lo más vendido' : 'Eventos Populares'"
+                :subtitle="popularAreTopSelling ? 'Los eventos con más venta de ayer' : 'Los más buscados en este momento'"
                 section-id="popular"
                 icon="🔥"
                 accent-color="festival"
@@ -228,6 +228,10 @@ const props = defineProps({
     promotionEvents: {
         type: Array,
         default: () => [],
+    },
+    popularAreTopSelling: {
+        type: Boolean,
+        default: false,
     },
     popularEvents: {
         type: Array,
