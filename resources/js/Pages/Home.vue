@@ -73,8 +73,8 @@
             </section>
 
             <EventSection
-                :title="popularAreTopSelling ? 'Lo más vendido' : 'Eventos Populares'"
-                :subtitle="popularAreTopSelling ? 'Los eventos con más venta de ayer' : 'Los más buscados en este momento'"
+                title="Eventos Populares"
+                subtitle="Los más buscados en este momento"
                 section-id="popular"
                 icon="🔥"
                 accent-color="festival"

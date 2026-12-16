@@ -43,7 +43,8 @@ Stack:
 ### Redis read-model (CQRS-lite)
 
 - The public site reads pre-baked JSON from Redis keys, not Eloquent: `eventos_activos_app`, `eventos_sidebar_app`, `detalle_evento:{slug}`.
-- Top sellers: deboletoadmin's daily cron `actualizar_ranking_recaudacion` writes `orden_recaudacion` (1 = most revenue yesterday, from `SUM(eventos_compras.total_compra)` of paid purchases; null otherwise) into each `eventos_activos_app` item. The home's "Lo más vendido" section (`App\Support\TopSelling`, top 10) and `/buscar?filtro=populares` use it; without a ranking the home falls back to the old popular events.
+- Top sellers: deboletoadmin's daily cron `actualizar_ranking_recaudacion` writes `orden_recaudacion` (1 = most revenue yesterday, from `SUM(eventos_compras.total_compra)` of paid purchases; null otherwise) into each `eventos_activos_app` item. The home's "Eventos Populares" section (`App\Support\TopSelling`, top 10) and `/buscar?filtro=populares` use it; without a ranking the home falls back to the old popular events.
+- Event priority: `eventos.prioridad` (1 high, 2 normal default, 3 low = events published by the organizador; SQL `database/sql/2026_12_16_eventos_prioridad.sql`, edited in deboletoadmin's event detail) travels as `prioridad` in `eventos_activos_app` and `eventos_sidebar_app`. The home carousel and "Cerca de ti" sort by it first (`EventPriority`, `useNearbyOrder.byCloseness`), then by closeness and date.
 - `app/Console/Commands/SyncSearchData.php` populates the main key from the `view_eventos` DB view (fallback: `eventos` table).
 - `routes/web.php` renders Inertia pages (`Home`, `EventDetail`, `Dashboard`) from these keys; `abort_unless($data, 404)` guards detail pages.
 - API controllers (`SearchController`, `CategoriesController`, `VenuesController`) are thin readers of the same blob, with hand-built arrays (no API Resources / Form Requests / Services layer).

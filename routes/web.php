@@ -5,6 +5,7 @@ use App\Http\Controllers\MapPreviewController;
 use App\Http\Controllers\SitemapController;
 use App\Modules\Checkout\Tracking\MetaTracker;
 use App\Modules\Events\Models\Eventos;
+use App\Modules\Events\Support\EventPriority;
 use App\Modules\Events\Support\EventPromotions;
 use App\Modules\Events\Support\EventSalesPoints;
 use App\Modules\Events\Support\RaceRoutes;
@@ -101,9 +102,9 @@ Route::get('/', function () use ($getData, $imageUrl) {
         ->values()
         ->all();
 
-    // "Lo más vendido": los 10 eventos con más recaudación de ayer
+    // "Eventos Populares": los 10 eventos con más recaudación de ayer
     // (orden_recaudacion, lo calcula deboletoadmin cada día). Sin ranking,
-    // "Eventos Populares": 6 siguientes después de los próximos.
+    // 6 siguientes después de los próximos.
     $topSelling = TopSelling::top(is_array($events) ? $events : []);
     $popularEvents = ($topSelling !== [] ? collect($topSelling) : collect($events)->sortBy(fn ($e) => $e['id'])->skip(6)->take(6))
         ->values()
@@ -174,6 +175,7 @@ Route::get('/', function () use ($getData, $imageUrl) {
         'startsAt' => ($b['fecha_proxima'] ?? '') !== '' ? (string) $b['fecha_proxima'] : null,
         'latitude' => is_numeric($b['latitud'] ?? null) ? (float) $b['latitud'] : null,
         'longitude' => is_numeric($b['longitud'] ?? null) ? (float) $b['longitud'] : null,
+        'priority' => EventPriority::of($b),
     ], $rawBanners);
 
     // Normaliza un evento para la sección "Cerca de ti" (sidebar + activos).
@@ -197,6 +199,7 @@ Route::get('/', function () use ($getData, $imageUrl) {
             'startsAt' => ($e['fecha_proxima'] ?? '') !== '' ? (string) $e['fecha_proxima'] : null,
             'latitude' => is_numeric($e['latitud'] ?? null) ? (float) $e['latitud'] : null,
             'longitude' => is_numeric($e['longitud'] ?? null) ? (float) $e['longitud'] : null,
+            'priority' => EventPriority::of($e),
         ];
     };
 

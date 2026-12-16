@@ -51,7 +51,7 @@ class SearchListingsTest extends TestCase
     public function test_popular_listing_shows_every_active_event(): void
     {
         $this->get('/buscar?filtro=populares')->assertOk()->assertInertia(fn (Assert $page) => $page
-            ->where('listing.name', 'Lo más vendido')
+            ->where('listing.name', 'Eventos Populares')
             ->has('events', 3)
         );
     }
