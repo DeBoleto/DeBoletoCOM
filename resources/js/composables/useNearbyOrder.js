@@ -154,7 +154,16 @@ function startTime(event) {
     return Number.isNaN(time) ? Infinity : time;
 }
 
-/** Copia ordenada: ciudad → estado → resto; cada grupo por fecha más próxima. */
+function priorityOf(event) {
+    const priority = Number(event.priority);
+    return Number.isFinite(priority) && priority >= 1 ? priority : 2;
+}
+
+/**
+ * Copia ordenada: primero por prioridad del evento (1 → 3, la pone
+ * deboletoadmin); dentro de cada prioridad ciudad → estado → resto y cada
+ * grupo por fecha más próxima.
+ */
 function byCloseness(events, estado = userState.value, city = userCity.value) {
     const state = normalize(estado);
     const town = normalize(city);
@@ -167,11 +176,16 @@ function byCloseness(events, estado = userState.value, city = userCity.value) {
         .map((event, index) => ({
             event,
             index,
+            priority: priorityOf(event),
             group: group(event),
             time: startTime(event),
         }))
         .sort(
-            (a, b) => a.group - b.group || a.time - b.time || a.index - b.index,
+            (a, b) =>
+                a.priority - b.priority ||
+                a.group - b.group ||
+                a.time - b.time ||
+                a.index - b.index,
         )
         .map(({ event }) => event);
 }

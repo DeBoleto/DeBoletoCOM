@@ -25,7 +25,7 @@ class CategoriesController extends Controller
 
     // "Ver todos" de cada sección del inicio (/buscar?filtro=...).
     private const LISTINGS = [
-        'populares' => ['name' => 'Lo más vendido', 'description' => 'Los eventos con más venta de ayer y después todos los demás.'],
+        'populares' => ['name' => 'Eventos Populares', 'description' => 'Los eventos más buscados en este momento.'],
         'proximos' => ['name' => 'Próximos Eventos', 'description' => 'Todos los eventos, de la fecha más cercana a la más lejana.'],
         'promociones' => ['name' => 'Promociones', 'description' => 'Eventos con 2x1, 3x2 y descuentos.'],
     ];

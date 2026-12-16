@@ -48,7 +48,7 @@ class HomeTopSellingTest extends TestCase
         ]);
 
         $this->get('/buscar?filtro=populares')->assertOk()->assertInertia(fn (Assert $page) => $page
-            ->where('listing.name', 'Lo más vendido')
+            ->where('listing.name', 'Eventos Populares')
             ->where('events', fn ($events) => collect($events)->pluck('id')->all() === [4, 2, 3, 1])
         );
     }
