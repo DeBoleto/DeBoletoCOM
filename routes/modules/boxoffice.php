@@ -88,6 +88,7 @@ Route::middleware(['web', ShareBoxOfficeData::class])
                     Route::get('abrir', 'create')->name('open');
                     Route::post('abrir', 'store')->name('store');
                     Route::post('cerrar', 'close')->middleware('throttle:10,1')->name('close');
+                    Route::get('cortes', 'index')->name('cuts');
                     Route::get('cortes/{apertura}', 'closed')->whereNumber('apertura')->name('closed');
                 });
 

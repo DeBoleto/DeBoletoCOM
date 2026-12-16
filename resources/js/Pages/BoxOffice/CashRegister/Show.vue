@@ -1,6 +1,12 @@
 <template>
     <BackOfficeLayout :title="register.open ? 'Cerrar caja' : 'Corte de caja'">
         <template #actions>
+            <Link
+                :href="route('boxoffice.cash.cuts')"
+                class="inline-flex items-center gap-2 rounded-lg border border-bo-line bg-bo-card px-3 py-2 text-sm font-semibold hover:border-bo-slate print:hidden"
+            >
+                Mis cortes
+            </Link>
             <button
                 type="button"
                 class="inline-flex items-center gap-2 rounded-lg border border-bo-line bg-bo-card px-3 py-2 text-sm font-semibold hover:border-bo-slate print:hidden"
@@ -45,7 +51,7 @@
                 </div>
             </section>
 
-            <section class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4" aria-label="Totales">
+            <section v-if="reveal" class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4" aria-label="Totales">
                 <div v-for="card in cards" :key="card.label" class="rounded-xl border bg-bo-card p-4" :class="card.strong ? 'border-bo-green' : 'border-bo-line'">
                     <p class="text-sm text-bo-slate">{{ card.label }}</p>
                     <p class="tabular mt-1 text-2xl font-semibold">{{ money(card.value) }}</p>
@@ -66,7 +72,7 @@
                             <th scope="col" class="px-5 py-3 font-medium">Evento</th>
                             <th scope="col" class="px-5 py-3 font-medium">Forma de pago</th>
                             <th scope="col" class="px-5 py-3 text-right font-medium">Boletos</th>
-                            <th scope="col" class="px-5 py-3 text-right font-medium">Total</th>
+                            <th v-if="reveal" scope="col" class="px-5 py-3 text-right font-medium">Total</th>
                         </tr>
                     </thead>
                     <tbody class="divide-y divide-bo-line">
@@ -79,35 +85,38 @@
                                 {{ purchase.tickets }}
                                 <span v-if="purchase.courtesies" class="text-xs text-bo-slate">({{ purchase.courtesies }} cortesía{{ purchase.courtesies === 1 ? "" : "s" }})</span>
                             </td>
-                            <td class="tabular px-5 py-3 text-right font-semibold">{{ money(purchase.total) }}</td>
+                            <td v-if="reveal" class="tabular px-5 py-3 text-right font-semibold">{{ money(purchase.total) }}</td>
                         </tr>
                         <tr v-if="!purchases.length">
-                            <td colspan="6" class="px-5 py-8 text-center text-bo-slate">Todavía no hay ventas en esta caja.</td>
+                            <td :colspan="reveal ? 6 : 5" class="px-5 py-8 text-center text-bo-slate">Todavía no hay ventas en esta caja.</td>
                         </tr>
                     </tbody>
                     <tfoot v-if="purchases.length" class="border-t border-bo-line font-semibold">
                         <tr>
-                            <td colspan="4" class="px-5 py-3">Total vendido</td>
+                            <td colspan="4" class="px-5 py-3">{{ reveal ? "Total vendido" : "Boletos vendidos" }}</td>
                             <td class="tabular px-5 py-3 text-right">{{ totals.tickets }}</td>
-                            <td class="tabular px-5 py-3 text-right">{{ money(totals.sales) }}</td>
+                            <td v-if="reveal" class="tabular px-5 py-3 text-right">{{ money(totals.sales) }}</td>
                         </tr>
                     </tfoot>
                 </table>
             </section>
 
             <section v-if="!register.open" class="grid gap-3 rounded-xl border border-bo-line bg-bo-card p-5 sm:grid-cols-3" aria-label="Resultado del cierre">
-                <div>
+                <div v-if="reveal">
                     <p class="text-sm text-bo-slate">Efectivo esperado</p>
                     <p class="tabular text-xl font-semibold">{{ money(totals.expectedCash) }}</p>
                 </div>
                 <div>
-                    <p class="text-sm text-bo-slate">Efectivo contado</p>
+                    <p class="text-sm text-bo-slate">{{ reveal ? "Efectivo contado" : "Efectivo que registraste" }}</p>
                     <p class="tabular text-xl font-semibold">{{ money(register.countedCash) }}</p>
                 </div>
-                <div>
+                <div v-if="reveal">
                     <p class="text-sm text-bo-slate">Diferencia</p>
                     <p class="tabular text-xl font-semibold" :class="differenceClass(register.difference)">{{ signedMoney(register.difference) }}</p>
                 </div>
+                <p v-else class="self-center text-sm text-bo-slate sm:col-span-2">
+                    Verás cuánto debía haber en caja y la diferencia cuando un supervisor dé el visto bueno a tu corte.
+                </p>
                 <p v-if="register.closingComment" class="text-sm text-bo-slate sm:col-span-3">Comentario: {{ register.closingComment }}</p>
                 <div class="rounded-lg border px-4 py-3 text-sm sm:col-span-3" :class="reviewBoxClass">
                     <p class="font-semibold">{{ register.review.label }}</p>
@@ -120,12 +129,15 @@
             <form v-else class="flex flex-col gap-5 rounded-xl border border-bo-line bg-bo-card p-5 print:hidden" @submit.prevent="close">
                 <div>
                     <h2 class="text-lg font-semibold">Cierre de caja</h2>
-                    <p class="text-sm text-bo-slate">Cuenta el efectivo físico de la caja y ciérrala. Después un administrador revisa el corte y le da el visto bueno o le deja una observación.</p>
+                    <p class="text-sm text-bo-slate">
+                        Cuenta todo el efectivo físico de la caja, incluido el fondo inicial, y registra el total. Un supervisor revisa el corte; cuando le dé el visto bueno
+                        podrás ver el resultado en Mis cortes.
+                    </p>
                 </div>
 
                 <div class="grid gap-4 sm:grid-cols-3">
                     <label class="flex flex-col gap-1.5 text-sm font-semibold">
-                        Efectivo contado
+                        Efectivo en caja
                         <span class="relative">
                             <span class="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-bo-slate">$</span>
                             <input
@@ -141,16 +153,6 @@
                         </span>
                         <span v-if="form.errors.efectivo_contado" class="text-xs font-normal text-bo-sold" role="alert">{{ form.errors.efectivo_contado }}</span>
                     </label>
-                    <div class="flex flex-col gap-1.5 text-sm">
-                        <span class="font-semibold">Efectivo esperado</span>
-                        <span class="tabular py-2.5 text-base">{{ money(totals.expectedCash) }}</span>
-                    </div>
-                    <div class="flex flex-col gap-1.5 text-sm">
-                        <span class="font-semibold">Diferencia</span>
-                        <span class="tabular py-2.5 text-base font-semibold" :class="differenceClass(difference)">
-                            {{ form.efectivo_contado === "" ? "—" : signedMoney(difference) }}
-                        </span>
-                    </div>
                 </div>
 
                 <label class="flex flex-col gap-1.5 text-sm font-semibold">
@@ -192,6 +194,7 @@ const props = defineProps({
     register: { type: Object, required: true },
     purchases: { type: Array, required: true },
     totals: { type: Object, required: true },
+    reveal: { type: Boolean, default: false },
 });
 
 const form = useForm({ efectivo_contado: "", comentario: "" });
@@ -206,8 +209,6 @@ const cards = computed(() => [
     { label: "Efectivo esperado en caja", value: props.totals.expectedCash, hint: "Fondo inicial + ventas en efectivo", strong: true },
 ]);
 
-const difference = computed(() => Math.round((Number(form.efectivo_contado || 0) - props.totals.expectedCash) * 100) / 100);
-
 function signedMoney(value) {
     const amount = Number(value ?? 0);
     return `${amount > 0 ? "+" : amount < 0 ? "−" : ""}${money(Math.abs(amount))}`;
@@ -219,7 +220,7 @@ function differenceClass(value) {
 }
 
 function close() {
-    if (!window.confirm("¿Cerrar la caja? Ya no podrás vender con ella.")) return;
+    if (!window.confirm(`¿Cerrar la caja con ${money(Number(form.efectivo_contado))} en efectivo? Ya no podrás vender con ella.`)) return;
     form.post(route("boxoffice.cash.close"), { preserveScroll: true });
 }
 
