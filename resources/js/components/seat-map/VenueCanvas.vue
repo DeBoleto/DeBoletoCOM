@@ -239,10 +239,13 @@ function build() {
     // tocar su área es la forma de abrirlas desde el mapa.
     const areas = new Konva.Group();
     const dots = new Konva.Group();
+    // Etiquetas (objetos "texto"): encima del escenario, los objetos y las
+    // áreas, pero debajo de los asientos para no tapar ninguno.
+    const texts = new Konva.Group({ listening: false });
 
     if (!zoneMode) {
         for (const area of props.areas) addArea(areas, area);
-        for (const object of props.objects) addObject(areas, object);
+        for (const object of props.objects) addObject(object.kind === "texto" ? texts : areas, object);
         if (props.mainStage) addMainStage(areas, props.mainStage);
     }
 
@@ -317,7 +320,7 @@ function build() {
     for (const table of splitTables(visibleSeats.value).tables) addTable(tables, table, zoneMode);
 
     rings = new Konva.Group({ listening: false });
-    layer.add(areas, tables, dots, pills, rings);
+    layer.add(areas, texts, tables, dots, pills, rings);
     fit();
     animateEntrance();
 }
