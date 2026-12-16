@@ -302,7 +302,8 @@ class StageMapParser
             'y' => (int) $xml->main_stage['y'],
             'width' => $width,
             'height' => $height,
-            'label' => trim((string) $xml->main_stage['label']) ?: 'ESCENARIO',
+            // label="" = escenario sin texto; sin el atributo (mapas anteriores), ESCENARIO.
+            'label' => isset($xml->main_stage['label']) ? trim((string) $xml->main_stage['label']) : 'ESCENARIO',
             ...self::shapePoints($xml->main_stage),
         ];
 

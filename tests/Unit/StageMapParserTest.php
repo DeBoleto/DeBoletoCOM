@@ -3,6 +3,7 @@
 namespace Tests\Unit;
 
 use App\Support\StageMapParser;
+use App\Support\StageTables;
 use PHPUnit\Framework\TestCase;
 
 class StageMapParserTest extends TestCase
@@ -192,6 +193,16 @@ class StageMapParserTest extends TestCase
         $this->assertArrayNotHasKey('points', $stage['objects'][1]);
     }
 
+    public function test_a_stage_without_text_keeps_it_empty(): void
+    {
+        $label = fn (string $attributes) => StageMapParser::parseXml("<stage><main_stage x=\"0\" y=\"0\" width=\"300\" height=\"100\" {$attributes} /><sections /></stage>")['mainStage']['label'];
+
+        $this->assertSame('', $label('label=""'));
+        $this->assertSame('', $label('label="  "'));
+        $this->assertSame('TARIMA', $label('label="TARIMA"'));
+        $this->assertSame('ESCENARIO', $label(''));
+    }
+
     public function test_oval_and_rotated_stages_keep_their_shape(): void
     {
         $oval = StageMapParser::parseXml('<stage><main_stage x="100" y="100" width="400" height="200" shape="ellipse" label="ESCENARIO" /><sections /></stage>')['mainStage'];
@@ -369,7 +380,7 @@ class StageMapParserTest extends TestCase
         $this->assertSame(['A', 'M2'], array_column($vip['rows'], 'fila'));
         $this->assertSame(['A'], array_column($vip['labels'], 'name'));
         $this->assertSame(['M2'], array_column($vip['tables'], 'id'));
-        $this->assertSame(['A1', 'A2', 'M2'], \App\Support\StageTables::saleUnits($vip));
+        $this->assertSame(['A1', 'A2', 'M2'], StageTables::saleUnits($vip));
         $this->assertSame($stage['sections'][2], $public['sections'][1]);
     }
 

@@ -2543,7 +2543,7 @@ function mount(host, options) {
         // (la dibujan los lectores que no conocen las formas).
         var ptsAttr = function (o) { return o.points && o.points.length >= 3 ? ' points="' + o.points.map(function (q) { return Math.round(q.x) + "," + Math.round(q.y); }).join(" ") + '"' : ""; };
         if (main) L.push(t + '<main_stage x="' + Math.round(main.x) + '" y="' + Math.round(main.y) + '" width="' + Math.round(main.w) + '" height="' + Math.round(main.h) + '"' +
-            (main.points ? "" : ' shape="' + (main.shape === "ellipse" ? "ellipse" : "rect") + '"' + (main.rotation ? ' rotation="' + Math.round(main.rotation * 10) / 10 + '"' : "")) + ' label="' + esc(main.label || "ESCENARIO") + '"' + ptsAttr(main) + ' />');
+            (main.points ? "" : ' shape="' + (main.shape === "ellipse" ? "ellipse" : "rect") + '"' + (main.rotation ? ' rotation="' + Math.round(main.rotation * 10) / 10 + '"' : "")) + ' label="' + esc(main.label == null ? "ESCENARIO" : main.label) + '"' + ptsAttr(main) + ' />');
         var g = doc.guide;
         if (g && g.src) L.push(t + '<guide src="' + esc(g.src) + '" x="' + Math.round(g.x) + '" y="' + Math.round(g.y) + '" width="' + Math.round(g.w) + '" height="' + Math.round(g.h) + '" opacity="' + Math.round(g.opacity * 100) / 100 + '" />');
         var others = doc.objects.filter(function (o) { return o !== main; });
@@ -2709,7 +2709,7 @@ function mount(host, options) {
         });
         var ms = kid(root, "main_stage"), mainStage = null;
         if (ms && toInt(attr(ms, "width")) > 0 && toInt(attr(ms, "height")) > 0) {
-            mainStage = {x: toInt(attr(ms, "x")), y: toInt(attr(ms, "y")), width: toInt(attr(ms, "width")), height: toInt(attr(ms, "height")), label: attr(ms, "label").trim() || "ESCENARIO", points: shapePoints(attr(ms, "points")),
+            mainStage = {x: toInt(attr(ms, "x")), y: toInt(attr(ms, "y")), width: toInt(attr(ms, "width")), height: toInt(attr(ms, "height")), label: ms.hasAttribute("label") ? attr(ms, "label").trim() : "ESCENARIO", points: shapePoints(attr(ms, "points")),
                 shape: attr(ms, "shape") === "ellipse" ? "ellipse" : "rect", rotation: parseFloat(attr(ms, "rotation")) || 0};
         }
         var objects = kids(kid(root, "objects"), "object").map(function (o) {
