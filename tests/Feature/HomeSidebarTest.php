@@ -96,4 +96,26 @@ class HomeSidebarTest extends TestCase
             ->where('activosEvents.1.priority', 2)
         );
     }
+
+    public function test_banners_show_the_active_promotion_of_their_event(): void
+    {
+        $this->withoutVite();
+
+        $values = [
+            'eventos_sidebar_app' => json_encode([
+                ['id' => 1, 'evento' => 'Uno', 'imagen' => 's1.jpeg', 'url' => 'uno'],
+                ['id' => 2, 'evento' => 'Dos', 'imagen' => 's2.jpeg', 'url' => 'dos'],
+            ]),
+            'eventos_activos_app' => json_encode([
+                ['id' => 1, 'evento' => 'Uno', 'imagen' => 'e1.jpeg', 'url' => 'uno', 'promocion_text' => '2x1'],
+                ['id' => 2, 'evento' => 'Dos', 'imagen' => 'e2.jpeg', 'url' => 'dos', 'promocion_text' => ''],
+            ]),
+        ];
+        Redis::shouldReceive('get')->andReturnUsing(fn ($key) => $values[$key] ?? null);
+
+        $this->get('/')->assertOk()->assertInertia(fn (Assert $page) => $page
+            ->where('banners.0.promotion', '2x1')
+            ->where('banners.1.promotion', null)
+        );
+    }
 }
