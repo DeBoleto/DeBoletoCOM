@@ -73,6 +73,7 @@ class CajaApertura extends LegacyModel
             'revision_estatus' => 'integer',
             'revision_pk_usuario' => 'integer',
             'revision_fecha' => 'datetime',
+            'respuesta_fecha' => 'datetime',
             'eliminado' => 'integer',
         ];
     }
@@ -112,8 +113,20 @@ class CajaApertura extends LegacyModel
         return ! $this->isOpen() && (int) $this->revision_estatus === self::REVIEW_APPROVED;
     }
 
+    /**
+     * Con observación: el cajero puede responderla para que se revise otra vez.
+     */
+    public function isObserved(): bool
+    {
+        return ! $this->isOpen() && (int) $this->revision_estatus === self::REVIEW_OBSERVED;
+    }
+
     public function reviewLabel(): string
     {
+        if ((int) $this->revision_estatus === self::REVIEW_PENDING && filled($this->respuesta_cajero)) {
+            return 'Observación atendida';
+        }
+
         return self::REVIEW_LABELS[(int) $this->revision_estatus] ?? self::REVIEW_LABELS[self::REVIEW_PENDING];
     }
 

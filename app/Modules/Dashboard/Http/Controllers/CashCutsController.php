@@ -172,6 +172,8 @@ class CashCutsController extends Controller
                 'by' => $register->revisor ? $this->name($register->revisor) : null,
                 'at' => $register->revision_fecha?->format('d/m/Y H:i'),
                 'observation' => $register->revision_observacion,
+                'answer' => $register->respuesta_cajero,
+                'answeredAt' => $register->respuesta_fecha?->format('d/m/Y H:i'),
             ],
         ];
     }

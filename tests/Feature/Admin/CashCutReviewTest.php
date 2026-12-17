@@ -71,6 +71,58 @@ class CashCutReviewTest extends TestCase
                 ->where('register.difference', null));
     }
 
+    public function test_the_cashier_answers_an_observation_and_the_cut_is_reviewed_again(): void
+    {
+        $cashier = $this->createCustomer(['pk_usuario_tipo' => 2, 'correo' => 'cajero@deboleto.mx']);
+        $admin = $this->createCustomer(['pk_usuario_tipo' => 1, 'correo' => 'admin@deboleto.mx']);
+        $register = $this->register($cashier, ['efectivo_contado' => 480, 'diferencia' => -20]);
+        $this->asAdmin($admin)->post("/dashboard/cortes-caja/{$register}/observacion", ['observacion' => 'Faltan $20; repónlos en caja.']);
+
+        $this->asCashier($cashier)->get("/boxoffice/caja/cortes/{$register}")
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('register.review.canAnswer', true)
+                ->where('register.review.observation', 'Faltan $20; repónlos en caja.')
+                ->where('reveal', false));
+
+        $this->asCashier($cashier)->post("/boxoffice/caja/cortes/{$register}/respuesta", ['respuesta' => '  Repuse los $20 con el supervisor.  '])
+            ->assertRedirect("/boxoffice/caja/cortes/{$register}")
+            ->assertSessionHasNoErrors();
+
+        $this->assertDatabaseHas('cajas_aperturas', [
+            'pk_caja_apertura' => $register,
+            'revision_estatus' => CajaApertura::REVIEW_PENDING,
+            'respuesta_cajero' => 'Repuse los $20 con el supervisor.',
+        ]);
+        $this->asCashier($cashier)->get("/boxoffice/caja/cortes/{$register}")
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('register.review.label', 'Observación atendida')
+                ->where('register.review.canAnswer', false)
+                ->where('reveal', false));
+
+        // El administrador ve la respuesta; una observación nueva espera otra respuesta.
+        $this->asAdmin($admin)->get("/dashboard/cortes-caja/{$register}")
+            ->assertInertia(fn (Assert $page) => $page->where('cut.review.answer', 'Repuse los $20 con el supervisor.'));
+        $this->asAdmin($admin)->post("/dashboard/cortes-caja/{$register}/observacion", ['observacion' => 'Falta el comprobante.']);
+        $this->assertDatabaseHas('cajas_aperturas', ['pk_caja_apertura' => $register, 'revision_estatus' => CajaApertura::REVIEW_OBSERVED, 'respuesta_cajero' => null]);
+    }
+
+    public function test_only_the_cashier_answers_and_only_observed_cuts(): void
+    {
+        $cashier = $this->createCustomer(['pk_usuario_tipo' => 2, 'correo' => 'cajero@deboleto.mx']);
+        $other = $this->createCustomer(['pk_usuario_tipo' => 2, 'correo' => 'otro@deboleto.mx']);
+        $pending = $this->register($cashier);
+        $observed = $this->register($cashier, ['revision_estatus' => CajaApertura::REVIEW_OBSERVED, 'revision_observacion' => 'Revisa el fondo']);
+
+        $this->asCashier($cashier)->post("/boxoffice/caja/cortes/{$pending}/respuesta", ['respuesta' => 'Listo'])
+            ->assertSessionHasErrors('respuesta');
+        $this->asCashier($other)->post("/boxoffice/caja/cortes/{$observed}/respuesta", ['respuesta' => 'Listo'])
+            ->assertNotFound();
+        $this->asCashier($cashier)->post("/boxoffice/caja/cortes/{$observed}/respuesta", ['respuesta' => ''])
+            ->assertSessionHasErrors('respuesta');
+
+        $this->assertDatabaseHas('cajas_aperturas', ['pk_caja_apertura' => $observed, 'revision_estatus' => CajaApertura::REVIEW_OBSERVED, 'respuesta_cajero' => null]);
+    }
+
     public function test_administrators_see_everything_even_their_own_register(): void
     {
         $admin = $this->createCustomer(['pk_usuario_tipo' => 1, 'correo' => 'admin@deboleto.mx']);
@@ -287,6 +339,8 @@ class CashCutReviewTest extends TestCase
             $table->integer('revision_pk_usuario')->nullable();
             $table->dateTime('revision_fecha')->nullable();
             $table->string('revision_observacion', 1000)->nullable();
+            $table->string('respuesta_cajero', 1000)->nullable();
+            $table->dateTime('respuesta_fecha')->nullable();
             $table->integer('creacion_pk_usuario')->nullable();
             $table->dateTime('creacion_fecha')->nullable();
             $table->integer('modificacion_pk_usuario')->nullable();
