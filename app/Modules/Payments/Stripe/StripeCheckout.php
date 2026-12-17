@@ -96,7 +96,19 @@ class StripeCheckout
             method: self::METHOD,
             redirectUrl: ($session['status'] ?? null) === 'open' ? ($session['url'] ?? null) : null,
             card: $this->card($session),
+            reference: $this->paymentIntent($session),
         );
+    }
+
+    /**
+     * Id del pago (pi_…) con el que se busca o reembolsa en el panel de Stripe.
+     */
+    private function paymentIntent(array $session): ?string
+    {
+        $intent = $session['payment_intent'] ?? null;
+        $id = is_array($intent) ? ($intent['id'] ?? null) : $intent;
+
+        return is_string($id) && $id !== '' ? $id : null;
     }
 
     private function card(array $session): ?CardDetails

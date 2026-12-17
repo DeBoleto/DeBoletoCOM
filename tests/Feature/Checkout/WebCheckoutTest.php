@@ -362,6 +362,9 @@ class WebCheckoutTest extends TestCase
         $this->assertSame(PurchaseStatus::Paid, $purchase->status());
         $this->assertSame([TicketStatus::Issued->value], $this->ticketStatuses($purchase));
         $this->assertSame('411111XXXXXX1111', $purchase->getAttribute('tarjeta_numero'));
+        $this->assertNull($purchase->pk_stripe);
+        $response = json_decode((string) DB::table('eventos_compras_logs')->where('pk_openpay', $purchase->pk_openpay)->value('json_respuesta'), true);
+        $this->assertEquals(['id' => $purchase->pk_openpay, 'gateway' => 'openpay', 'status' => 'completed'], array_intersect_key($response, array_flip(['id', 'gateway', 'status'])));
         $this->assertSame([], $this->seatLocks->seats());
         Event::assertDispatchedTimes(WebPurchasePaid::class, 1);
 
