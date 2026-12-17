@@ -36,7 +36,9 @@ class StripeCheckout
             ->withHeaders(['Idempotency-Key' => "checkout-{$orderId}"])
             ->post('/v1/checkout/sessions', array_filter([
                 'mode' => 'payment',
-                'payment_method_types' => $this->paymentMethods(),
+                // Solo tarjeta: sin Link, que pedía un código por SMS al teléfono de su cuenta.
+                'payment_method_types' => ['card'],
+                'wallet_options' => ['link' => ['display' => 'never']],
                 'locale' => 'es-419',
                 'client_reference_id' => $orderId,
                 'customer_email' => $email ?: null,
@@ -78,19 +80,6 @@ class StripeCheckout
     public function expire(string $sessionId): void
     {
         $this->send(fn () => $this->client()->post('/v1/checkout/sessions/'.rawurlencode($sessionId).'/expire'), allowConflict: true);
-    }
-
-    /**
-     * Formas de pago de la página de Stripe (services.stripe.payment_methods); la tarjeta
-     * siempre va.
-     *
-     * @return list<string>
-     */
-    private function paymentMethods(): array
-    {
-        $methods = array_intersect((array) config('services.stripe.payment_methods'), ['card', 'link']);
-
-        return array_values(array_unique(['card', ...$methods]));
     }
 
     private function toCharge(array $session): Charge
@@ -172,6 +161,7 @@ class StripeCheckout
     {
         return Http::baseUrl((string) config('services.stripe.base_url'))
             ->withToken((string) config('services.stripe.secret'))
+            ->withHeaders(['Stripe-Version' => (string) config('services.stripe.api_version')])
             ->acceptJson()
             ->timeout((int) config('services.stripe.timeout', 20));
     }
