@@ -66,6 +66,9 @@ return [
         'webhook_secret' => env('STRIPE_WEBHOOK_SECRET'),
         'base_url' => 'https://api.stripe.com',
         'timeout' => (int) env('STRIPE_TIMEOUT', 20),
+        // Formas de pago en la página de Stripe, separadas por coma: "card" (tarjeta) y
+        // "link" (Link de Stripe; actívalo antes en Configuración > Métodos de pago).
+        'payment_methods' => array_values(array_filter(array_map('trim', explode(',', (string) env('STRIPE_PAYMENT_METHODS', 'card'))))),
     ],
 
     'facebook' => [

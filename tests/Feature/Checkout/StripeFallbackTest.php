@@ -115,6 +115,7 @@ class StripeFallbackTest extends TestCase
         Http::assertSent(fn (Request $request) => $request->url() === self::SESSIONS
             && $request->hasHeader('Authorization', 'Bearer sk_test_123')
             && $request['client_reference_id'] === $purchase->codigo
+            && $request['payment_method_types'] === ['card']
             && $request['line_items'][0]['price_data']['currency'] === 'mxn'
             && $request['line_items'][0]['price_data']['unit_amount'] === 113090
             && str_contains($request['success_url'], '/compra/stripe/regreso?session_id={CHECKOUT_SESSION_ID}'));
@@ -143,6 +144,20 @@ class StripeFallbackTest extends TestCase
         ], json_decode($log->json_respuesta, true));
         $this->assertSame(['A1', 'A2'], EventosFuncionesBoletos::query()->where('pk_evento_funcion_boleto_status', TicketStatus::Issued->value)->orderBy('asiento')->pluck('asiento')->all());
         Event::assertDispatchedTimes(WebPurchasePaid::class, 1);
+    }
+
+    public function test_link_can_be_offered_next_to_the_card(): void
+    {
+        config(['services.stripe.payment_methods' => ['link', 'card', 'oxxo']]);
+        $this->startPurchase();
+        $this->declinedCardPayment();
+        $this->declinedCardPayment();
+        Http::fake([self::SESSIONS => Http::response($this->stripeSession('open'))]);
+
+        $this->post('/compra/10/pago', $this->stripePayment(), ['X-Inertia' => 'true'])->assertStatus(409);
+
+        Http::assertSent(fn (Request $request) => $request->url() === self::SESSIONS
+            && $request['payment_method_types'] === ['card', 'link']);
     }
 
     public function test_cancelling_on_stripe_releases_the_purchase(): void
