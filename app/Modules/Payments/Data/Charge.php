@@ -20,6 +20,8 @@ final class Charge
         public readonly ?TransferDetails $transfer = null,
         public readonly ?Carbon $dueDate = null,
         public readonly ?string $errorMessage = null,
+        // Referencia del pago en la pasarela cuando no es el id (Stripe: el payment_intent).
+        public readonly ?string $reference = null,
     ) {}
 
     public static function fromOpenPay(array $data): self

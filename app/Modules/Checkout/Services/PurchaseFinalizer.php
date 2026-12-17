@@ -80,7 +80,7 @@ class PurchaseFinalizer
                 $this->holds->releaseAll($snapshot['owner']);
             }
 
-            $this->recordResponse($charge);
+            $this->recordResponse($locked, $charge);
 
             return true;
         });
@@ -209,16 +209,24 @@ class PurchaseFinalizer
         ];
     }
 
-    private function recordResponse(Charge $charge): void
+    /**
+     * Respuesta del cobro en el log de la compra, con la pasarela que lo procesó. El log
+     * se busca por la compra: el de Stripe no lleva pk_openpay.
+     */
+    private function recordResponse(EventosCompras $purchase, Charge $charge): void
     {
-        EventosCompraLog::query()->where('pk_openpay', $charge->id)->update([
-            'json_respuesta' => json_encode([
+        $log = $this->log($purchase) ?? EventosCompraLog::query()->where('pk_openpay', $charge->id)->latest('pk_evento_compra_log')->first();
+
+        $log?->forceFill([
+            'json_respuesta' => json_encode(array_filter([
                 'id' => $charge->id,
                 'status' => $charge->status->value,
                 'amount' => $charge->amount,
                 'order_id' => $charge->orderId,
                 'method' => $charge->method,
-            ]),
-        ]);
+                'gateway' => $charge->method === StripeCheckout::METHOD ? 'stripe' : 'openpay',
+                'reference' => $charge->reference,
+            ], fn ($value) => $value !== null)),
+        ])->save();
     }
 }

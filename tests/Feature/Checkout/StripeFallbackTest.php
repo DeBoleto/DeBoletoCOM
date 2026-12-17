@@ -3,6 +3,7 @@
 namespace Tests\Feature\Checkout;
 
 use App\Modules\Checkout\Events\WebPurchasePaid;
+use App\Modules\Orders\Enums\PaymentType;
 use App\Modules\Orders\Enums\PurchaseStatus;
 use App\Modules\Orders\Models\EventosCompras;
 use App\Modules\Payments\Contracts\PaymentGateway;
@@ -125,6 +126,21 @@ class StripeFallbackTest extends TestCase
         $purchase->refresh();
         $this->assertSame(PurchaseStatus::Paid, $purchase->status());
         $this->assertSame('XXXXXXXXXXXX4242', $purchase->getAttribute('tarjeta_numero'));
+        // Queda registrado que lo procesó Stripe: tipo de compra 8, su sesión y el id del pago.
+        $this->assertSame(PaymentType::Stripe->value, (int) $purchase->pk_evento_compra_tipo);
+        $this->assertSame('cs_test_abc', $purchase->pk_stripe);
+        $this->assertNull($purchase->pk_openpay);
+        $log = DB::table('eventos_compras_logs')->where('json_compra', 'like', '%"purchase_code":"'.$purchase->codigo.'"%')->sole();
+        $this->assertSame('stripe', json_decode($log->json_openpay, true)['gateway']);
+        $this->assertSame([
+            'id' => 'cs_test_abc',
+            'status' => 'completed',
+            'amount' => 1130.9,
+            'order_id' => $purchase->codigo,
+            'method' => 'stripe',
+            'gateway' => 'stripe',
+            'reference' => 'pi_test_123',
+        ], json_decode($log->json_respuesta, true));
         $this->assertSame(['A1', 'A2'], EventosFuncionesBoletos::query()->where('pk_evento_funcion_boleto_status', TicketStatus::Issued->value)->orderBy('asiento')->pluck('asiento')->all());
         Event::assertDispatchedTimes(WebPurchasePaid::class, 1);
     }
@@ -287,7 +303,7 @@ class StripeFallbackTest extends TestCase
             'amount_total' => 113090,
             'client_reference_id' => $code,
             'url' => $status === 'open' ? 'https://checkout.stripe.com/c/pay/cs_test_abc' : null,
-            'payment_intent' => $paymentStatus === 'paid' ? ['latest_charge' => [
+            'payment_intent' => $paymentStatus === 'paid' ? ['id' => 'pi_test_123', 'latest_charge' => [
                 'billing_details' => ['name' => 'ANA LOPEZ'],
                 'payment_method_details' => ['card' => ['last4' => '4242', 'exp_month' => 4, 'exp_year' => 2030, 'brand' => 'visa']],
             ]] : null,
