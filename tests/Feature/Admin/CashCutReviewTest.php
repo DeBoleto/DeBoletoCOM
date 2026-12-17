@@ -57,15 +57,48 @@ class CashCutReviewTest extends TestCase
     public function test_the_cashier_counts_blind_while_the_register_is_open(): void
     {
         $cashier = $this->createCustomer(['pk_usuario_tipo' => 2, 'correo' => 'cajero@deboleto.mx']);
-        $this->register($cashier, ['estatus' => CajaApertura::STATUS_OPEN, 'monto_apertura' => 500]);
+        $register = $this->register($cashier, ['estatus' => CajaApertura::STATUS_OPEN, 'monto_apertura' => 500]);
+        $this->sale($register, $cashier);
 
+        // Ni sus compras ni cuántos boletos lleva: no cuadra el efectivo con lo que marca el sistema.
         $this->asCashier($cashier)->get('/boxoffice/caja')
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page
                 ->component('BoxOffice/CashRegister/Show')
                 ->where('reveal', false)
-                ->where('totals', ['purchases' => 0, 'tickets' => 0])
+                ->where('purchases', [])
+                ->where('totals', [])
                 ->where('register.difference', null));
+    }
+
+    public function test_administrators_see_everything_even_their_own_register(): void
+    {
+        $admin = $this->createCustomer(['pk_usuario_tipo' => 1, 'correo' => 'admin@deboleto.mx']);
+        $register = $this->register($admin, ['estatus' => CajaApertura::STATUS_OPEN, 'monto_apertura' => 500]);
+        $this->sale($register, $admin);
+
+        $this->asCashier($admin)->get('/boxoffice/caja')
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('reveal', true)
+                ->has('purchases', 1)
+                ->where('purchases.0.total', 1000)
+                ->where('totals.cash', 1000)
+                ->where('totals.expectedCash', 1500));
+    }
+
+    private function sale(int $register, Usuarios $seller): void
+    {
+        $purchase = DB::table('eventos_compras')->insertGetId([
+            'pk_usuario' => $seller->pk_usuario, 'pk_evento' => 10, 'pk_evento_funcion' => 20,
+            'pk_evento_compra_tipo' => 1, 'codigo' => 'CAJA1', 'estatus' => 0, 'total_compra' => 1000,
+            'creacion_fecha' => now()->toDateTimeString(),
+        ]);
+        DB::table('eventos_funciones_boletos')->insert([
+            'pk_evento' => 10, 'pk_evento_funcion' => 20, 'pk_evento_localidad' => 30, 'pk_evento_compra' => $purchase,
+            'pk_evento_funcion_boleto_status' => 1, 'asiento' => 'A1', 'precio' => 1000, 'cortesia' => 0, 'ocultar' => 0,
+        ]);
+        DB::table('cajas_aperturas_compras')->insert(['pk_caja_apertura' => $register, 'pk_evento_compra' => $purchase]);
     }
 
     public function test_the_cashier_sees_the_result_only_after_the_approval(): void
@@ -83,7 +116,8 @@ class CashCutReviewTest extends TestCase
                     ->where('register.countedCash', 480)
                     ->where('register.difference', null)
                     ->missing('totals.expectedCash')
-                    ->missing('totals.cash'));
+                    ->where('purchases', [])
+                    ->where('totals', []));
         }
 
         $this->asCashier($cashier)->get("/boxoffice/caja/cortes/{$approved}")

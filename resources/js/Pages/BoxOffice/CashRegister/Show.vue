@@ -59,7 +59,7 @@
                 </div>
             </section>
 
-            <section class="overflow-x-auto rounded-xl border border-bo-line bg-bo-card" aria-labelledby="purchases-title">
+            <section v-if="reveal" class="overflow-x-auto rounded-xl border border-bo-line bg-bo-card" aria-labelledby="purchases-title">
                 <div class="flex items-center justify-between border-b border-bo-line px-5 py-3">
                     <h2 id="purchases-title" class="font-semibold">Compras de la caja</h2>
                     <p class="tabular text-sm text-bo-slate">{{ totals.purchases }} compras · {{ totals.tickets }} boletos</p>
@@ -72,7 +72,7 @@
                             <th scope="col" class="px-5 py-3 font-medium">Evento</th>
                             <th scope="col" class="px-5 py-3 font-medium">Forma de pago</th>
                             <th scope="col" class="px-5 py-3 text-right font-medium">Boletos</th>
-                            <th v-if="reveal" scope="col" class="px-5 py-3 text-right font-medium">Total</th>
+                            <th scope="col" class="px-5 py-3 text-right font-medium">Total</th>
                         </tr>
                     </thead>
                     <tbody class="divide-y divide-bo-line">
@@ -85,17 +85,17 @@
                                 {{ purchase.tickets }}
                                 <span v-if="purchase.courtesies" class="text-xs text-bo-slate">({{ purchase.courtesies }} cortesía{{ purchase.courtesies === 1 ? "" : "s" }})</span>
                             </td>
-                            <td v-if="reveal" class="tabular px-5 py-3 text-right font-semibold">{{ money(purchase.total) }}</td>
+                            <td class="tabular px-5 py-3 text-right font-semibold">{{ money(purchase.total) }}</td>
                         </tr>
                         <tr v-if="!purchases.length">
-                            <td :colspan="reveal ? 6 : 5" class="px-5 py-8 text-center text-bo-slate">Todavía no hay ventas en esta caja.</td>
+                            <td colspan="6" class="px-5 py-8 text-center text-bo-slate">Todavía no hay ventas en esta caja.</td>
                         </tr>
                     </tbody>
                     <tfoot v-if="purchases.length" class="border-t border-bo-line font-semibold">
                         <tr>
-                            <td colspan="4" class="px-5 py-3">{{ reveal ? "Total vendido" : "Boletos vendidos" }}</td>
+                            <td colspan="4" class="px-5 py-3">Total vendido</td>
                             <td class="tabular px-5 py-3 text-right">{{ totals.tickets }}</td>
-                            <td v-if="reveal" class="tabular px-5 py-3 text-right">{{ money(totals.sales) }}</td>
+                            <td class="tabular px-5 py-3 text-right">{{ money(totals.sales) }}</td>
                         </tr>
                     </tfoot>
                 </table>
@@ -192,7 +192,7 @@ import { money } from "@/components/BoxOffice/format.js";
 
 const props = defineProps({
     register: { type: Object, required: true },
-    purchases: { type: Array, required: true },
+    purchases: { type: Array, default: () => [] },
     totals: { type: Object, required: true },
     reveal: { type: Boolean, default: false },
 });
