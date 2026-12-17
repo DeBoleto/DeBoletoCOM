@@ -53,6 +53,8 @@ return [
     'test_charge' => [
         'users' => env('CHECKOUT_TEST_CHARGE_USERS', ''),
         'amount' => env('CHECKOUT_TEST_CHARGE_AMOUNT', 1),
+        // En Stripe el mínimo es 10 MXN: un monto menor se cobra como 10.
+        'stripe_amount' => env('CHECKOUT_TEST_CHARGE_STRIPE_AMOUNT', 10),
     ],
 
     // Eventos con un máximo propio de boletos por compra.

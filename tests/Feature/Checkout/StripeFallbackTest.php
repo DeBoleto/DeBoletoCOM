@@ -148,6 +148,34 @@ class StripeFallbackTest extends TestCase
         Event::assertDispatchedTimes(WebPurchasePaid::class, 1);
     }
 
+    public function test_test_customers_are_charged_stripe_minimum_and_keep_real_totals(): void
+    {
+        $customer = $this->createCustomer();
+        config(['checkout.test_charge.users' => (string) $customer->pk_usuario, 'checkout.test_charge.amount' => 1, 'checkout.test_charge.stripe_amount' => 1]);
+        $this->actingAs($customer, 'customer')
+            ->post('/compra/10/seleccion', ['funcion' => 20, 'localidad' => 30, 'seccion' => 'pref', 'asientos' => ['A1', 'A2']]);
+        $this->declinedCardPayment();
+        $this->declinedCardPayment();
+
+        Http::fake([self::SESSIONS => Http::response($this->stripeSession('open', amount: 1000))]);
+        $this->post('/compra/10/pago', $this->stripePayment(), ['X-Inertia' => 'true'])->assertStatus(409);
+
+        // Stripe no cobra menos de 10 MXN: el cobro de prueba es de 10 aunque se configure 1.
+        Http::assertSent(fn (Request $request) => $request->url() === self::SESSIONS
+            && $request['line_items'][0]['price_data']['unit_amount'] === 1000);
+
+        $purchase = EventosCompras::query()->where('pk_stripe', 'cs_test_abc')->sole();
+        $this->assertGreaterThan(10, (float) $purchase->total_compra);
+        $snapshot = json_decode((string) DB::table('eventos_compras_logs')->where('json_compra', 'like', '%"purchase_code":"'.$purchase->codigo.'"%')->value('json_compra'), true);
+        $this->assertTrue($snapshot['test_charge']);
+        $this->assertSame(10, (int) $snapshot['amount']);
+
+        Http::fake([self::SESSIONS.'/cs_test_abc*' => Http::response($this->stripeSession('complete', 'paid', $purchase->codigo, 1000))]);
+        $this->get('/compra/stripe/regreso?session_id=cs_test_abc')->assertRedirect('/compra/'.$purchase->codigo);
+
+        $this->assertSame(PurchaseStatus::Paid, $purchase->fresh()->status());
+    }
+
     public function test_cancelling_on_stripe_releases_the_purchase(): void
     {
         $this->startPurchase();
@@ -295,7 +323,7 @@ class StripeFallbackTest extends TestCase
         return ['metodo' => 'stripe', 'acepto' => true];
     }
 
-    private function stripeSession(string $status, string $paymentStatus = 'unpaid', ?string $code = null): array
+    private function stripeSession(string $status, string $paymentStatus = 'unpaid', ?string $code = null, int $amount = 113090): array
     {
         $code ??= (string) EventosCompras::query()->latest('pk_evento_compra')->value('codigo');
 
@@ -303,7 +331,7 @@ class StripeFallbackTest extends TestCase
             'id' => 'cs_test_abc',
             'status' => $status,
             'payment_status' => $paymentStatus,
-            'amount_total' => 113090,
+            'amount_total' => $amount,
             'client_reference_id' => $code,
             'url' => $status === 'open' ? 'https://checkout.stripe.com/c/pay/cs_test_abc' : null,
             'payment_intent' => $paymentStatus === 'paid' ? ['id' => 'pi_test_123', 'latest_charge' => [
