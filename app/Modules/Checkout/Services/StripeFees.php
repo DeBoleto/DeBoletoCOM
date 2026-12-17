@@ -21,6 +21,14 @@ class StripeFees
     public function __construct(private readonly CommissionCalculator $commissions) {}
 
     /**
+     * Si se puede cobrar en Stripe: sin su tipo de compra no hay con qué calcular el cargo.
+     */
+    public function available(): bool
+    {
+        return EventosComprasTipos::query()->whereKey(PaymentType::Stripe->value)->whereNotNull('comision_porcentaje')->exists();
+    }
+
+    /**
      * @throws CheckoutException si el tipo de compra de Stripe no existe.
      */
     public function rate(): float
@@ -28,7 +36,7 @@ class StripeFees
         $rate = EventosComprasTipos::query()->whereKey(PaymentType::Stripe->value)->value('comision_porcentaje');
 
         if ($rate === null) {
-            throw new CheckoutException('El pago con Stripe no está disponible en este momento.');
+            throw new CheckoutException('El pago con tarjeta no está disponible en este momento. Intenta más tarde.');
         }
 
         return (float) $rate;

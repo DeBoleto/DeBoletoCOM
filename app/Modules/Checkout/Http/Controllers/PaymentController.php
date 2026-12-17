@@ -12,6 +12,7 @@ use App\Modules\Checkout\Services\PaymentProcessor;
 use App\Modules\Checkout\Services\PendingPurchaseWriter;
 use App\Modules\Checkout\Services\PurchaseFinalizer;
 use App\Modules\Checkout\Services\QuoteCalculator;
+use App\Modules\Checkout\Services\QuoteOptions;
 use App\Modules\Checkout\Services\SelectionBuilder;
 use App\Modules\Checkout\Services\StripeFees;
 use App\Modules\Checkout\Services\WebCatalog;
@@ -72,7 +73,12 @@ class PaymentController extends Controller
         }
 
         $eventRow = $this->catalog->eventRow($evento);
-        $quote = $this->quotes->quote($cart, $eventRow);
+        // Después de los intentos rechazados la tarjeta se cobra en Stripe: el total ya
+        // viene con su comisión y sin meses sin intereses.
+        $viaStripe = $this->viaStripe($customer->pk_usuario, $evento);
+        $quote = $viaStripe
+            ? $this->quotes->quote($this->stripeFees->apply($cart, $event), $eventRow, new QuoteOptions(stripe: true))
+            : $this->quotes->quote($cart, $eventRow);
 
         try {
             $selections->ensureCanPurchase($event, $customer);
@@ -95,8 +101,8 @@ class PaymentController extends Controller
             'openpay' => $gateway->publicConfig(),
             'heldUntil' => $cart->heldUntil,
             'transferEnabled' => (bool) config('checkout.transfer_enabled'),
-            'stripeAvailable' => $this->failures->stripeAvailable($customer->pk_usuario, $evento),
-            'notice' => $stripeCancelled ? 'No se completó el pago con Stripe. Puedes intentarlo de nuevo.' : null,
+            'stripeAvailable' => $viaStripe,
+            'notice' => $stripeCancelled ? 'No se completó el pago. Puedes intentarlo de nuevo.' : null,
             'transferHours' => (int) config('checkout.transfer_hours'),
             'whatsapp' => $customer->telefono,
             'whatsappAvailable' => WhatsAppDelivery::allowed($event),
@@ -133,8 +139,15 @@ class PaymentController extends Controller
             return $this->backToSeats($event, $cart, 'Se terminó el tiempo para pagar. Elige tus boletos de nuevo.');
         }
 
-        if ($request->paysWithStripe() && ! $this->failures->stripeAvailable($customer->pk_usuario, $evento)) {
-            return back()->with('error', 'El pago con Stripe no está disponible para esta compra.');
+        $viaStripe = $this->viaStripe($customer->pk_usuario, $evento);
+
+        if ($request->paysWithStripe() && ! $viaStripe) {
+            return back()->with('error', 'Esta forma de pago no está disponible para esta compra.');
+        }
+
+        // Cumplidos los intentos, la tarjeta ya no se cobra en OpenPay sino en Stripe.
+        if ($viaStripe && $request->validated('metodo') === 'card') {
+            return back()->with('error', 'Actualizamos el total de tu compra. Revísalo y vuelve a pagar.');
         }
 
         $lock = Cache::lock("checkout:pay:{$customer->pk_usuario}:{$evento}", 90);
@@ -289,7 +302,7 @@ class PaymentController extends Controller
 
         $this->failures->record($customer->pk_usuario, $evento);
 
-        return response()->json(['stripeAvailable' => $this->failures->stripeAvailable($customer->pk_usuario, $evento)]);
+        return response()->json(['stripeAvailable' => $this->viaStripe($customer->pk_usuario, $evento)]);
     }
 
     /**
@@ -343,5 +356,13 @@ class PaymentController extends Controller
         $customer = Auth::guard('customer')->user();
 
         return $customer instanceof Usuarios ? $customer : null;
+    }
+
+    /**
+     * Cumplidos los intentos rechazados, la tarjeta se cobra en Stripe (si se puede cobrar ahí).
+     */
+    private function viaStripe(int $customerId, int $eventId): bool
+    {
+        return $this->failures->stripeAvailable($customerId, $eventId) && $this->stripeFees->available();
     }
 }
