@@ -35,6 +35,14 @@
                             fetchpriority="high"
                         />
 
+                        <span
+                            v-if="banner.promotion"
+                            class="slide-promo"
+                            :style="promotionStyle(banner.promotion)"
+                            :title="`Promoción ${banner.promotion}`"
+                            >{{ banner.promotion }}</span
+                        >
+
                         <div class="slide-content slide-content--banner">
                             <div class="slide-footer">
                                 <a :href="banner.url" class="slide-cta"
@@ -149,6 +157,7 @@
 </template>
 
 <script setup>
+import { promotionStyle } from "./promotionTone.js";
 import { ref, computed, onMounted, onUnmounted } from "vue";
 
 const props = defineProps({
@@ -332,6 +341,26 @@ onUnmounted(() => {
     display: flex;
     flex-direction: column;
     gap: var(--space-4);
+}
+
+.slide-promo {
+    position: absolute;
+    top: var(--space-4);
+    left: var(--space-4);
+    z-index: 2;
+    max-width: calc(100% - var(--space-8));
+    padding: var(--space-2) var(--space-4);
+    overflow: hidden;
+    border-radius: var(--radius-full);
+    background: #c026d3;
+    color: #fff;
+    font-size: var(--text-sm);
+    font-weight: 800;
+    letter-spacing: 0.04em;
+    text-overflow: ellipsis;
+    text-transform: uppercase;
+    white-space: nowrap;
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.3);
 }
 
 .slide-content--banner {

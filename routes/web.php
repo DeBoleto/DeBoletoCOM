@@ -168,6 +168,8 @@ Route::get('/', function () use ($getData, $imageUrl) {
     // cercanía (ciudad, estado y fecha más próxima).
     $banners = array_map(fn ($b) => [
         'url' => ! empty($b['url']) ? '/evento/'.$b['url'] : '#',
+        // Etiqueta de la promoción activa del evento (2x1, MSI, descuento…), como en las tarjetas.
+        'promotion' => $promotionOf($b),
         'image' => $imageUrl($b['imagen'], true),
         'price' => ($b['desde'] ?? 0) > 0 ? '$'.number_format((float) $b['desde'], 0) : '',
         'city' => $b['ciudad'] ?? '',
