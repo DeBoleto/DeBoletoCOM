@@ -127,20 +127,20 @@ class StripeCheckout
     private function send(callable $request, bool $allowConflict = false): Response
     {
         if (! $this->configured()) {
-            throw new PaymentException('El pago con Stripe no está disponible.');
+            throw new PaymentException('El pago con tarjeta no está disponible en este momento.');
         }
 
         try {
             $response = $request();
         } catch (ConnectionException $exception) {
-            throw new PaymentException('No pudimos conectar con Stripe. Intenta de nuevo.', null, $exception);
+            throw new PaymentException('No pudimos conectar con la página de pago. Intenta de nuevo.', null, $exception);
         }
 
         if ($response->successful() || ($allowConflict && $response->status() === 400)) {
             return $response;
         }
 
-        throw new PaymentException('Stripe no pudo procesar el pago. Intenta de nuevo.', (string) ($response->json('error.code') ?? $response->status()));
+        throw new PaymentException('No se pudo procesar el pago. Intenta de nuevo.', (string) ($response->json('error.code') ?? $response->status()));
     }
 
     private function client(): PendingRequest

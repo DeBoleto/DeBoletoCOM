@@ -68,7 +68,7 @@ class StripeFallbackTest extends TestCase
         Http::fake();
 
         $this->post('/compra/10/pago', $this->stripePayment())
-            ->assertSessionHas('error', 'El pago con Stripe no está disponible para esta compra.');
+            ->assertSessionHas('error', 'Esta forma de pago no está disponible para esta compra.');
 
         Http::assertNothingSent();
         $this->assertSame(0, EventosCompras::query()->count());
@@ -144,7 +144,7 @@ class StripeFallbackTest extends TestCase
         $this->post('/compra/10/pago', $this->stripePayment(), ['X-Inertia' => 'true'])->assertStatus(409);
 
         $this->get('/compra/10/pago?stripe=cancelado')
-            ->assertInertia(fn (Assert $page) => $page->where('notice', 'No se completó el pago con Stripe. Puedes intentarlo de nuevo.'));
+            ->assertInertia(fn (Assert $page) => $page->where('notice', 'No se completó el pago. Puedes intentarlo de nuevo.'));
 
         $purchase = EventosCompras::query()->where('pk_stripe', 'cs_test_abc')->sole();
         $this->assertSame(PurchaseStatus::Rejected, $purchase->status());
@@ -166,6 +166,34 @@ class StripeFallbackTest extends TestCase
             ->assertJsonPath('quote.payment', 50.9);
     }
 
+    public function test_after_the_failures_the_page_already_shows_the_stripe_total(): void
+    {
+        $this->startPurchase();
+        $this->get('/compra/10/pago')->assertInertia(fn (Assert $page) => $page->where('quote.payment', 55.91));
+
+        $this->declinedCardPayment();
+        $this->declinedCardPayment();
+
+        $this->get('/compra/10/pago')->assertInertia(fn (Assert $page) => $page
+            ->where('stripeAvailable', true)
+            ->where('quote.service', 80)
+            ->where('quote.payment', 50.9)
+            ->where('quote.installments', null));
+    }
+
+    public function test_after_the_failures_the_card_is_no_longer_charged_in_openpay(): void
+    {
+        $this->startPurchase();
+        $this->declinedCardPayment();
+        $this->declinedCardPayment();
+        $charges = count($this->gateway->requests);
+
+        $this->post('/compra/10/pago', ['metodo' => 'card', 'token_id' => 'tok123', 'device_session_id' => 'dev-1', 'acepto' => true])
+            ->assertSessionHas('error', 'Actualizamos el total de tu compra. Revísalo y vuelve a pagar.');
+
+        $this->assertCount($charges, $this->gateway->requests);
+    }
+
     public function test_stripe_is_unavailable_without_its_payment_type(): void
     {
         DB::table('eventos_compras_tipos')->where('pk_evento_compra_tipo', 8)->delete();
@@ -175,9 +203,15 @@ class StripeFallbackTest extends TestCase
         Http::fake();
 
         $this->post('/compra/10/pago', $this->stripePayment())
-            ->assertSessionHas('error', 'El pago con Stripe no está disponible en este momento.');
+            ->assertSessionHas('error', 'Esta forma de pago no está disponible para esta compra.');
 
         Http::assertNothingSent();
+
+        // Sin Stripe la página carga y se sigue pagando con la tarjeta en OpenPay.
+        $this->get('/compra/10/pago')->assertOk()->assertInertia(fn (Assert $page) => $page->where('stripeAvailable', false));
+        $charges = count($this->gateway->requests);
+        $this->declinedCardPayment();
+        $this->assertCount($charges + 1, $this->gateway->requests);
     }
 
     public function test_the_webhook_needs_a_valid_signature_and_confirms_with_stripe(): void

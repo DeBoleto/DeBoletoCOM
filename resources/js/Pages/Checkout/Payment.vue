@@ -75,7 +75,7 @@
                                     <input v-model="method" type="radio" name="metodo" value="card" />
                                     <span>
                                         <strong>Tarjeta</strong>
-                                        <span class="option-hint">Débito o crédito<template v-if="options.installments.length">, hasta {{ maxInstallments }} MSI</template></span>
+                                        <span class="option-hint">Débito o crédito<template v-if="options.installments.length && !cardViaStripe">, hasta {{ maxInstallments }} MSI</template></span>
                                     </span>
                                 </label>
                                 <label v-if="transferEnabled" class="option" :class="{ 'is-active': method === 'transfer' }">
@@ -85,16 +85,9 @@
                                         <span class="option-hint">Tienes {{ transferHours }} horas para pagar</span>
                                     </span>
                                 </label>
-                                <label v-if="stripeOn" class="option" :class="{ 'is-active': method === 'stripe' }">
-                                    <input v-model="method" type="radio" name="metodo" value="stripe" />
-                                    <span>
-                                        <strong>Pagar con Stripe</strong>
-                                        <span class="option-hint">Con tarjeta, en la página segura de Stripe</span>
-                                    </span>
-                                </label>
                             </div>
 
-                            <template v-if="method === 'card'">
+                            <template v-if="usesCardForm">
                                 <div v-if="savedCards.length" class="saved-cards" role="radiogroup" aria-label="Tarjetas guardadas">
                                     <label v-for="saved in savedCards" :key="saved.id" class="saved-card" :class="{ 'is-active': cardChoice === saved.id }">
                                         <input v-model="cardChoice" type="radio" name="tarjeta" :value="saved.id" />
@@ -219,11 +212,7 @@
                                 </div>
                             </template>
 
-                            <ol v-else-if="method === 'stripe'" class="transfer-steps">
-                                <li><span>1</span>Te llevamos a la página segura de Stripe con el monto exacto.</li>
-                                <li><span>2</span>Captura tu tarjeta ahí; tu banco puede pedirte confirmar el pago.</li>
-                                <li><span>3</span>Al confirmarse el pago regresas aquí y te enviamos tus boletos.</li>
-                            </ol>
+                            <p v-else-if="method === 'card'" class="card-redirect">Al pagar capturas los datos de tu tarjeta en una página segura.</p>
 
                             <ol v-else class="transfer-steps">
                                 <li><span>1</span>Confirma y te mostramos una cuenta CLABE con el monto exacto.</li>
@@ -333,9 +322,8 @@
                                 </template>
                             </button>
                             <p v-if="pendingReason" id="pay-reason" class="pay-reason">{{ pendingReason }}</p>
-                            <button v-if="stripeOn && method === 'card'" type="button" class="stripe-switch" @click="method = 'stripe'">Pagar con Stripe</button>
-                            <p v-if="method === 'card'" class="secure-note">Tu banco confirma el pago (3D Secure). DeBoleto no guarda el número de tu tarjeta.</p>
-                            <p v-else-if="method === 'stripe'" class="secure-note">Stripe procesa el pago. DeBoleto no guarda el número de tu tarjeta.</p>
+                            <p v-if="usesCardForm" class="secure-note">Tu banco confirma el pago (3D Secure). DeBoleto no guarda el número de tu tarjeta.</p>
+                            <p v-else-if="method === 'card'" class="secure-note">Pago seguro. DeBoleto no guarda el número de tu tarjeta.</p>
                         </section>
                     </div>
                 </form>
@@ -377,8 +365,12 @@ const when = computed(() => [props.function.date, props.function.time].filter(Bo
 
 const quote = ref(props.quote);
 const method = ref("card");
-const stripeOn = ref(props.stripeAvailable);
-const payLabel = computed(() => ({ transfer: "Generar ficha SPEI", stripe: "Pagar con Stripe" })[method.value] ?? "Pagar");
+// Después de los intentos rechazados la tarjeta se cobra en la página segura de Stripe:
+// sin campos de tarjeta ni MSI y con el total que ya incluye su comisión.
+const cardViaStripe = ref(props.stripeAvailable);
+const usesCardForm = computed(() => method.value === "card" && !cardViaStripe.value);
+const sentMethod = computed(() => (method.value === "card" && cardViaStripe.value ? "stripe" : method.value));
+const payLabel = computed(() => (method.value === "transfer" ? "Generar ficha SPEI" : "Pagar"));
 const cardChoice = ref(props.savedCards[0]?.id ?? "new");
 const card = reactive({ holder: "", number: "", expiration: "", cvv: "" });
 const touched = reactive({ holder: false, number: false, expiration: false, cvv: false, whatsapp: false });
@@ -457,7 +449,7 @@ function showError(field) {
 }
 
 const cardReady = computed(() => {
-    if (method.value !== "card") return true;
+    if (!usesCardForm.value) return true;
     if (cardChoice.value !== "new") return !fieldErrors.value.cvv;
 
     return !fieldErrors.value.number && !fieldErrors.value.holder && !fieldErrors.value.expiration && !fieldErrors.value.cvv;
@@ -469,7 +461,7 @@ const showWhatsappError = computed(() => touched.whatsapp && !deliveryDone.value
 const canPay = computed(() => !props.blocked && accepted.value && cardReady.value && deliveryDone.value && !paying.value && !quoting.value);
 
 const missingReason = computed(() => {
-    if (method.value === "card") {
+    if (usesCardForm.value) {
         if (cardChoice.value === "new") {
             if (fieldErrors.value.number) return "Falta el número de tarjeta";
             if (fieldErrors.value.holder) return "Falta el nombre del titular";
@@ -513,11 +505,11 @@ async function requote() {
     quoting.value = true;
 
     const { ok, status, data } = await postJson(route("checkout.quote", props.event.id), {
-        meses: method.value === "card" ? installments.value : null,
+        meses: usesCardForm.value ? installments.value : null,
         defender: defender.value,
         cupon: couponCode.value,
         envio_whatsapp: props.whatsappAvailable && sendWhatsapp.value,
-        metodo: method.value,
+        metodo: sentMethod.value,
     });
 
     quoting.value = false;
@@ -553,25 +545,24 @@ async function removeCoupon() {
 
 watch([installments, defender, sendWhatsapp], () => requote());
 
-watch(method, (value, previous) => {
-    if (value !== "card" && installments.value !== null) {
-        installments.value = null;
-        return;
-    }
+watch(usesCardForm, (uses) => {
+    if (!uses && installments.value !== null) installments.value = null;
+});
 
+watch(sentMethod, (value, previous) => {
     if (value === "stripe" || previous === "stripe") requote();
 });
 
 watch(
     () => props.stripeAvailable,
     (available) => {
-        if (available) stripeOn.value = true;
+        if (available) cardViaStripe.value = true;
     },
 );
 
 async function reportCardFailure() {
     const { ok, data } = await postJson(route("checkout.card-failed", props.event.id), {});
-    if (ok && data?.stripeAvailable) stripeOn.value = true;
+    if (ok && data?.stripeAvailable) cardViaStripe.value = true;
 }
 
 watch(remaining, (value, previous) => {
@@ -592,15 +583,15 @@ async function pay() {
     paying.value = true;
 
     const payload = {
-        metodo: method.value,
-        meses: method.value === "card" ? installments.value : null,
+        metodo: sentMethod.value,
+        meses: usesCardForm.value ? installments.value : null,
         defender: defender.value,
         cupon: couponCode.value,
         whatsapp: props.whatsappAvailable && sendWhatsapp.value ? whatsappPhone.value : null,
         acepto: accepted.value,
     };
 
-    if (method.value === "card") {
+    if (usesCardForm.value) {
         try {
             payload.device_session_id = deviceSessionId.value || (await loadOpenPay(props.openpay));
 
@@ -1290,25 +1281,10 @@ main {
     max-width: 280px;
 }
 
-.stripe-switch {
-    align-self: center;
-    padding: 10px 18px;
-    border: 1.5px solid #635bff;
-    border-radius: 999px;
-    background: #fff;
-    color: #4f46e5;
-    font-size: 14px;
-    font-weight: 700;
-    cursor: pointer;
-}
-
-.stripe-switch:hover {
-    background: #f4f3ff;
-}
-
-.stripe-switch:focus-visible {
-    outline: 2px solid #4f46e5;
-    outline-offset: 2px;
+.card-redirect {
+    margin: 12px 0 0;
+    color: var(--soft);
+    font-size: 13px;
 }
 
 .coupon {
