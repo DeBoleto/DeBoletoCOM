@@ -122,11 +122,16 @@ class CashRegisterController extends Controller
     }
 
     /**
-     * Quien no es el cajero y puede revisar cortes ve todo; el cajero ve los
-     * montos de su corte solo cuando tiene visto bueno.
+     * Los administradores ven todo, también su propia caja; quien puede revisar
+     * cortes ve la de los demás. El taquillero ve sus ventas y su corte solo
+     * cuando tiene visto bueno.
      */
     private function reveals(CajaApertura $register, Usuarios $viewer): bool
     {
+        if ($viewer->isAdministrator()) {
+            return true;
+        }
+
         if ($viewer->pk_usuario === $register->pk_usuario) {
             return $register->isApproved();
         }
@@ -137,16 +142,13 @@ class CashRegisterController extends Controller
     private function render(CajaApertura $register, Usuarios $viewer): Response
     {
         $register->loadMissing(['cajero', 'revisor']);
-        $summary = $this->registers->summary($register);
         $reveal = $this->reveals($register, $viewer);
 
-        $purchases = $summary['purchases']->values();
-        $totals = $summary['totals'];
-
-        if (! $reveal) {
-            $purchases = $purchases->map(fn (array $purchase) => collect($purchase)->except('total')->all());
-            $totals = ['purchases' => $totals['purchases'], 'tickets' => $totals['tickets']];
-        }
+        // Sin visto bueno el cajero no ve sus ventas (ni compras, ni boletos, ni montos):
+        // así no cuadra el efectivo con lo que marca el sistema.
+        $summary = $reveal ? $this->registers->summary($register) : null;
+        $purchases = $summary ? $summary['purchases']->values() : [];
+        $totals = $summary ? $summary['totals'] : (object) [];
 
         return Inertia::render('BoxOffice/CashRegister/Show', [
             'reveal' => $reveal,
