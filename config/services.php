@@ -66,9 +66,9 @@ return [
         'webhook_secret' => env('STRIPE_WEBHOOK_SECRET'),
         'base_url' => 'https://api.stripe.com',
         'timeout' => (int) env('STRIPE_TIMEOUT', 20),
-        // Formas de pago en la página de Stripe, separadas por coma: "card" (tarjeta) y
-        // "link" (Link de Stripe; actívalo antes en Configuración > Métodos de pago).
-        'payment_methods' => array_values(array_filter(array_map('trim', explode(',', (string) env('STRIPE_PAYMENT_METHODS', 'card'))))),
+        // Versión fija de la API: la primera con wallet_options (para ocultar Link) y que aún
+        // acepta payment_method_types (Stripe lo quita en 2026-09-30.endive).
+        'api_version' => env('STRIPE_API_VERSION', '2025-04-30.basil'),
     ],
 
     'facebook' => [
