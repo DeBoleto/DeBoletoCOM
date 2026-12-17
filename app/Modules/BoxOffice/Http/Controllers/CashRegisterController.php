@@ -89,6 +89,27 @@ class CashRegisterController extends Controller
     }
 
     /**
+     * El cajero responde la observación de su corte; vuelve a quedar por revisar.
+     */
+    public function respond(Request $request, int $apertura): RedirectResponse
+    {
+        $validated = $request->validate(
+            ['respuesta' => ['required', 'string', 'min:3', 'max:1000']],
+            [],
+            ['respuesta' => 'respuesta'],
+        );
+
+        $register = CajaApertura::query()->activas()
+            ->where('estatus', CajaApertura::STATUS_CLOSED)
+            ->where('pk_usuario', $request->user()->pk_usuario)
+            ->findOrFail($apertura);
+
+        $this->review->respond($register, $request->user(), $validated['respuesta']);
+
+        return redirect()->route('boxoffice.cash.closed', $apertura)->with('success', 'Enviamos tu respuesta. Tu corte se revisará de nuevo.');
+    }
+
+    /**
      * Cortes del cajero, del más reciente al más antiguo. Los montos solo
      * aparecen en los que tienen visto bueno.
      */
@@ -170,6 +191,9 @@ class CashRegisterController extends Controller
                     'by' => $register->revisor ? $this->person($register->revisor) : null,
                     'at' => $register->revision_fecha?->format('d/m/Y H:i'),
                     'observation' => $register->revision_observacion,
+                    'answer' => $register->respuesta_cajero,
+                    'answeredAt' => $register->respuesta_fecha?->format('d/m/Y H:i'),
+                    'canAnswer' => $register->isObserved() && $register->pk_usuario === $viewer->pk_usuario,
                 ],
             ],
             'purchases' => $purchases,

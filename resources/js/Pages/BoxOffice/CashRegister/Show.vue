@@ -123,7 +123,37 @@
                     <p v-if="register.review.by" class="text-bo-slate">{{ register.review.by.name }} · {{ register.review.at }}</p>
                     <p v-else class="text-bo-slate">Un administrador revisará este corte.</p>
                     <p v-if="register.review.observation" class="mt-1">{{ register.review.observation }}</p>
+                    <div v-if="register.review.answer" class="mt-3 border-t border-bo-line pt-3">
+                        <p class="font-semibold">Tu respuesta</p>
+                        <p class="text-bo-slate">{{ register.review.answeredAt }}</p>
+                        <p class="mt-1 whitespace-pre-line">{{ register.review.answer }}</p>
+                    </div>
                 </div>
+
+                <form v-if="register.review.canAnswer" class="flex flex-col gap-3 sm:col-span-3 print:hidden" @submit.prevent="answer">
+                    <label class="flex flex-col gap-1.5 text-sm font-semibold">
+                        Tu respuesta
+                        <span class="font-normal text-bo-slate">Explica cómo atendiste la observación. Al enviarla, tu corte se revisa de nuevo.</span>
+                        <textarea
+                            v-model="answerForm.respuesta"
+                            rows="3"
+                            maxlength="1000"
+                            required
+                            class="rounded-lg border-bo-line text-sm font-normal focus:border-bo-green focus:ring-bo-green"
+                            :aria-invalid="!!answerForm.errors.respuesta"
+                        />
+                        <span v-if="answerForm.errors.respuesta" class="text-xs font-normal text-bo-sold" role="alert">{{ answerForm.errors.respuesta }}</span>
+                    </label>
+                    <div class="flex justify-end">
+                        <button
+                            type="submit"
+                            class="rounded-lg bg-bo-ink px-5 py-2.5 font-semibold text-white hover:bg-bo-ink-2 disabled:opacity-50"
+                            :disabled="answerForm.processing || answerForm.respuesta.trim().length < 3"
+                        >
+                            {{ answerForm.processing ? "Enviando…" : "Marcar como atendida" }}
+                        </button>
+                    </div>
+                </form>
             </section>
 
             <form v-else class="flex flex-col gap-5 rounded-xl border border-bo-line bg-bo-card p-5 print:hidden" @submit.prevent="close">
@@ -198,6 +228,11 @@ const props = defineProps({
 });
 
 const form = useForm({ efectivo_contado: "", comentario: "" });
+const answerForm = useForm({ respuesta: "" });
+
+function answer() {
+    answerForm.post(route("boxoffice.cash.respond", props.register.id), { preserveScroll: true, onSuccess: () => answerForm.reset() });
+}
 
 const reviewClass = computed(() => ["bg-bo-paper text-bo-pending", "bg-bo-green-soft text-bo-green-dark", "bg-bo-sold-soft text-bo-sold"][props.register.review?.status ?? 0]);
 const reviewBoxClass = computed(() => ["border-bo-line bg-bo-paper", "border-bo-green bg-bo-green-soft", "border-bo-sold bg-bo-sold-soft"][props.register.review?.status ?? 0]);

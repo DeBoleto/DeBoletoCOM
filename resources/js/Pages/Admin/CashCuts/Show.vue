@@ -62,6 +62,11 @@
                         <p class="font-semibold">{{ cut.review.label }}</p>
                         <p class="text-bo-slate">{{ cut.review.by }} · {{ cut.review.at }}</p>
                         <p v-if="cut.review.observation" class="mt-1">{{ cut.review.observation }}</p>
+                        <div v-if="cut.review.answer" class="mt-3 border-t border-bo-line pt-3">
+                            <p class="font-semibold">Respuesta del cajero</p>
+                            <p class="text-bo-slate">{{ cut.review.answeredAt }}</p>
+                            <p class="mt-1 whitespace-pre-line">{{ cut.review.answer }}</p>
+                        </div>
                     </div>
                     <p v-else class="mt-1 text-sm text-bo-slate">Este corte todavía no tiene revisión.</p>
 
