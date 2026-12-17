@@ -104,7 +104,7 @@ class PendingPurchaseWriter
             $this->applyTotals($purchase, $lines, $quote, $event, $method === StripeCheckout::METHOD);
 
             $testCharge = TestCharge::appliesTo($customer, $method);
-            $amount = $testCharge ? TestCharge::amount() : $quote->total();
+            $amount = $testCharge ? TestCharge::amount($method) : $quote->total();
 
             $log = EventosCompraLog::query()->create([
                 'pk_usuario' => $customer->pk_usuario,
