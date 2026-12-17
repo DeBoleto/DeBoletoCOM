@@ -9,6 +9,7 @@ use App\Modules\BoxOffice\Http\Controllers\CourtesyCheckoutController;
 use App\Modules\BoxOffice\Http\Controllers\CourtesyController;
 use App\Modules\BoxOffice\Http\Controllers\DashboardController;
 use App\Modules\BoxOffice\Http\Controllers\ExchangeController;
+use App\Modules\BoxOffice\Http\Controllers\OrganizerReportsController;
 use App\Modules\BoxOffice\Http\Controllers\PurchaseController;
 use App\Modules\BoxOffice\Http\Controllers\ReportsController;
 use App\Modules\BoxOffice\Http\Controllers\SalesController;
@@ -239,3 +240,10 @@ Route::middleware(['web', ShareBoxOfficeData::class])
                 });
         });
     });
+
+// Reportes que descarga el organizador con una liga firmada (sin sesión de taquilla).
+Route::get('reportes-organizador/{tipo}/{evento}', OrganizerReportsController::class)
+    ->whereIn('tipo', OrganizerReportsController::TYPES)
+    ->whereNumber('evento')
+    ->middleware('throttle:30,1')
+    ->name('organizer.report');
