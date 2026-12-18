@@ -4,14 +4,14 @@
             <section ref="panel" class="transfer-dialog" role="dialog" aria-modal="true" aria-labelledby="transfer-dialog-title" tabindex="-1" @keydown.esc="close">
                 <template v-if="step === 'form'">
                     <header class="transfer-head">
-                        <h2 id="transfer-dialog-title">Compartir boletos</h2>
+                        <h2 id="transfer-dialog-title">Transferir boletos</h2>
                         <button type="button" class="transfer-close" aria-label="Cerrar" @click="close">
                             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" /></svg>
                         </button>
                     </header>
 
                     <template v-if="choices.length">
-                        <p class="transfer-help">Elige los boletos y a quién se los envías. Le llegará un enlace para aceptarlos.</p>
+                        <p class="transfer-help">Elige los boletos y a quién se los transfieres. Le llegará un enlace para aceptarlos.</p>
 
                         <fieldset class="transfer-tickets">
                             <legend>Boletos</legend>
@@ -43,7 +43,7 @@
                         <button type="button" class="transfer-primary" :disabled="!canContinue" @click="step = 'confirm'">Continuar</button>
                     </template>
 
-                    <p v-else class="transfer-help">No tienes boletos para compartir en esta compra.</p>
+                    <p v-else class="transfer-help">No tienes boletos para transferir en esta compra.</p>
 
                     <div v-if="pending.length" class="transfer-pending">
                         <h3>Esperando que acepten</h3>
@@ -60,12 +60,12 @@
                 </template>
 
                 <template v-else>
-                    <h2 id="transfer-dialog-title">¿Enviar {{ form.boletos.length === 1 ? "1 boleto" : `${form.boletos.length} boletos` }}?</h2>
+                    <h2 id="transfer-dialog-title">¿Transferir {{ form.boletos.length === 1 ? "1 boleto" : `${form.boletos.length} boletos` }}?</h2>
                     <p class="transfer-warning">Una vez que {{ destination }} acepte la transferencia, no podrás recuperar estos boletos.</p>
-                    <p class="transfer-help">Hasta que los acepte siguen siendo tuyos y puedes cancelar el envío.</p>
+                    <p class="transfer-help">Hasta que los acepte siguen siendo tuyos y puedes cancelar la transferencia.</p>
                     <div class="transfer-actions">
                         <button type="button" class="transfer-secondary" :disabled="form.processing" @click="step = 'form'">Cancelar</button>
-                        <button type="button" class="transfer-primary" :disabled="form.processing" @click="send">{{ form.processing ? "Enviando…" : "Sí, enviar" }}</button>
+                        <button type="button" class="transfer-primary" :disabled="form.processing" @click="send">{{ form.processing ? "Transfiriendo…" : "Sí, transferir" }}</button>
                     </div>
                 </template>
             </section>
