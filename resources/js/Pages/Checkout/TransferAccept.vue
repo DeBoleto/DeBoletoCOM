@@ -23,17 +23,18 @@
                     </p>
                     <p v-if="error" class="transfer-error" role="alert">{{ error }}</p>
 
-                    <template v-if="session === 'recipient'">
+                    <template v-if="session === 'customer'">
+                        <p class="transfer-note">Los boletos se agregarán a tu cuenta.</p>
                         <button type="button" class="transfer-accept" :disabled="form.processing" @click="accept">
                             {{ form.processing ? "Aceptando…" : "Aceptar boletos" }}
                         </button>
                     </template>
                     <template v-else-if="session === 'guest'">
-                        <p class="transfer-note">Para aceptarlos inicia sesión o crea tu cuenta con el correo {{ destination }}.</p>
+                        <p class="transfer-note">Para aceptarlos inicia sesión o crea tu cuenta en DeBoleto.</p>
                         <Link :href="route('transfer.login', token)" class="transfer-accept">Iniciar sesión para aceptar</Link>
                     </template>
                     <template v-else>
-                        <p class="transfer-error" role="alert">Iniciaste sesión con otra cuenta. Estos boletos son para {{ destination }}.</p>
+                        <p class="transfer-error" role="alert">Estos boletos los enviaste tú desde esta cuenta. Para aceptarlos inicia sesión con otra cuenta.</p>
                         <button type="button" class="transfer-accept" :disabled="switching" @click="switchAccount">
                             {{ switching ? "Cerrando sesión…" : "Cambiar de cuenta" }}
                         </button>

@@ -98,29 +98,18 @@ class TicketTransferTest extends TestCase
         $this->assertSame(PurchaseStatus::Transferred, $this->purchase->fresh()->status());
     }
 
-    public function test_only_the_account_of_the_destination_email_can_accept(): void
+    public function test_any_logged_account_except_the_sender_can_accept(): void
     {
         $transfer = $this->start([$this->ticket('A1')->pk_evento_funcion_boleto], email: 'luis@gmail.com')['transfer'];
         $other = $this->createCustomer(['correo' => 'otro@gmail.com', 'telefono' => '9930000000']);
 
-        $this->assertRefused(fn () => $this->transfers()->accept($transfer, $other, null, null));
-        $this->assertRefused(fn () => $this->transfers()->accept($transfer->fresh(), $this->owner, null, null));
+        $this->assertRefused(fn () => $this->transfers()->accept($transfer, $this->owner, null, null));
         $this->assertSame(BoletoTraspaso::STATUS_PENDING, $transfer->fresh()->estatus);
 
-        $new = $this->transfers()->accept($transfer->fresh(), $this->luis, null, null);
+        $new = $this->transfers()->accept($transfer->fresh(), $other, null, null);
 
-        $this->assertSame($this->luis->pk_usuario, (int) $new->pk_usuario);
-        $this->assertSame(3, Usuarios::query()->count());
-    }
-
-    public function test_the_email_is_matched_without_case(): void
-    {
-        $pepe = $this->createCustomer(['correo' => 'Pepe@Gmail.com', 'telefono' => '9937654321']);
-        $transfer = $this->start([$this->ticket('A1')->pk_evento_funcion_boleto], email: 'pepe@gmail.com')['transfer'];
-
-        $new = $this->transfers()->accept($transfer, $pepe, null, null);
-
-        $this->assertSame($pepe->pk_usuario, (int) $new->pk_usuario);
+        $this->assertSame($other->pk_usuario, (int) $new->pk_usuario);
+        $this->assertSame($other->pk_usuario, (int) $transfer->fresh()->pk_usuario_destino);
     }
 
     public function test_phone_transfers_are_refused_while_whatsapp_is_off(): void
@@ -129,17 +118,6 @@ class TicketTransferTest extends TestCase
 
         $this->expectException(TransferException::class);
         $this->start([$this->ticket('A1')->pk_evento_funcion_boleto], phone: '9937654321');
-    }
-
-    public function test_a_phone_transfer_is_accepted_by_the_account_with_that_phone(): void
-    {
-        $transfer = $this->start([$this->ticket('A1')->pk_evento_funcion_boleto], phone: '9931112233')['transfer'];
-        $other = $this->createCustomer(['correo' => 'otro@gmail.com', 'telefono' => '9930000000']);
-
-        $this->assertRefused(fn () => $this->transfers()->accept($transfer, $other, null, null));
-        $new = $this->transfers()->accept($transfer->fresh(), $this->luis, null, null);
-
-        $this->assertSame($this->luis->pk_usuario, (int) $new->pk_usuario);
     }
 
     public function test_accept_fails_when_a_ticket_changed_meanwhile(): void

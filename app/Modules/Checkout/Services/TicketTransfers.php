@@ -266,8 +266,8 @@ class TicketTransfers
     }
 
     /**
-     * Quien recibe acepta con la sesión de la cuenta del correo al que se
-     * envió el enlace: compra nueva a su nombre con boletos de folio nuevo.
+     * Quien tiene el enlace acepta con la sesión de su cuenta (cualquiera salvo
+     * la de quien envió): compra nueva a su nombre con boletos de folio nuevo.
      *
      * @throws TransferException
      */
@@ -284,8 +284,8 @@ class TicketTransfers
                 });
             }
 
-            if (! $this->isRecipient($locked, $recipient)) {
-                throw new TransferException("Estos boletos son para {$locked->maskedDestination()}. Inicia sesión con la cuenta de ese correo para aceptarlos.");
+            if ((int) $recipient->pk_usuario === $locked->pk_usuario_origen) {
+                throw new TransferException('No puedes aceptar boletos que tú enviaste. Si ya no quieres transferirlos, cancela el envío.');
             }
 
             $origin = EventosCompras::query()->lockForUpdate()->findOrFail($locked->pk_evento_compra_origen);
@@ -405,18 +405,6 @@ class TicketTransfers
     private function startsAt(EventoFuncionVista $function): Carbon
     {
         return Carbon::parse((string) $function->getRawOriginal('fecha'), LegacyModel::legacyTimezone());
-    }
-
-    /**
-     * La cuenta con sesión es la del correo (o teléfono) al que se envió el enlace.
-     */
-    public function isRecipient(BoletoTraspaso $transfer, Usuarios $customer): bool
-    {
-        if ($transfer->destino_correo) {
-            return Str::lower(trim((string) $customer->correo)) === $transfer->destino_correo;
-        }
-
-        return preg_replace('/\D/', '', (string) $customer->telefono) === $transfer->destino_telefono;
     }
 
     private function copyTicket(EventosFuncionesBoletos $original, EventosCompras $purchase, Usuarios $recipient, int $originOwner): EventosFuncionesBoletos

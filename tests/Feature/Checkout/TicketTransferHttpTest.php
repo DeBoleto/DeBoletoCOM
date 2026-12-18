@@ -117,7 +117,7 @@ class TicketTransferHttpTest extends TestCase
         $this->assertSame(0, BoletoTraspaso::query()->count());
     }
 
-    public function test_the_recipient_must_log_in_with_the_destination_email_to_accept(): void
+    public function test_the_recipient_must_log_in_to_accept_and_the_tickets_go_to_that_account(): void
     {
         ['token' => $token] = app(TicketTransfers::class)->start($this->purchase, $this->owner, [$this->ticketIds()[0]], 'luis@gmail.com', null);
 
@@ -134,17 +134,17 @@ class TicketTransferHttpTest extends TestCase
         $this->get(route('transfer.login', $token))->assertRedirect(route('home'))->assertSessionHas('auth_required', true);
         $this->assertSame(1, EventosCompras::query()->count());
 
-        $other = $this->createCustomer(['correo' => 'otro@gmail.com', 'telefono' => '9930000000']);
-        $this->actingAs($other, 'customer')->get(route('transfer.show', $token))->assertInertia(fn (Assert $page) => $page->where('session', 'other'));
+        $this->actingAs($this->owner, 'customer')->get(route('transfer.show', $token))->assertInertia(fn (Assert $page) => $page->where('session', 'sender'));
         $this->post(route('transfer.accept', $token))->assertSessionHasErrors('traspaso');
         $this->assertSame(1, EventosCompras::query()->count());
 
-        $this->actingAs($this->luis(), 'customer')->get(route('transfer.login', $token))->assertRedirect(route('transfer.show', $token));
-        $this->get(route('transfer.show', $token))->assertInertia(fn (Assert $page) => $page->where('session', 'recipient'));
+        $other = $this->createCustomer(['correo' => 'otro@gmail.com', 'telefono' => '9930000000']);
+        $this->actingAs($other, 'customer')->get(route('transfer.login', $token))->assertRedirect(route('transfer.show', $token));
+        $this->get(route('transfer.show', $token))->assertInertia(fn (Assert $page) => $page->where('session', 'customer'));
         $response = $this->post(route('transfer.accept', $token));
 
         $new = EventosCompras::query()->where('pk_evento_compra', '!=', $this->purchase->pk_evento_compra)->sole();
-        $this->assertSame((int) $this->luis()->pk_usuario, (int) $new->pk_usuario);
+        $this->assertSame((int) $other->pk_usuario, (int) $new->pk_usuario);
         $response->assertRedirect(route('ticket.shared', $new->codigo));
         $this->get(route('transfer.show', $token))->assertInertia(fn (Assert $page) => $page->where('status', 'aceptado'));
         $this->post(route('transfer.accept', $token))->assertSessionHasErrors('traspaso');
