@@ -250,6 +250,7 @@ class DigitalTickets
                 PurchaseStatus::Cancelled => 'Compra cancelada',
                 PurchaseStatus::AwaitingTransfer => 'Esperando transferencia',
                 PurchaseStatus::AwaitingPayment => 'Validando pago',
+                PurchaseStatus::Transferred => 'Boletos transferidos',
                 default => 'Sin boletos',
             }];
         }

@@ -273,6 +273,7 @@ class PaymentProcessor
             PurchaseStatus::AwaitingPayment => 'processing',
             PurchaseStatus::ChargedBack => 'charged_back',
             PurchaseStatus::Rejected, PurchaseStatus::Cancelled => 'rejected',
+            PurchaseStatus::Transferred => 'transferred',
         };
     }
 }

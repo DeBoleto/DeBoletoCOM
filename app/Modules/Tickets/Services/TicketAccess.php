@@ -23,6 +23,8 @@ class TicketAccess
 
     public const CANCELLED = 'cancelled';
 
+    public const TRANSFERRED = 'transferred';
+
     public const ALREADY_SCANNED = 'already_scanned';
 
     public const LOST = 'lost';
@@ -46,6 +48,10 @@ class TicketAccess
 
             if ($event === null || ! in_array((int) $event->pk_evento_status, $allowedStatuses, true)) {
                 return $this->outcome(self::UNAVAILABLE, $event, $ticket);
+            }
+
+            if ((int) $ticket->pk_evento_funcion_boleto_status === TicketStatus::Transferred->value) {
+                return $this->outcome(self::TRANSFERRED, $event, $ticket);
             }
 
             if (in_array(TicketStatus::tryFrom((int) $ticket->pk_evento_funcion_boleto_status), [TicketStatus::Blocked, TicketStatus::Replaced], true)) {
