@@ -178,6 +178,11 @@ function when(iso) {
     justify-content: space-between;
 }
 
+.transfer-dialog h2,
+.transfer-dialog h3 {
+    color: #111827;
+}
+
 .transfer-dialog h2 {
     font-size: var(--text-xl);
     font-weight: 800;
