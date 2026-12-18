@@ -36,6 +36,7 @@ class TicketTransferNoticesTest extends TestCase
         parent::setUp();
 
         Carbon::setTestNow(Carbon::parse('2026-12-10 12:00:00', 'America/Mexico_City'));
+        config(['checkout.transfer.whatsapp' => true]);
         config([
             'services.ultramsg.instance' => 'instance123',
             'services.ultramsg.token' => 'token-prueba',

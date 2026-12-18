@@ -43,6 +43,7 @@ class TransferredTicketsReportTest extends TestCase
         parent::setUp();
 
         Carbon::setTestNow(Carbon::parse('2026-12-10 12:00:00', 'America/Mexico_City'));
+        config(['checkout.transfer.whatsapp' => true]);
         config(['boxoffice.enforce_menu_privileges' => false]);
         Event::fake([TicketTransferOffered::class, TicketsTransferred::class]);
         $this->createLegacyCheckoutTables();

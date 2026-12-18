@@ -156,6 +156,7 @@
             :tickets="tickets"
             :transferable="transfer.transferable"
             :pending="transfer.pending"
+            :whatsapp="transfer.whatsapp"
             @close="transferOpen = false"
         />
 

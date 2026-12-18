@@ -65,7 +65,7 @@ class TicketTransfers
      * Lo que ve el dueño en su boleto digital: qué puede enviar, sus traspasos
      * pendientes y a quién pasó cada boleto ya transferido.
      *
-     * @return array{transferable: list<int>, pending: list<array<string, mixed>>, transferredTo: array<int, string>}
+     * @return array{transferable: list<int>, pending: list<array<string, mixed>>, transferredTo: array<int, string>, whatsapp: bool}
      */
     public function panel(EventosCompras $purchase): array
     {
@@ -94,6 +94,7 @@ class TicketTransfers
                 'expiresAt' => $transfer->vence_fecha->toIso8601String(),
             ])->values()->all(),
             'transferredTo' => $transferredTo,
+            'whatsapp' => self::whatsappEnabled(),
         ];
     }
 
@@ -134,6 +135,10 @@ class TicketTransfers
 
         if (($email === null) === ($phone === null)) {
             throw new TransferException('Escribe el correo o el teléfono de quien recibirá los boletos.');
+        }
+
+        if ($phone !== null && ! self::whatsappEnabled()) {
+            throw new TransferException('Por ahora los boletos solo se transfieren por correo.');
         }
 
         if (($phone !== null && $phone === preg_replace('/\D/', '', (string) $owner->telefono))
@@ -183,6 +188,47 @@ class TicketTransfers
         TicketTransferOffered::dispatch($transfer->pk_boleto_traspaso, $token);
 
         return ['transfer' => $transfer, 'token' => $token];
+    }
+
+    /**
+     * Manda de nuevo el enlace de un traspaso pendiente. Solo se guarda el
+     * hash del token, así que se genera un enlace nuevo y el anterior deja de
+     * funcionar; el vencimiento no cambia.
+     *
+     * @throws TransferException
+     */
+    public function resend(BoletoTraspaso $transfer, Usuarios $owner): string
+    {
+        $token = bin2hex(random_bytes(32));
+
+        DB::transaction(function () use ($transfer, $owner, $token) {
+            $locked = BoletoTraspaso::query()->lockForUpdate()->findOrFail($transfer->pk_boleto_traspaso);
+
+            if ($locked->pk_usuario_origen !== (int) $owner->pk_usuario) {
+                throw new TransferException('Solo quien envió los boletos puede reenviar el enlace.');
+            }
+
+            if (! $locked->isOpen()) {
+                throw new TransferException('Este traspaso ya no está pendiente.');
+            }
+
+            $locked->forceFill(['token_hash' => hash('sha256', $token)])->save();
+
+            activity('boletos')
+                ->causedBy($owner)
+                ->withProperties(['traspaso' => $locked->pk_boleto_traspaso])
+                ->event('TRASPASO_REENVIADO')
+                ->log("Reenvió el enlace del traspaso {$locked->pk_boleto_traspaso}");
+        });
+
+        TicketTransferOffered::dispatch($transfer->pk_boleto_traspaso, $token);
+
+        return $token;
+    }
+
+    public static function whatsappEnabled(): bool
+    {
+        return (bool) config('checkout.transfer.whatsapp', false);
     }
 
     /**
