@@ -48,8 +48,6 @@ use Inertia\Response;
  */
 class CheckoutController extends Controller
 {
-    private const OPEN_PAYMENT = 'boxoffice_checkout_payment';
-
     public function __construct(
         private readonly SaleCatalog $catalog,
         private readonly CheckoutStore $store,
@@ -73,6 +71,7 @@ class CheckoutController extends Controller
         $localities = $this->catalog->localities($evento);
         $byQuantity = $event->sellsWithoutSeatMap();
         $state = $this->store->get($evento);
+        $openPayment = $this->pullOpenPayment($evento);
 
         return Inertia::render('BoxOffice/Tickets/Checkout/Selection', [
             'event' => $this->presentEvent($event) + [
@@ -109,7 +108,7 @@ class CheckoutController extends Controller
                 'discount' => $state->discount,
                 'coupon' => $state->coupon['code'] ?? null,
             ] : null,
-            'payment' => $state && ! $state->isPurchased() && $request->session()->get(self::OPEN_PAYMENT)
+            'payment' => $state && ! $state->isPurchased() && $openPayment
                 ? $this->paymentSummary($event, $state)
                 : null,
         ]);
@@ -143,8 +142,9 @@ class CheckoutController extends Controller
         }
 
         $this->store->put($state);
+        $this->store->putValue($this->openPaymentKey($evento), true);
 
-        return redirect()->route('boxoffice.tickets.checkout.selection', $evento)->with(self::OPEN_PAYMENT, true);
+        return redirect()->route('boxoffice.tickets.checkout.selection', $evento);
     }
 
     public function summary(int $evento): RedirectResponse
@@ -156,7 +156,11 @@ class CheckoutController extends Controller
             return redirect()->route('boxoffice.tickets.checkout.complete', $evento);
         }
 
-        return redirect()->route('boxoffice.tickets.checkout.selection', $evento)->with(self::OPEN_PAYMENT, $state !== null);
+        if ($state !== null) {
+            $this->store->putValue($this->openPaymentKey($evento), true);
+        }
+
+        return redirect()->route('boxoffice.tickets.checkout.selection', $evento);
     }
 
     public function confirm(ConfirmSaleRequest $request, PurchaseService $purchases, PurchaseCustomer $customers, ConfirmationGuard $guard, CashRegister $registers, int $evento): RedirectResponse
@@ -449,5 +453,24 @@ class CheckoutController extends Controller
             'price' => $rule['price'],
             'commission' => $rule['commission'],
         ];
+    }
+
+    /**
+     * Abrir el cobro al volver a la selección. Se guarda con la selección y no
+     * como aviso de la sesión: una petición del mapa en segundo plano que
+     * llegue antes de cargar la página gastaría el aviso y la página se
+     * quedaría en la elección de asientos.
+     */
+    private function pullOpenPayment(int $eventId): bool
+    {
+        $open = (bool) $this->store->value($this->openPaymentKey($eventId));
+        $this->store->forgetValue($this->openPaymentKey($eventId));
+
+        return $open;
+    }
+
+    private function openPaymentKey(int $eventId): string
+    {
+        return "payment.{$eventId}";
     }
 }

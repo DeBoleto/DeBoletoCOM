@@ -11,6 +11,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
+use Inertia\Testing\AssertableInertia as Assert;
 use Tests\Support\LegacyCheckoutSchema;
 use Tests\TestCase;
 
@@ -63,6 +64,43 @@ class MultiZoneSaleTest extends TestCase
         $this->assertSame(['A1', 'A2'], $issued->where('pk_evento_localidad', 30)->pluck('asiento')->values()->all());
     }
 
+    public function test_the_payment_opens_even_if_a_map_request_lands_in_between(): void
+    {
+        $this->createPrivilegeTables();
+        $this->withSession(['backoffice.menu.boxoffice' => []]);
+        $this->actingAs($this->seller, 'boxoffice')
+            ->post('/boxoffice/tickets/checkout/10/seleccion', $this->selection())
+            ->assertRedirect('/boxoffice/tickets/checkout/10/seleccion');
+
+        // El mapa sigue haciendo peticiones en segundo plano antes de cargar la página.
+        $this->actingAs($this->seller, 'boxoffice')->get('/boxoffice/tickets/checkout/10/asientos/mapa?funcion=20');
+
+        $this->actingAs($this->seller, 'boxoffice')->get('/boxoffice/tickets/checkout/10/seleccion')
+            ->assertInertia(fn (Assert $page) => $page->where('payment', fn ($payment) => $payment !== null));
+
+        $this->actingAs($this->seller, 'boxoffice')->get('/boxoffice/tickets/checkout/10/seleccion')
+            ->assertInertia(fn (Assert $page) => $page->where('payment', null));
+    }
+
+    public function test_a_second_sale_also_opens_the_payment(): void
+    {
+        $this->createPrivilegeTables();
+        $this->withSession(['backoffice.menu.boxoffice' => []]);
+        $this->actingAs($this->seller, 'boxoffice')->post('/boxoffice/tickets/checkout/10/seleccion', $this->selection());
+        $this->actingAs($this->seller, 'boxoffice')
+            ->post('/boxoffice/tickets/checkout/10/confirmar', ['acepto' => true, 'token' => (string) Str::uuid(), 'telefono' => '9931234567'])
+            ->assertRedirect('/boxoffice/tickets/checkout/10/venta-registrada');
+        $this->actingAs($this->seller, 'boxoffice')->post('/boxoffice/tickets/checkout/10/finalizar', ['otra_venta' => true])
+            ->assertRedirect('/boxoffice/tickets/checkout/10');
+        $this->actingAs($this->seller, 'boxoffice')->get('/boxoffice/tickets/checkout/10')->assertRedirect('/boxoffice/tickets/checkout/10/seleccion');
+
+        $this->actingAs($this->seller, 'boxoffice')->post('/boxoffice/tickets/checkout/10/seleccion', $this->selection(['A3', 'A4']))
+            ->assertSessionHasNoErrors();
+        $this->actingAs($this->seller, 'boxoffice')->get('/boxoffice/tickets/checkout/10/asientos/mapa?funcion=20');
+        $this->actingAs($this->seller, 'boxoffice')->get('/boxoffice/tickets/checkout/10/seleccion')
+            ->assertInertia(fn (Assert $page) => $page->where('payment', fn ($payment) => $payment !== null));
+    }
+
     public function test_a_zone_cannot_be_repeated_in_the_same_sale(): void
     {
         $selection = $this->selection();
@@ -109,10 +147,10 @@ class MultiZoneSaleTest extends TestCase
         $this->assertSame([], $state->capacities);
     }
 
-    private function selection(): array
+    private function selection(array $seats = ['A1', 'A2']): array
     {
         return ['funcion' => 20, 'tipo_pago' => 1, 'secciones' => [
-            ['localidad' => 30, 'seccion' => 'pref', 'asientos' => ['A1', 'A2']],
+            ['localidad' => 30, 'seccion' => 'pref', 'asientos' => $seats],
             ['localidad' => 31, 'seccion' => 'gen', 'cantidad' => 2],
         ]];
     }
@@ -160,6 +198,21 @@ XML;
             $table->integer('pk_evento_compra');
             $table->integer('creacion_pk_usuario')->nullable();
             $table->dateTime('creacion_fecha')->nullable();
+        });
+    }
+
+    private function createPrivilegeTables(): void
+    {
+        Schema::create('privilegios', function (Blueprint $table) {
+            $table->integer('pk_privilegio')->primary();
+            $table->integer('pk_privilegio_categoria')->nullable();
+            $table->integer('menu')->default(0);
+            $table->integer('activo')->default(1);
+            $table->integer('menu_orden')->default(0);
+        });
+        Schema::create('usuarios_privilegios', function (Blueprint $table) {
+            $table->integer('pk_usuario');
+            $table->integer('pk_privilegio');
         });
     }
 }
