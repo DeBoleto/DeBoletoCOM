@@ -13,6 +13,7 @@ use App\Modules\Events\Models\Views\EventoFuncionVista;
 use App\Modules\Events\Models\Views\EventoVista;
 use App\Modules\Orders\Models\EventosCompras;
 use App\Modules\Users\Models\Usuarios;
+use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
 use Throwable;
@@ -22,7 +23,7 @@ use Throwable;
  * WhatsApp), y al aceptarse, el aviso a quien envió y los boletos a quien
  * recibió. Un aviso que falla se registra y no deshace el traspaso.
  */
-class NotifyTicketTransfer
+class NotifyTicketTransfer implements ShouldQueue
 {
     public function __construct(private readonly WhatsAppTicketSender $whatsapp) {}
 

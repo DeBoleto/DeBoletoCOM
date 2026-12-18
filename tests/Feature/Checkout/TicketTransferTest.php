@@ -105,6 +105,17 @@ class TicketTransferTest extends TestCase
         $this->assertSame((int) config('checkout.customer_type'), (int) $customer->pk_usuario_tipo);
     }
 
+    public function test_an_existing_email_is_matched_without_case(): void
+    {
+        $luis = $this->createCustomer(['correo' => 'Luis@Gmail.com', 'telefono' => '9937654321']);
+        $transfer = $this->start([$this->ticket('A1')->pk_evento_funcion_boleto], email: 'luis@gmail.com')['transfer'];
+
+        $new = $this->transfers()->accept($transfer, null, null);
+
+        $this->assertSame($luis->pk_usuario, (int) $new->pk_usuario);
+        $this->assertSame(2, Usuarios::query()->count());
+    }
+
     public function test_an_existing_customer_is_reused(): void
     {
         $luis = $this->createCustomer(['correo' => 'luis@gmail.com', 'telefono' => '9937654321']);

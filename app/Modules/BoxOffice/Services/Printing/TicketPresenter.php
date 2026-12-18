@@ -11,6 +11,7 @@ use App\Modules\Events\Models\Views\EventoVista;
 use App\Modules\Orders\Enums\PaymentType;
 use App\Modules\Orders\Models\EventosCompras;
 use App\Modules\Orders\Models\EventosComprasTipos;
+use App\Modules\Tickets\Enums\TicketStatus;
 use App\Modules\Tickets\Models\EventosFuncionesBoletos;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -40,7 +41,11 @@ class TicketPresenter
      */
     public function forPurchase(EventosCompras $purchase, string $strategy = self::STORED): array
     {
-        $tickets = $purchase->boletos()->with('localidadEspecial')->orderBy('pk_evento_funcion_boleto')->get();
+        $tickets = $purchase->boletos()
+            ->where('pk_evento_funcion_boleto_status', '!=', TicketStatus::Transferred->value)
+            ->with('localidadEspecial')
+            ->orderBy('pk_evento_funcion_boleto')
+            ->get();
 
         return $this->present($tickets, $strategy, PaymentType::isOnlineCode($purchase->pk_evento_compra_tipo), $purchase);
     }

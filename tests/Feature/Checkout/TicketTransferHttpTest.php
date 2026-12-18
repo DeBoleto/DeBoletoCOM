@@ -2,8 +2,10 @@
 
 namespace Tests\Feature\Checkout;
 
+use App\Modules\BoxOffice\Services\Printing\TicketPresenter;
 use App\Modules\Checkout\Events\TicketsTransferred;
 use App\Modules\Checkout\Events\TicketTransferOffered;
+use App\Modules\Checkout\Listeners\NotifyTicketTransfer;
 use App\Modules\Checkout\Models\BoletoTraspaso;
 use App\Modules\Checkout\Services\TicketTransfers;
 use App\Modules\Orders\Enums\PaymentType;
@@ -11,10 +13,15 @@ use App\Modules\Orders\Enums\PurchaseStatus;
 use App\Modules\Orders\Models\EventosCompras;
 use App\Modules\Tickets\Enums\TicketStatus;
 use App\Modules\Users\Models\Usuarios;
+use App\Modules\Users\Services\DigitalTickets;
+use Illuminate\Events\CallQueuedListener;
+use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 use Inertia\Testing\AssertableInertia as Assert;
 use Tests\Support\LegacyCheckoutSchema;
@@ -144,6 +151,35 @@ class TicketTransferHttpTest extends TestCase
         $this->actingAs($this->owner, 'customer')->get(route('profile.purchases'))->assertInertia(fn (Assert $page) => $page
             ->where('purchases.0.tickets', 1)
             ->where('purchases.0.transferredTickets', 1));
+    }
+
+    public function test_wallet_passes_and_the_pdf_leave_out_transferred_tickets(): void
+    {
+        Schema::create('view_eventos_localidades', function (Blueprint $table) {
+            $table->integer('pk_evento_localidad')->primary();
+            $table->integer('pk_evento');
+            $table->string('evento_localidad');
+            $table->decimal('precio', 14, 2)->default(0);
+            $table->decimal('comision', 14, 2)->default(0);
+            $table->decimal('comisionWeb', 14, 2)->default(0);
+        });
+        DB::table('view_eventos_localidades')->insert(['pk_evento_localidad' => 30, 'pk_evento' => 10, 'evento_localidad' => 'Preferente', 'precio' => 500]);
+        [$first, $second] = $this->ticketIds();
+        ['transfer' => $transfer] = app(TicketTransfers::class)->start($this->purchase, $this->owner, [$first], null, '9931112233');
+        app(TicketTransfers::class)->accept($transfer, null, null);
+
+        $this->assertSame([$second], array_column(app(DigitalTickets::class)->walletPass($this->purchase)['tickets'], 'id'));
+        $this->assertSame([$second], array_map('intval', array_column(app(TicketPresenter::class)->forPurchase($this->purchase)['boletos'], 'pk_evento_funcion_boleto')));
+    }
+
+    public function test_notices_are_sent_in_the_background(): void
+    {
+        Event::fake([TicketsTransferred::class]);
+        Queue::fake();
+
+        app(TicketTransfers::class)->start($this->purchase, $this->owner, [$this->ticketIds()[0]], 'luis@gmail.com', null);
+
+        Queue::assertPushed(CallQueuedListener::class, fn (CallQueuedListener $job) => $job->class === NotifyTicketTransfer::class);
     }
 
     /**
