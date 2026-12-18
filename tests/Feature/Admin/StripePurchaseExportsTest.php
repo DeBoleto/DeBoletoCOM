@@ -86,4 +86,31 @@ class StripePurchaseExportsTest extends TestCase
             return array_column($export->array(), $whatsapp) === [7.5, 7.5, 0, 0];
         });
     }
+
+    public function test_stripe_purchases_show_the_service_commission_like_web(): void
+    {
+        Excel::fake();
+        $admin = $this->createCustomer(['pk_usuario_tipo' => 1, 'correo' => 'admin@deboleto.mx']);
+
+        foreach ([1 => 3, 2 => 8] as $purchaseId => $type) {
+            DB::table('eventos_compras')->insert(['pk_evento_compra' => $purchaseId, 'pk_evento' => 10, 'pk_evento_funcion' => 20, 'pk_evento_compra_tipo' => $type, 'estatus' => 0, 'pk_usuario' => $admin->pk_usuario]);
+            DB::table('eventos_funciones_boletos')->insert(['pk_evento_compra' => $purchaseId, 'pk_evento' => 10, 'pk_evento_funcion' => 20, 'pk_evento_localidad' => 30, 'pk_evento_funcion_boleto_status' => 2, 'asiento' => "A{$purchaseId}", 'precio' => 500, 'comision_deboleto' => 40, 'comision_servicio' => 25, 'adquisicion_pk_usuario' => $admin->pk_usuario]);
+        }
+
+        foreach ([false, true] as $stored) {
+            config(['boxoffice.rules.stored_commission_since_event' => $stored ? 1 : 999999]);
+            $this->actingAs($admin, 'admin')->withSession(['backoffice.menu.admin' => []])
+                ->get('/dashboard/eventos/10/boletos/excel')->assertOk();
+
+            Excel::assertDownloaded('boletos-10.xlsx', function (RowsExport $export) use ($stored) {
+                $commission = array_search('Comisión', $export->headings(), true);
+                $total = array_search('Total', $export->headings(), true);
+                $rows = $export->array();
+
+                return $rows[0][$commission] === ($stored ? 40.0 : 20.0)
+                    && $rows[1][$commission] === $rows[0][$commission]
+                    && $rows[1][$total] === $rows[0][$total];
+            });
+        }
+    }
 }
