@@ -80,6 +80,36 @@ class WhatsAppTicketSender
         $this->log($purchase, $phone, (string) $messageId);
     }
 
+    /**
+     * Mensaje de texto por WhatsApp (avisos sin imagen, como el enlace de un traspaso).
+     *
+     * @throws RuntimeException cuando el proveedor no está configurado o rechaza el envío.
+     */
+    public function sendText(string $phone, string $message): void
+    {
+        $config = config('services.ultramsg');
+
+        if (empty($config['instance']) || empty($config['token'])) {
+            throw new RuntimeException('El envío por WhatsApp no está configurado.');
+        }
+
+        try {
+            $response = Http::timeout(30)
+                ->asJson()
+                ->post(rtrim($config['base_url'], '/')."/{$config['instance']}/messages/chat", [
+                    'token' => $config['token'],
+                    'to' => $config['country_code'].$phone,
+                    'body' => $message,
+                ]);
+        } catch (ConnectionException $exception) {
+            throw new RuntimeException('No se pudo conectar con el servicio de WhatsApp.', previous: $exception);
+        }
+
+        if ($response->failed() || $response->json('id') === null) {
+            throw new RuntimeException('El servicio de WhatsApp rechazó el envío.');
+        }
+    }
+
     private function caption(EventoVista $event, EventoFuncionVista $function, EventosCompras $purchase, bool $isBond): string
     {
         $date = SpanishDate::long($function->fecha);

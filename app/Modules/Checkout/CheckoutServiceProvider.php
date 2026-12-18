@@ -7,10 +7,13 @@ use App\Modules\Checkout\Console\ManageVirtualQueue;
 use App\Modules\Checkout\Console\ReconcilePendingPurchases;
 use App\Modules\Checkout\Console\ReleaseVirtualQueue;
 use App\Modules\Checkout\Console\SweepSeatHolds;
+use App\Modules\Checkout\Events\TicketsTransferred;
+use App\Modules\Checkout\Events\TicketTransferOffered;
 use App\Modules\Checkout\Events\WebPurchasePaid;
 use App\Modules\Checkout\Events\WebTransferRequested;
 use App\Modules\Checkout\Listeners\DeliverPurchaseTickets;
 use App\Modules\Checkout\Listeners\NotifyLigaMx;
+use App\Modules\Checkout\Listeners\NotifyTicketTransfer;
 use App\Modules\Checkout\Listeners\SendTransferInstructions;
 use App\Modules\Checkout\Listeners\TrackPurchaseConversion;
 use App\Modules\Checkout\Queue\RedisVirtualQueue;
@@ -33,6 +36,8 @@ class CheckoutServiceProvider extends ServiceProvider
         Event::listen(WebPurchasePaid::class, $this->afterResponse(DeliverPurchaseTickets::class));
         Event::listen(WebPurchasePaid::class, TrackPurchaseConversion::class);
         Event::listen(WebPurchasePaid::class, NotifyLigaMx::class);
+        Event::listen(TicketTransferOffered::class, [NotifyTicketTransfer::class, 'offered']);
+        Event::listen(TicketsTransferred::class, [NotifyTicketTransfer::class, 'transferred']);
         Event::listen(WebTransferRequested::class, $this->afterResponse(SendTransferInstructions::class));
 
         if ($this->app->runningInConsole()) {
