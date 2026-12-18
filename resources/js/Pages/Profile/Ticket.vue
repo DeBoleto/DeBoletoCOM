@@ -8,7 +8,7 @@
                     v-for="(ticket, index) in tickets"
                     :key="`${ticket.kind}-${ticket.id}-${index}`"
                     class="pass"
-                    :class="{ 'is-scanned': scanned.has(ticket.id) && ticket.kind === 'ticket', 'is-courtesy': ticket.courtesy, 'pass--race': event.isRace }"
+                    :class="{ 'is-scanned': scanned.has(ticket.id) && ticket.kind === 'ticket', 'is-courtesy': ticket.courtesy, 'is-transferred': ticket.transferred, 'pass--race': event.isRace }"
                     :aria-label="`Boleto ${index + 1} de ${tickets.length}`"
                 >
                     <RacePass
@@ -66,7 +66,14 @@
                         <div class="pass-cut" aria-hidden="true" />
 
                         <div class="pass-code">
-                            <template v-if="scanned.has(ticket.id) && ticket.kind === 'ticket'">
+                            <template v-if="ticket.transferred">
+                                <div class="pass-done pass-done--transferred" role="status">
+                                    <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17 17 7M9 7h8v8" /></svg>
+                                    <strong>{{ transfer?.transferredTo?.[ticket.id] ? `Transferido a ${transfer.transferredTo[ticket.id]}` : "Boleto transferido" }}</strong>
+                                    <span>Este boleto ya no es válido para entrar.</span>
+                                </div>
+                            </template>
+                            <template v-else-if="scanned.has(ticket.id) && ticket.kind === 'ticket'">
                                 <div class="pass-done" role="status">
                                     <svg width="56" height="56" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5" /></svg>
                                     <strong>Boleto ya ingresado</strong>
@@ -135,6 +142,24 @@
             </div>
         </main>
 
+        <p v-if="notice" class="pass-notice" :class="{ 'is-error': notice.error }" role="status">{{ notice.text }}</p>
+
+        <button v-if="canShare" type="button" class="pass-transfer" @click="transferOpen = true">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12v7a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-7M16 6l-4-4-4 4M12 2v13" /></svg>
+            Compartir boletos
+            <span v-if="transfer.pending.length" class="pass-transfer-badge">{{ transfer.pending.length }}</span>
+        </button>
+
+        <TransferTicketsDialog
+            v-if="transfer"
+            :open="transferOpen"
+            :purchase-code="purchase.code"
+            :tickets="tickets"
+            :transferable="transfer.transferable"
+            :pending="transfer.pending"
+            @close="transferOpen = false"
+        />
+
         <button v-if="event.isRace" type="button" class="pass-share" aria-label="Compartir boleto por WhatsApp" @click="share">
             <svg width="26" height="26" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M17.5 14.4c-.3-.1-1.8-.9-2-1-.3-.1-.5-.1-.7.1-.2.3-.8 1-.9 1.2-.2.2-.3.2-.6.1-.3-.1-1.3-.5-2.4-1.5-.9-.8-1.5-1.8-1.7-2.1-.2-.3 0-.5.1-.6l.4-.5c.2-.2.2-.3.3-.5.1-.2 0-.4 0-.5l-.9-2.2c-.2-.6-.5-.5-.7-.5h-.6c-.2 0-.5.1-.8.4-.3.3-1 1-1 2.5s1.1 2.9 1.2 3.1c.1.2 2.1 3.2 5.1 4.5.7.3 1.3.5 1.7.6.7.2 1.4.2 1.9.1.6-.1 1.8-.7 2-1.4.2-.7.2-1.3.2-1.4-.1-.1-.3-.2-.6-.3zM12 21.8c-1.8 0-3.5-.5-5-1.4l-.4-.2-3.7 1 1-3.6-.2-.4c-1-1.6-1.5-3.4-1.5-5.2C2.2 6.6 6.6 2.2 12 2.2c2.6 0 5.1 1 6.9 2.9 1.8 1.8 2.9 4.3 2.9 6.9 0 5.4-4.4 9.8-9.8 9.8zM20.3 3.7C18.1 1.5 15.1.2 12 .2 5.5.2.2 5.5.2 12c0 2.1.5 4.1 1.6 5.9L.1 23.8l6.1-1.6c1.7.9 3.7 1.4 5.7 1.4 6.5 0 11.8-5.3 11.8-11.8 0-3.2-1.2-6.1-3.4-8.1z" /></svg>
         </button>
@@ -142,10 +167,11 @@
 </template>
 
 <script setup>
-import { computed, onMounted, onUnmounted, ref } from "vue";
-import { Head } from "@inertiajs/vue3";
+import { computed, onMounted, onUnmounted, ref, watch } from "vue";
+import { Head, usePage } from "@inertiajs/vue3";
 import { getJson } from "@/components/checkout/api.js";
 import RacePass from "@/components/profile/RacePass.vue";
+import TransferTicketsDialog from "@/components/profile/TransferTicketsDialog.vue";
 
 const props = defineProps({
     event: { type: Object, required: true },
@@ -155,7 +181,27 @@ const props = defineProps({
     owner: { type: Boolean, default: false },
     scanPollSeconds: { type: Number, default: 35 },
     wallet: { type: Object, default: () => ({ apple: null, google: null }) },
+    transfer: { type: Object, default: null },
 });
+
+const page = usePage();
+const transferOpen = ref(false);
+const notice = ref(null);
+let noticeTimer;
+
+const canShare = computed(() => !props.event.isRace && props.owner && props.transfer && (props.transfer.transferable.length > 0 || props.transfer.pending.length > 0));
+
+watch(
+    () => [page.props.flash?.success, page.props.flash?.error, page.props.errors?.traspaso],
+    ([success, error, transferError]) => {
+        const text = transferError || error || success;
+        if (!text) return;
+        notice.value = { text, error: Boolean(transferError || error) };
+        window.clearTimeout(noticeTimer);
+        noticeTimer = window.setTimeout(() => (notice.value = null), 6000);
+    },
+    { immediate: true },
+);
 
 const platform = mobilePlatform();
 
@@ -662,5 +708,67 @@ onUnmounted(() => {
     .pass {
         flex-basis: 100%;
     }
+}
+.pass.is-transferred .pass-hero,
+.pass.is-transferred .pass-zone {
+    opacity: 0.55;
+}
+
+.pass-done--transferred {
+    color: #6b7280;
+}
+
+.pass-transfer {
+    position: fixed;
+    right: 20px;
+    bottom: calc(24px + env(safe-area-inset-bottom));
+    z-index: 50;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 14px 18px;
+    border: none;
+    border-radius: 999px;
+    background: #25a87b;
+    box-shadow: 0 6px 20px rgba(37, 168, 123, 0.4);
+    color: #ffffff;
+    font-weight: 800;
+    cursor: pointer;
+}
+
+.pass-transfer:focus-visible {
+    outline: 2px solid #ffffff;
+    outline-offset: 3px;
+}
+
+.pass-transfer-badge {
+    display: grid;
+    place-items: center;
+    min-width: 22px;
+    height: 22px;
+    padding-inline: 6px;
+    border-radius: 999px;
+    background: #ffffff;
+    color: #25a87b;
+    font-size: var(--text-xs);
+}
+
+.pass-notice {
+    position: fixed;
+    top: calc(12px + env(safe-area-inset-top));
+    left: 50%;
+    z-index: 60;
+    width: min(420px, calc(100% - 24px));
+    padding: 12px 16px;
+    border-radius: var(--radius-md);
+    background: #065f46;
+    color: #ffffff;
+    font-weight: 600;
+    text-align: center;
+    transform: translateX(-50%);
+}
+
+.pass-notice.is-error {
+    background: #991b1b;
 }
 </style>
