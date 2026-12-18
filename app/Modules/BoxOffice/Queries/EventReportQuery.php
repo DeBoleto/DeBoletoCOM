@@ -2,7 +2,9 @@
 
 namespace App\Modules\BoxOffice\Queries;
 
+use App\Modules\BoxOffice\Queries\Concerns\JoinsTransferOrigin;
 use App\Modules\Orders\Enums\PaymentType;
+use App\Modules\Orders\Enums\PurchaseStatus;
 use App\Modules\Tickets\Enums\TicketStatus;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Carbon;
@@ -15,6 +17,8 @@ use Illuminate\Support\Facades\DB;
  */
 class EventReportQuery
 {
+    use JoinsTransferOrigin;
+
     /**
      * Boletos agrupados por función, localidad, precio, estatus y cortesía.
      *
@@ -24,9 +28,11 @@ class EventReportQuery
     {
         return DB::table('eventos_funciones_boletos as b')
             ->join('eventos_compras as c', 'c.pk_evento_compra', '=', 'b.pk_evento_compra')
+            ->tap(fn (Builder $query) => $this->withTransferOrigin($query))
             ->where('b.pk_evento', $eventId)
             ->where('b.ocultar', 0)
-            ->when($defenderOnly, fn (Builder $query) => $query->where('c.total_defender', '>', 0))
+            ->where('b.pk_evento_funcion_boleto_status', '!=', TicketStatus::Transferred->value)
+            ->when($defenderOnly, fn (Builder $query) => $this->withDefender($query))
             ->groupBy('b.pk_evento_funcion', 'b.pk_evento_localidad', 'b.precio', 'b.pk_evento_funcion_boleto_status', 'b.cortesia')
             ->select(['b.pk_evento_funcion', 'b.pk_evento_localidad', 'b.precio', 'b.pk_evento_funcion_boleto_status', 'b.cortesia'])
             ->selectRaw('COUNT(*) as total')
@@ -34,7 +40,7 @@ class EventReportQuery
             ->selectRaw('SUM(b.comision_deboleto) as service_fee')
             ->selectRaw('SUM(b.comision_servicio) as payment_fee')
             ->selectRaw('SUM(CASE WHEN c.pk_evento_compra_tipo IN (?, ?) THEN 1 ELSE 0 END) as web_tickets', PaymentType::Web->codes())
-            ->selectRaw('COUNT(DISTINCT CASE WHEN c.pk_evento_compra_tipo IN (?, ?) THEN c.pk_evento_compra END) as web_purchases', PaymentType::Web->codes())
+            ->selectRaw('COUNT(DISTINCT CASE WHEN c.pk_evento_compra_tipo IN (?, ?) THEN COALESCE(tr.pk_evento_compra_origen, c.pk_evento_compra) END) as web_purchases', PaymentType::Web->codes())
             ->get()
             ->map(function ($row) {
                 foreach (['pk_evento_funcion', 'pk_evento_localidad', 'pk_evento_funcion_boleto_status', 'cortesia', 'total', 'web_tickets', 'web_purchases'] as $key) {
@@ -251,9 +257,10 @@ class EventReportQuery
             ->where('b.pk_evento', $eventId)
             ->where('b.ocultar', 0)
             ->where('b.cortesia', 0)
+            ->tap(fn (Builder $query) => $this->withTransferOrigin($query))
             ->where('b.pk_evento_funcion_boleto_status', TicketStatus::Issued->value)
             ->where('c.estatus', 0)
-            ->when($defenderOnly, fn (Builder $query) => $query->where('c.total_defender', '>', 0))
+            ->when($defenderOnly, fn (Builder $query) => $this->withDefender($query))
             ->groupBy('b.pk_evento_funcion', 'c.pk_evento_compra_tipo')
             ->select(['b.pk_evento_funcion', 'c.pk_evento_compra_tipo'])
             ->selectRaw('COUNT(*) as tickets')
@@ -297,7 +304,7 @@ class EventReportQuery
             ->select('pk_evento_compra')
             ->where('pk_evento', $eventId)
             ->where('ocultar', 0)
-            ->where('pk_evento_funcion_boleto_status', TicketStatus::Issued->value);
+            ->whereIn('pk_evento_funcion_boleto_status', [TicketStatus::Issued->value, TicketStatus::Transferred->value]);
 
         $purchases = DB::table('eventos_compras as c')
             ->where('c.pk_evento', $eventId)
@@ -313,7 +320,7 @@ class EventReportQuery
             ->keyBy('pk_evento_funcion');
 
         $online = (clone $purchases)
-            ->where('c.estatus', 0)
+            ->whereIn('c.estatus', PurchaseStatus::moneyStatuses())
             ->groupBy('c.pk_evento_funcion')
             ->select('c.pk_evento_funcion')
             ->selectRaw('COALESCE(SUM(c.total_comision_pago_linea), 0) as online')
@@ -334,12 +341,15 @@ class EventReportQuery
     {
         $lines = DB::table('eventos_funciones_boletos as b')
             ->join('eventos_compras as c', 'c.pk_evento_compra', '=', 'b.pk_evento_compra')
+            ->tap(fn (Builder $query) => $this->withTransferOrigin($query))
             ->where('b.pk_evento', $eventId)
             ->where('b.cortesia', 0)
             ->where('b.pk_evento_funcion_boleto_status', TicketStatus::Issued->value)
-            ->where('c.total_defender', '>', 0)
+            ->tap(fn (Builder $query) => $this->withDefender($query))
             ->distinct()
-            ->select(['b.pk_evento_funcion', 'b.pk_evento_localidad', 'b.precio', 'c.pk_evento_compra', 'c.total_defender']);
+            ->select(['b.pk_evento_funcion', 'b.pk_evento_localidad', 'b.precio'])
+            ->selectRaw('COALESCE(tr.pk_evento_compra_origen, c.pk_evento_compra) as pk_evento_compra')
+            ->selectRaw('COALESCE(co.total_defender, c.total_defender) as total_defender');
 
         return DB::query()->fromSub($lines, 'd')
             ->groupBy('pk_evento_funcion', 'pk_evento_localidad', 'precio')

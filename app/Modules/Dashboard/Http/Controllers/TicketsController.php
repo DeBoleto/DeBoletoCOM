@@ -128,7 +128,7 @@ class TicketsController extends Controller
         $rows = $this->baseQuery($evento)
             ->leftJoin('eventos_localidades_especiales as le', 'le.pk_evento_localidad_especiales', '=', 'b.pk_evento_localidad_especiales')
             ->join('eventos_funciones as f', 'f.pk_evento_funcion', '=', 'b.pk_evento_funcion')
-            ->whereNotIn('b.pk_evento_funcion_boleto_status', [6, 7])
+            ->whereNotIn('b.pk_evento_funcion_boleto_status', [6, 7, 8])
             ->addSelect(['f.fecha as funcion', 'l.comision', 'le.comision as comision_especial', 'b.comision_deboleto', 'b.comision_servicio', 'b.codigo', 'c.comentario', 'c.entrega_medio', 'u.nombre', 'u.apellido_paterno', 'u.apellido_materno', 'u.telefono'])
             ->orderBy('b.pk_evento_funcion_boleto')
             ->get()
@@ -262,7 +262,7 @@ class TicketsController extends Controller
             ->where('b.pk_evento', $eventId)
             ->where('b.ocultar', 0)
             ->whereIn('c.pk_evento_compra_tipo', PaymentType::Web->codes())
-            ->whereNotIn('b.pk_evento_funcion_boleto_status', [6, 7])
+            ->whereNotIn('b.pk_evento_funcion_boleto_status', [6, 7, 8])
             ->count();
 
         if ($webTickets === 0) {
