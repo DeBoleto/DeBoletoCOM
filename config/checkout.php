@@ -54,6 +54,8 @@ return [
     // función, lo que pase primero.
     'transfer' => [
         'hours' => (int) env('CHECKOUT_TRANSFER_HOURS', 72),
+        // Envío del enlace por WhatsApp; apagado: solo por correo.
+        'whatsapp' => (bool) env('CHECKOUT_TRANSFER_WHATSAPP', false),
     ],
 
     'test_charge' => [

@@ -25,7 +25,7 @@
                         </fieldset>
                         <p v-if="form.errors.boletos" class="transfer-error" role="alert">{{ form.errors.boletos }}</p>
 
-                        <div class="transfer-switch" role="radiogroup" aria-label="Enviar por">
+                        <div v-if="whatsapp" class="transfer-switch" role="radiogroup" aria-label="Enviar por">
                             <button type="button" role="radio" :aria-checked="mode === 'telefono'" :class="{ 'is-on': mode === 'telefono' }" @click="mode = 'telefono'">Teléfono</button>
                             <button type="button" role="radio" :aria-checked="mode === 'correo'" :class="{ 'is-on': mode === 'correo' }" @click="mode = 'correo'">Correo</button>
                         </div>
@@ -53,7 +53,10 @@
                                     {{ item.tickets.length === 1 ? "1 boleto" : `${item.tickets.length} boletos` }} para {{ item.destination }}
                                     <small>Vence {{ when(item.expiresAt) }}</small>
                                 </span>
-                                <button type="button" class="transfer-link" :disabled="cancelling === item.id" @click="cancel(item.id)">Cancelar</button>
+                                <span class="transfer-item-actions">
+                                    <button type="button" class="transfer-link transfer-link--resend" :disabled="busy === item.id" @click="resend(item.id)">Reenviar</button>
+                                    <button type="button" class="transfer-link" :disabled="busy === item.id" @click="cancel(item.id)">Cancelar</button>
+                                </span>
                             </li>
                         </ul>
                     </div>
@@ -83,14 +86,15 @@ const props = defineProps({
     tickets: { type: Array, default: () => [] },
     transferable: { type: Array, default: () => [] },
     pending: { type: Array, default: () => [] },
+    whatsapp: { type: Boolean, default: false },
 });
 
 const emit = defineEmits(["close"]);
 
 const panel = ref(null);
 const step = ref("form");
-const mode = ref("telefono");
-const cancelling = ref(null);
+const mode = ref(props.whatsapp ? "telefono" : "correo");
+const busy = ref(null);
 const form = useForm({ boletos: [], telefono: "", correo: "" });
 
 const choices = computed(() => props.tickets.filter((ticket) => ticket.kind === "ticket" && props.transferable.includes(ticket.id)));
@@ -131,8 +135,13 @@ function send() {
 }
 
 function cancel(id) {
-    cancelling.value = id;
-    router.post(route("profile.transfers.cancel", id), {}, { preserveScroll: true, onFinish: () => (cancelling.value = null) });
+    busy.value = id;
+    router.post(route("profile.transfers.cancel", id), {}, { preserveScroll: true, onFinish: () => (busy.value = null) });
+}
+
+function resend(id) {
+    busy.value = id;
+    router.post(route("profile.transfers.resend", id), {}, { preserveScroll: true, onFinish: () => (busy.value = null) });
 }
 
 function when(iso) {
@@ -387,11 +396,21 @@ function when(iso) {
     color: #6b7280;
 }
 
+.transfer-item-actions {
+    display: flex;
+    flex-shrink: 0;
+    gap: 12px;
+}
+
 .transfer-link {
     border: none;
     background: none;
     color: #b91c1c;
     font-weight: 700;
     cursor: pointer;
+}
+
+.transfer-link--resend {
+    color: #047857;
 }
 </style>

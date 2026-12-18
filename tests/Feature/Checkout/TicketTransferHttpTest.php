@@ -72,9 +72,10 @@ class TicketTransferHttpTest extends TestCase
         $this->actingAs($this->owner, 'customer')->get(route('ticket.shared', $this->purchase->codigo))
             ->assertInertia(fn (Assert $page) => $page
                 ->where('transfer.transferable', $this->ticketIds())
-                ->where('transfer.pending', []));
+                ->where('transfer.pending', [])
+                ->where('transfer.whatsapp', false));
 
-        $this->post(route('profile.transfers.store', $this->purchase->codigo), ['boletos' => [$this->ticketIds()[0]], 'telefono' => '9931112233'])
+        $this->post(route('profile.transfers.store', $this->purchase->codigo), ['boletos' => [$this->ticketIds()[0]], 'correo' => 'luis@gmail.com'])
             ->assertRedirect()
             ->assertSessionHas('success');
 
@@ -83,7 +84,7 @@ class TicketTransferHttpTest extends TestCase
             ->assertInertia(fn (Assert $page) => $page
                 ->where('transfer.transferable', [$this->ticketIds()[1]])
                 ->where('transfer.pending.0.id', $transfer->pk_boleto_traspaso)
-                ->where('transfer.pending.0.destination', '•••• 2233'));
+                ->where('transfer.pending.0.destination', 'lu•••@gmail.com'));
 
         $this->post(route('profile.transfers.cancel', $transfer->pk_boleto_traspaso))->assertSessionHas('success');
         $this->assertSame(BoletoTraspaso::STATUS_CANCELLED, $transfer->fresh()->estatus);
@@ -93,12 +94,12 @@ class TicketTransferHttpTest extends TestCase
     {
         $other = $this->createCustomer(['correo' => 'otro@gmail.com', 'telefono' => '9930000000']);
 
-        $this->actingAs($other, 'customer')->post(route('profile.transfers.store', $this->purchase->codigo), ['boletos' => $this->ticketIds(), 'telefono' => '9931112233'])
+        $this->actingAs($other, 'customer')->post(route('profile.transfers.store', $this->purchase->codigo), ['boletos' => $this->ticketIds(), 'correo' => 'luis@gmail.com'])
             ->assertNotFound();
         $this->get(route('ticket.shared', $this->purchase->codigo))
             ->assertInertia(fn (Assert $page) => $page->where('transfer', null));
 
-        ['transfer' => $transfer] = app(TicketTransfers::class)->start($this->purchase, $this->owner, [$this->ticketIds()[0]], null, '9931112233');
+        ['transfer' => $transfer] = app(TicketTransfers::class)->start($this->purchase, $this->owner, [$this->ticketIds()[0]], 'luis@gmail.com', null);
         $this->post(route('profile.transfers.cancel', $transfer->pk_boleto_traspaso))->assertSessionHasErrors('traspaso');
         $this->assertSame(BoletoTraspaso::STATUS_PENDING, $transfer->fresh()->estatus);
     }
@@ -108,11 +109,11 @@ class TicketTransferHttpTest extends TestCase
         $this->actingAs($this->owner, 'customer');
         $store = route('profile.transfers.store', $this->purchase->codigo);
 
-        $this->post($store, ['boletos' => [], 'telefono' => '9931112233'])->assertSessionHasErrors('boletos');
-        $this->post($store, ['boletos' => $this->ticketIds()])->assertSessionHasErrors('telefono');
-        $this->post($store, ['boletos' => $this->ticketIds(), 'telefono' => '123'])->assertSessionHasErrors('telefono');
+        $this->post($store, ['boletos' => [], 'correo' => 'luis@gmail.com'])->assertSessionHasErrors('boletos');
+        $this->post($store, ['boletos' => $this->ticketIds()])->assertSessionHasErrors('correo');
         $this->post($store, ['boletos' => $this->ticketIds(), 'correo' => 'no-es-correo'])->assertSessionHasErrors('correo');
-        $this->post($store, ['boletos' => $this->ticketIds(), 'telefono' => '9931234567'])->assertSessionHasErrors('boletos');
+        $this->post($store, ['boletos' => $this->ticketIds(), 'telefono' => '9931112233'])->assertSessionHasErrors('correo');
+        $this->post($store, ['boletos' => $this->ticketIds(), 'correo' => 'ANA@gmail.com'])->assertSessionHasErrors('boletos');
         $this->assertSame(0, BoletoTraspaso::query()->count());
     }
 
@@ -139,7 +140,7 @@ class TicketTransferHttpTest extends TestCase
     public function test_the_original_purchase_shows_the_transferred_ticket_without_qr(): void
     {
         $first = $this->ticketIds()[0];
-        ['transfer' => $transfer] = app(TicketTransfers::class)->start($this->purchase, $this->owner, [$first], null, '9931112233');
+        ['transfer' => $transfer] = app(TicketTransfers::class)->start($this->purchase, $this->owner, [$first], 'luis@gmail.com', null);
         app(TicketTransfers::class)->accept($transfer, null, null);
 
         $this->get(route('ticket.shared', $this->purchase->codigo))->assertInertia(fn (Assert $page) => $page
@@ -165,7 +166,7 @@ class TicketTransferHttpTest extends TestCase
         });
         DB::table('view_eventos_localidades')->insert(['pk_evento_localidad' => 30, 'pk_evento' => 10, 'evento_localidad' => 'Preferente', 'precio' => 500]);
         [$first, $second] = $this->ticketIds();
-        ['transfer' => $transfer] = app(TicketTransfers::class)->start($this->purchase, $this->owner, [$first], null, '9931112233');
+        ['transfer' => $transfer] = app(TicketTransfers::class)->start($this->purchase, $this->owner, [$first], 'luis@gmail.com', null);
         app(TicketTransfers::class)->accept($transfer, null, null);
 
         $this->assertSame([$second], array_column(app(DigitalTickets::class)->walletPass($this->purchase)['tickets'], 'id'));
@@ -182,6 +183,37 @@ class TicketTransferHttpTest extends TestCase
 
         Mail::assertSent(TicketTransferOfferMail::class, fn (TicketTransferOfferMail $mail) => $mail->hasTo('luis@gmail.com'));
         Queue::assertNothingPushed();
+    }
+
+    public function test_the_owner_resends_a_pending_link_and_the_old_one_stops_working(): void
+    {
+        ['transfer' => $transfer, 'token' => $old] = app(TicketTransfers::class)->start($this->purchase, $this->owner, [$this->ticketIds()[0]], 'luis@gmail.com', null);
+        Event::fake([TicketTransferOffered::class]);
+
+        $this->actingAs($this->owner, 'customer')->post(route('profile.transfers.resend', $transfer->pk_boleto_traspaso))
+            ->assertSessionHas('success');
+
+        $new = null;
+        Event::assertDispatched(TicketTransferOffered::class, function (TicketTransferOffered $event) use ($transfer, &$new) {
+            $new = $event->token;
+
+            return $event->transferId === $transfer->pk_boleto_traspaso;
+        });
+        $this->assertNotSame($old, $new);
+        $this->get(route('transfer.show', $old))->assertNotFound();
+        $this->get(route('transfer.show', $new))->assertOk();
+        $this->assertSame(BoletoTraspaso::STATUS_PENDING, $transfer->fresh()->estatus);
+    }
+
+    public function test_only_the_owner_can_resend_and_only_while_pending(): void
+    {
+        ['transfer' => $transfer] = app(TicketTransfers::class)->start($this->purchase, $this->owner, [$this->ticketIds()[0]], 'luis@gmail.com', null);
+        $other = $this->createCustomer(['correo' => 'otro@gmail.com', 'telefono' => '9930000000']);
+
+        $this->actingAs($other, 'customer')->post(route('profile.transfers.resend', $transfer->pk_boleto_traspaso))->assertSessionHasErrors('traspaso');
+
+        app(TicketTransfers::class)->cancel($transfer, $this->owner);
+        $this->actingAs($this->owner, 'customer')->post(route('profile.transfers.resend', $transfer->pk_boleto_traspaso))->assertSessionHasErrors('traspaso');
     }
 
     /**

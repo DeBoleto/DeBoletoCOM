@@ -2,6 +2,7 @@
 
 namespace App\Modules\Checkout\Http\Requests;
 
+use App\Modules\Checkout\Services\TicketTransfers;
 use Illuminate\Foundation\Http\FormRequest;
 
 class StartTransferRequest extends FormRequest
@@ -16,6 +17,15 @@ class StartTransferRequest extends FormRequest
 
     public function rules(): array
     {
+        if (! TicketTransfers::whatsappEnabled()) {
+            return [
+                'boletos' => ['required', 'array', 'min:1', 'max:50'],
+                'boletos.*' => ['integer'],
+                'telefono' => ['prohibited'],
+                'correo' => ['required', 'email', 'max:150'],
+            ];
+        }
+
         return [
             'boletos' => ['required', 'array', 'min:1', 'max:50'],
             'boletos.*' => ['integer'],
@@ -32,6 +42,8 @@ class StartTransferRequest extends FormRequest
             'telefono.required_without' => 'Escribe el teléfono o el correo de quien recibirá los boletos.',
             'telefono.digits' => 'El teléfono debe tener 10 dígitos.',
             'correo.required_without' => 'Escribe el correo o el teléfono de quien recibirá los boletos.',
+            'correo.required' => 'Escribe el correo de quien recibirá los boletos.',
+            'telefono.prohibited' => 'Por ahora los boletos solo se transfieren por correo.',
             'correo.email' => 'Escribe un correo válido.',
         ];
     }

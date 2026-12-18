@@ -34,6 +34,7 @@ class TicketTransferTest extends TestCase
         parent::setUp();
 
         Carbon::setTestNow(Carbon::parse('2026-12-10 12:00:00', 'America/Mexico_City'));
+        config(['checkout.transfer.whatsapp' => true]);
         Event::fake([TicketTransferOffered::class, TicketsTransferred::class]);
         $this->createLegacyCheckoutTables();
         $this->createTransferTables();
@@ -114,6 +115,14 @@ class TicketTransferTest extends TestCase
 
         $this->assertSame($luis->pk_usuario, (int) $new->pk_usuario);
         $this->assertSame(2, Usuarios::query()->count());
+    }
+
+    public function test_phone_transfers_are_refused_while_whatsapp_is_off(): void
+    {
+        config(['checkout.transfer.whatsapp' => false]);
+
+        $this->expectException(TransferException::class);
+        $this->start([$this->ticket('A1')->pk_evento_funcion_boleto], phone: '9937654321');
     }
 
     public function test_an_existing_customer_is_reused(): void

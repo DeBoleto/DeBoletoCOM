@@ -26,6 +26,7 @@ Route::middleware(['web', EnsureCustomer::class])->prefix('perfil')->name('profi
     Route::get('metodos-pago', 'cards')->name('cards');
     Route::delete('metodos-pago/{card}', 'deleteCard')->middleware('throttle:10,1')->name('cards.delete');
     Route::post('compras/{codigo}/traspasos', [TicketTransferController::class, 'store'])->middleware('throttle:10,1')->name('transfers.store');
+    Route::post('traspasos/{traspaso}/reenviar', [TicketTransferController::class, 'resend'])->whereNumber('traspaso')->middleware('throttle:5,1')->name('transfers.resend');
     Route::post('traspasos/{traspaso}/cancelar', [TicketTransferController::class, 'cancel'])->whereNumber('traspaso')->middleware('throttle:10,1')->name('transfers.cancel');
 });
 

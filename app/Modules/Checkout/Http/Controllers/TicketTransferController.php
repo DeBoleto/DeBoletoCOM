@@ -61,6 +61,20 @@ class TicketTransferController extends Controller
         return back()->with('success', 'Cancelaste el traspaso. El enlace ya no funciona.');
     }
 
+    public function resend(int $traspaso): RedirectResponse
+    {
+        $transfer = BoletoTraspaso::query()->find($traspaso);
+        abort_if($transfer === null, 404);
+
+        try {
+            $this->transfers->resend($transfer, $this->customer());
+        } catch (TransferException $exception) {
+            return back()->withErrors(['traspaso' => $exception->getMessage()]);
+        }
+
+        return back()->with('success', "Reenviamos el enlace a {$transfer->maskedDestination()}. El enlace anterior ya no funciona.");
+    }
+
     public function show(string $token): Response
     {
         $transfer = $this->transfers->find($token);
