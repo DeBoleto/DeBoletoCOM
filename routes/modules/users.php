@@ -1,5 +1,6 @@
 <?php
 
+use App\Modules\Checkout\Http\Controllers\TicketTransferController;
 use App\Modules\Users\Http\Controllers\CustomerAuthController;
 use App\Modules\Users\Http\Controllers\ProfileController;
 use App\Modules\Users\Http\Middleware\EnsureCustomer;
@@ -24,6 +25,8 @@ Route::middleware(['web', EnsureCustomer::class])->prefix('perfil')->name('profi
     Route::put('mis-datos', 'updateAccount')->middleware('throttle:10,1')->name('account.update');
     Route::get('metodos-pago', 'cards')->name('cards');
     Route::delete('metodos-pago/{card}', 'deleteCard')->middleware('throttle:10,1')->name('cards.delete');
+    Route::post('compras/{codigo}/traspasos', [TicketTransferController::class, 'store'])->middleware('throttle:10,1')->name('transfers.store');
+    Route::post('traspasos/{traspaso}/cancelar', [TicketTransferController::class, 'cancel'])->whereNumber('traspaso')->middleware('throttle:10,1')->name('transfers.cancel');
 });
 
 // Boleto digital del perfil: abre sin sesión para quien tenga el enlace.

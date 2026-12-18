@@ -62,6 +62,62 @@ class TicketTransfers
     }
 
     /**
+     * Lo que ve el dueño en su boleto digital: qué puede enviar, sus traspasos
+     * pendientes y a quién pasó cada boleto ya transferido.
+     *
+     * @return array{transferable: list<int>, pending: list<array<string, mixed>>, transferredTo: array<int, string>}
+     */
+    public function panel(EventosCompras $purchase): array
+    {
+        $transfers = BoletoTraspaso::query()
+            ->where('pk_evento_compra_origen', $purchase->pk_evento_compra)
+            ->whereIn('estatus', [BoletoTraspaso::STATUS_PENDING, BoletoTraspaso::STATUS_ACCEPTED])
+            ->with('detalles')
+            ->orderBy('pk_boleto_traspaso')
+            ->get();
+
+        $pending = $transfers->filter(fn (BoletoTraspaso $transfer) => $transfer->isOpen());
+        $transferredTo = [];
+
+        foreach ($transfers->where('estatus', BoletoTraspaso::STATUS_ACCEPTED) as $transfer) {
+            foreach ($transfer->detalles as $detail) {
+                $transferredTo[$detail->pk_evento_funcion_boleto_origen] = $transfer->maskedDestination();
+            }
+        }
+
+        return [
+            'transferable' => $this->transferable($purchase)->pluck('pk_evento_funcion_boleto')->map(fn ($id) => (int) $id)->values()->all(),
+            'pending' => $pending->map(fn (BoletoTraspaso $transfer) => [
+                'id' => $transfer->pk_boleto_traspaso,
+                'destination' => $transfer->maskedDestination(),
+                'tickets' => $transfer->detalles->pluck('pk_evento_funcion_boleto_origen')->map(fn ($id) => (int) $id)->values()->all(),
+                'expiresAt' => $transfer->vence_fecha->toIso8601String(),
+            ])->values()->all(),
+            'transferredTo' => $transferredTo,
+        ];
+    }
+
+    /**
+     * Nombre de quien envió los boletos de una compra recibida por traspaso.
+     *
+     * @param  list<int>  $purchaseIds
+     * @return array<int, string>
+     */
+    public function senders(array $purchaseIds): array
+    {
+        if ($purchaseIds === []) {
+            return [];
+        }
+
+        return BoletoTraspaso::query()
+            ->join('usuarios as u', 'u.pk_usuario', '=', 'boletos_traspasos.pk_usuario_origen')
+            ->whereIn('pk_evento_compra_destino', $purchaseIds)
+            ->pluck('u.nombre', 'pk_evento_compra_destino')
+            ->map(fn ($name) => trim((string) $name) ?: 'otra persona')
+            ->all();
+    }
+
+    /**
      * @param  list<int>  $ticketIds
      * @return array{transfer: BoletoTraspaso, token: string}
      *
