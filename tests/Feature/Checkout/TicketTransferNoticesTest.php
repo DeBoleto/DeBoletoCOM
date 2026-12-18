@@ -102,7 +102,8 @@ class TicketTransferNoticesTest extends TestCase
     {
         ['transfer' => $transfer] = $this->start(email: 'luis@gmail.com');
 
-        $new = app(TicketTransfers::class)->accept($transfer, null, null);
+        $luis = $this->createCustomer(['nombre' => 'Luis', 'correo' => 'luis@gmail.com', 'telefono' => '9931112233']);
+        $new = app(TicketTransfers::class)->accept($transfer, $luis, null, null);
 
         Mail::assertSent(TicketTransferAcceptedMail::class, fn (TicketTransferAcceptedMail $mail) => $mail->hasTo('ana@gmail.com') && $mail->tickets === 1);
         Mail::assertSent(PurchaseTicketsMail::class, fn (PurchaseTicketsMail $mail) => $mail->hasTo('luis@gmail.com')

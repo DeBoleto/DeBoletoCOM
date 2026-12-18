@@ -9,6 +9,7 @@ use App\Modules\Checkout\Http\Controllers\StripeWebhookController;
 use App\Modules\Checkout\Http\Controllers\TicketTransferController;
 use App\Modules\Checkout\Http\Controllers\VirtualQueueController;
 use App\Modules\Checkout\Http\Middleware\EnterVirtualQueue;
+use App\Modules\Users\Http\Middleware\EnsureCustomer;
 use Illuminate\Support\Facades\Route;
 
 // Compra web: fecha y boletos (mapa con varias zonas) → pago → confirmación.
@@ -18,8 +19,10 @@ Route::middleware('web')->group(function () {
     Route::get('evento/{slug}/asientos', [SeatsController::class, 'legacy'])->name('event.seats');
     Route::get('eventos/mapa/{evento}', [StageMapController::class, 'show'])->whereNumber('evento')->middleware(EnterVirtualQueue::class)->name('checkout.map');
 
-    // Traspaso de boletos: quien recibe abre el enlace y acepta (sin sesión).
+    // Traspaso de boletos: quien recibe abre el enlace e inicia sesión con la
+    // cuenta del correo al que se envió para aceptar.
     Route::get('traspaso/{token}', [TicketTransferController::class, 'show'])->where('token', '[a-f0-9]{64}')->name('transfer.show');
+    Route::get('traspaso/{token}/entrar', [TicketTransferController::class, 'login'])->where('token', '[a-f0-9]{64}')->middleware(EnsureCustomer::class)->name('transfer.login');
     Route::post('traspaso/{token}/aceptar', [TicketTransferController::class, 'accept'])->where('token', '[a-f0-9]{64}')->middleware('throttle:10,1')->name('transfer.accept');
 
     Route::prefix('compra')->name('checkout.')->group(function () {

@@ -22,9 +22,22 @@
                         Al aceptarlos quedan a tu nombre con un código nuevo y {{ sender }} ya no podrá usarlos. El enlace vence el {{ expires }}.
                     </p>
                     <p v-if="error" class="transfer-error" role="alert">{{ error }}</p>
-                    <button type="button" class="transfer-accept" :disabled="form.processing" @click="accept">
-                        {{ form.processing ? "Aceptando…" : "Aceptar boletos" }}
-                    </button>
+
+                    <template v-if="session === 'recipient'">
+                        <button type="button" class="transfer-accept" :disabled="form.processing" @click="accept">
+                            {{ form.processing ? "Aceptando…" : "Aceptar boletos" }}
+                        </button>
+                    </template>
+                    <template v-else-if="session === 'guest'">
+                        <p class="transfer-note">Para aceptarlos inicia sesión o crea tu cuenta con el correo {{ destination }}.</p>
+                        <Link :href="route('transfer.login', token)" class="transfer-accept">Iniciar sesión para aceptar</Link>
+                    </template>
+                    <template v-else>
+                        <p class="transfer-error" role="alert">Iniciaste sesión con otra cuenta. Estos boletos son para {{ destination }}.</p>
+                        <button type="button" class="transfer-accept" :disabled="switching" @click="switchAccount">
+                            {{ switching ? "Cerrando sesión…" : "Cambiar de cuenta" }}
+                        </button>
+                    </template>
                 </template>
 
                 <p v-else class="transfer-state" role="status">{{ stateMessage }}</p>
@@ -36,14 +49,15 @@
 </template>
 
 <script setup>
-import { computed } from "vue";
-import { Head, useForm, usePage } from "@inertiajs/vue3";
+import { computed, ref } from "vue";
+import { Head, Link, router, useForm, usePage } from "@inertiajs/vue3";
 import SiteHeader from "@/components/SiteHeader.vue";
 import SiteFooter from "@/components/SiteFooter.vue";
 
 const props = defineProps({
     token: { type: String, required: true },
     status: { type: String, required: true },
+    session: { type: String, default: "guest" },
     sender: { type: String, required: true },
     destination: { type: String, default: "" },
     expiresAt: { type: String, required: true },
@@ -68,8 +82,18 @@ const stateMessage = computed(
         })[props.status] ?? "Este enlace ya no está disponible.",
 );
 
+const switching = ref(false);
+
 function accept() {
     form.post(route("transfer.accept", props.token), { preserveScroll: true });
+}
+
+function switchAccount() {
+    switching.value = true;
+    router.post(route("customer.logout"), {}, {
+        onSuccess: () => router.visit(route("transfer.login", props.token)),
+        onFinish: () => (switching.value = false),
+    });
 }
 </script>
 
@@ -140,6 +164,10 @@ function accept() {
 }
 
 .transfer-accept {
+    display: block;
+    box-sizing: border-box;
+    text-align: center;
+    text-decoration: none;
     width: 100%;
     margin-top: var(--space-6);
     padding: var(--space-4);

@@ -117,7 +117,7 @@ class TicketTransferHttpTest extends TestCase
         $this->assertSame(0, BoletoTraspaso::query()->count());
     }
 
-    public function test_the_recipient_sees_and_accepts_the_link(): void
+    public function test_the_recipient_must_log_in_with_the_destination_email_to_accept(): void
     {
         ['token' => $token] = app(TicketTransfers::class)->start($this->purchase, $this->owner, [$this->ticketIds()[0]], 'luis@gmail.com', null);
 
@@ -126,11 +126,25 @@ class TicketTransferHttpTest extends TestCase
             ->where('status', 'pendiente')
             ->where('sender', 'Ana')
             ->where('event.name', 'Concierto de prueba')
+            ->where('destination', 'lu•••@gmail.com')
+            ->where('session', 'guest')
             ->has('tickets', 1));
 
+        $this->post(route('transfer.accept', $token))->assertRedirect(route('transfer.login', $token));
+        $this->get(route('transfer.login', $token))->assertRedirect(route('home'))->assertSessionHas('auth_required', true);
+        $this->assertSame(1, EventosCompras::query()->count());
+
+        $other = $this->createCustomer(['correo' => 'otro@gmail.com', 'telefono' => '9930000000']);
+        $this->actingAs($other, 'customer')->get(route('transfer.show', $token))->assertInertia(fn (Assert $page) => $page->where('session', 'other'));
+        $this->post(route('transfer.accept', $token))->assertSessionHasErrors('traspaso');
+        $this->assertSame(1, EventosCompras::query()->count());
+
+        $this->actingAs($this->luis(), 'customer')->get(route('transfer.login', $token))->assertRedirect(route('transfer.show', $token));
+        $this->get(route('transfer.show', $token))->assertInertia(fn (Assert $page) => $page->where('session', 'recipient'));
         $response = $this->post(route('transfer.accept', $token));
 
         $new = EventosCompras::query()->where('pk_evento_compra', '!=', $this->purchase->pk_evento_compra)->sole();
+        $this->assertSame((int) $this->luis()->pk_usuario, (int) $new->pk_usuario);
         $response->assertRedirect(route('ticket.shared', $new->codigo));
         $this->get(route('transfer.show', $token))->assertInertia(fn (Assert $page) => $page->where('status', 'aceptado'));
         $this->post(route('transfer.accept', $token))->assertSessionHasErrors('traspaso');
@@ -141,7 +155,7 @@ class TicketTransferHttpTest extends TestCase
     {
         $first = $this->ticketIds()[0];
         ['transfer' => $transfer] = app(TicketTransfers::class)->start($this->purchase, $this->owner, [$first], 'luis@gmail.com', null);
-        app(TicketTransfers::class)->accept($transfer, null, null);
+        app(TicketTransfers::class)->accept($transfer, $this->luis(), null, null);
 
         $this->get(route('ticket.shared', $this->purchase->codigo))->assertInertia(fn (Assert $page) => $page
             ->where('tickets.0.id', $first)
@@ -167,7 +181,7 @@ class TicketTransferHttpTest extends TestCase
         DB::table('view_eventos_localidades')->insert(['pk_evento_localidad' => 30, 'pk_evento' => 10, 'evento_localidad' => 'Preferente', 'precio' => 500]);
         [$first, $second] = $this->ticketIds();
         ['transfer' => $transfer] = app(TicketTransfers::class)->start($this->purchase, $this->owner, [$first], 'luis@gmail.com', null);
-        app(TicketTransfers::class)->accept($transfer, null, null);
+        app(TicketTransfers::class)->accept($transfer, $this->luis(), null, null);
 
         $this->assertSame([$second], array_column(app(DigitalTickets::class)->walletPass($this->purchase)['tickets'], 'id'));
         $this->assertSame([$second], array_map('intval', array_column(app(TicketPresenter::class)->forPurchase($this->purchase)['boletos'], 'pk_evento_funcion_boleto')));
@@ -214,6 +228,12 @@ class TicketTransferHttpTest extends TestCase
 
         app(TicketTransfers::class)->cancel($transfer, $this->owner);
         $this->actingAs($this->owner, 'customer')->post(route('profile.transfers.resend', $transfer->pk_boleto_traspaso))->assertSessionHasErrors('traspaso');
+    }
+
+    private function luis(): Usuarios
+    {
+        return Usuarios::query()->where('correo', 'luis@gmail.com')->first()
+            ?? $this->createCustomer(['nombre' => 'Luis', 'correo' => 'luis@gmail.com', 'telefono' => '9931112233']);
     }
 
     /**

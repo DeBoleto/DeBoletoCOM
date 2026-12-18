@@ -28,7 +28,7 @@
                                     </td>
                                 </tr>
                             </table>
-                            <p style="margin:0 0 16px;font-size:14px;line-height:1.6;color:#5a6672;">El enlace vence el {{ $expiresAt }}. No lo compartas: quien lo abra puede aceptar los boletos.</p>
+                            <p style="margin:0 0 16px;font-size:14px;line-height:1.6;color:#5a6672;">Para aceptarlos inicia sesión o crea tu cuenta en DeBoleto con este mismo correo. El enlace vence el {{ $expiresAt }}.</p>
                             <p style="margin:0;font-size:12px;line-height:1.5;color:#8a949d;">
                                 Si el botón no funciona, copia este enlace en tu navegador:<br>
                                 <a href="{{ $acceptUrl }}" style="color:#22c55e;word-break:break-all;">{{ $acceptUrl }}</a>

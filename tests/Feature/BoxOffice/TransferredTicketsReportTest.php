@@ -145,7 +145,9 @@ class TransferredTicketsReportTest extends TestCase
         $phone = $email === null ? $to : null;
         $transfers = app(TicketTransfers::class);
         ['transfer' => $transfer] = $transfers->start($purchase, $this->owner, $tickets, $email, $phone);
-        $transfers->accept($transfer, null, null);
+        $recipient = Usuarios::query()->where($email ? 'correo' : 'telefono', $to)->first()
+            ?? $this->createCustomer(['correo' => $email ?? "{$to}@gmail.com", 'telefono' => $phone ?? '99'.substr(md5($to), 0, 8)]);
+        $transfers->accept($transfer, $recipient, null, null);
     }
 
     private function purchase(int $id, PaymentType $type, int $seller, array $attributes, array $tickets): EventosCompras
