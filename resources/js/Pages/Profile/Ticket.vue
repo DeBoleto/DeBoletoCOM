@@ -144,10 +144,9 @@
 
         <p v-if="notice" class="pass-notice" :class="{ 'is-error': notice.error }" role="status">{{ notice.text }}</p>
 
-        <button v-if="canShare" type="button" class="pass-transfer" @click="transferOpen = true">
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12v7a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-7M16 6l-4-4-4 4M12 2v13" /></svg>
-            Compartir boletos
-            <span v-if="transfer.pending.length" class="pass-transfer-badge">{{ transfer.pending.length }}</span>
+        <button v-if="canShare" type="button" class="pass-transfer" :aria-label="transfer.pending.length ? `Transferir boletos (${transfer.pending.length} pendientes)` : 'Transferir boletos'" title="Transferir boletos" @click="transferOpen = true">
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 3l4 4-4 4M21 7H8M7 21l-4-4 4-4M3 17h13" /></svg>
+            <span v-if="transfer.pending.length" class="pass-transfer-badge" aria-hidden="true">{{ transfer.pending.length }}</span>
         </button>
 
         <TransferTicketsDialog
@@ -725,15 +724,20 @@ onUnmounted(() => {
     z-index: 50;
     display: flex;
     align-items: center;
-    gap: 8px;
-    padding: 14px 18px;
+    justify-content: center;
+    width: 52px;
+    height: 52px;
     border: none;
-    border-radius: 999px;
+    border-radius: 50%;
     background: #25a87b;
     box-shadow: 0 6px 20px rgba(37, 168, 123, 0.4);
     color: #ffffff;
-    font-weight: 800;
     cursor: pointer;
+    transition: transform var(--transition-fast);
+}
+
+.pass-transfer:hover {
+    transform: scale(1.06);
 }
 
 .pass-transfer:focus-visible {
@@ -742,6 +746,9 @@ onUnmounted(() => {
 }
 
 .pass-transfer-badge {
+    position: absolute;
+    top: -4px;
+    right: -4px;
     display: grid;
     place-items: center;
     min-width: 22px;
