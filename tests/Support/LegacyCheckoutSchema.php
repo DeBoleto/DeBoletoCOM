@@ -384,6 +384,61 @@ trait LegacyCheckoutSchema
         ]);
     }
 
+    /**
+     * Historial de traspasos de boletos y lo que los traspasos revisan: escaneos,
+     * categorías de carrera y la marca de escaneado de cada boleto.
+     */
+    protected function createTransferTables(): void
+    {
+        Schema::create('boletos_traspasos', function (Blueprint $table) {
+            $table->increments('pk_boleto_traspaso');
+            $table->integer('pk_evento');
+            $table->integer('pk_evento_compra_origen');
+            $table->integer('pk_usuario_origen');
+            $table->string('destino_correo')->nullable();
+            $table->string('destino_telefono')->nullable();
+            $table->integer('pk_usuario_destino')->nullable();
+            $table->integer('pk_evento_compra_destino')->nullable();
+            $table->string('token_hash', 64)->unique();
+            $table->string('estatus', 20)->default('pendiente');
+            $table->dateTime('vence_fecha');
+            $table->dateTime('aceptado_fecha')->nullable();
+            $table->string('aceptado_ip')->nullable();
+            $table->string('aceptado_user_agent')->nullable();
+            $table->dateTime('cancelado_fecha')->nullable();
+            $table->dateTime('creacion_fecha');
+        });
+
+        Schema::create('boletos_traspasos_detalle', function (Blueprint $table) {
+            $table->increments('pk_boleto_traspaso_detalle');
+            $table->integer('pk_boleto_traspaso');
+            $table->integer('pk_evento_funcion_boleto_origen');
+            $table->integer('pk_evento_funcion_boleto_destino')->nullable();
+        });
+
+        if (! Schema::hasColumn('eventos_funciones_boletos', 'escaneado')) {
+            Schema::table('eventos_funciones_boletos', fn (Blueprint $table) => $table->boolean('escaneado')->default(0));
+        }
+
+        if (! Schema::hasTable('eventos_contador_boletos')) {
+            Schema::create('eventos_contador_boletos', function (Blueprint $table) {
+                $table->increments('pk_evento_contador_boleto');
+                $table->integer('pk_evento');
+                $table->integer('pk_evento_funcion');
+                $table->integer('pk_evento_funcion_boleto');
+                $table->dateTime('creacion_fecha')->nullable();
+                $table->integer('creacion_pk_usuario')->nullable();
+            });
+        }
+
+        if (! Schema::hasTable('eventos_categorias')) {
+            Schema::create('eventos_categorias', function (Blueprint $table) {
+                $table->integer('pk_evento_categoria')->primary();
+                $table->integer('carrera')->default(0);
+            });
+        }
+    }
+
     protected function createCustomer(array $attributes = []): Usuarios
     {
         $customer = new Usuarios;
