@@ -45,6 +45,17 @@ class ScannerAppApiTest extends TestCase
         ]);
     }
 
+    public function test_a_transferred_ticket_is_refused(): void
+    {
+        DB::table('eventos_funciones_boletos')->where('pk_evento_funcion_boleto', 504884)->update(['pk_evento_funcion_boleto_status' => 8]);
+
+        $this->counter(['qr_data' => '504884', 'id_evento' => 10])
+            ->assertOk()
+            ->assertJson(['success' => false, 'message' => 'Este boleto fue transferido.']);
+
+        $this->assertDatabaseMissing('eventos_contador_boletos', ['pk_evento_funcion_boleto' => 504884]);
+    }
+
     public function test_a_ticket_is_registered_once_without_login(): void
     {
         $this->counter(['qr_data' => '504884', 'id_evento' => 10])

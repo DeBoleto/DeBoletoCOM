@@ -40,6 +40,7 @@ class AccessCountController extends Controller
             TicketAccess::NOT_FOUND => $this->reply(false, 'El código del boleto ingresado no existe.'),
             TicketAccess::UNAVAILABLE => $this->reply(false, 'No se pueden registrar boletos de este evento. No disponible.', $code, $event),
             TicketAccess::CANCELLED => $this->reply(false, 'Este boleto fue cancelado o reemplazado.', $code, $event, $ticket),
+            TicketAccess::TRANSFERRED => $this->reply(false, 'Este boleto fue transferido.', $code, $event, $ticket),
             TicketAccess::ALREADY_SCANNED => $this->reply(false, 'El boleto ya fue escaneado a las '.Carbon::parse($scan['previous']->creacion_fecha)->format('H:i').' h.', $code, $event, $ticket),
             default => $this->reply(true, 'El código se registró con éxito.', $code, $event, $ticket, [
                 'entered' => EventosContadorBoletos::query()->where('pk_evento', $ticket->pk_evento)->count(),

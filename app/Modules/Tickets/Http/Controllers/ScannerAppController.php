@@ -39,6 +39,7 @@ class ScannerAppController extends Controller
             TicketAccess::NOT_FOUND => $this->reply(false, $this->notFound($code)),
             TicketAccess::UNAVAILABLE => $this->reply(false, 'No se pueden registrar boletos de este evento. No disponible.', $event),
             TicketAccess::CANCELLED => $this->reply(false, 'Este boleto fue cancelado o reemplazado.', $event),
+            TicketAccess::TRANSFERRED => $this->reply(false, 'Este boleto fue transferido.', $event),
             TicketAccess::LOST => $this->reply(false, 'El boleto esta reportado como extraviado.', $event),
             TicketAccess::ALREADY_SCANNED => $this->reply(false, 'El boleto ya fue escaneado.', $event),
             default => $this->reply(true, 'El codigo registrado con exito.', $event, $code),

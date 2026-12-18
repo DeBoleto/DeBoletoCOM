@@ -13,6 +13,8 @@ enum TicketStatus: int
     case Pending = 4;
     case Replaced = 5;
     case ChargedBack = 7;
+    // El boleto original de un traspaso: su lugar lo ocupa el boleto nuevo de quien lo recibió.
+    case Transferred = 8;
 
     public function isTaken(): bool
     {
