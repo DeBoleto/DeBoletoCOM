@@ -265,7 +265,7 @@ class TicketTransfers
 
             foreach ($details as $detail) {
                 $original = $tickets->get($detail->pk_evento_funcion_boleto_origen);
-                $copy = $this->copyTicket($original, $purchase, $recipient);
+                $copy = $this->copyTicket($original, $purchase, $recipient, (int) $origin->pk_usuario);
                 $original->forceFill(['pk_evento_funcion_boleto_status' => TicketStatus::Transferred->value])->save();
                 $detail->forceFill(['pk_evento_funcion_boleto_destino' => $copy->pk_evento_funcion_boleto])->save();
             }
@@ -383,7 +383,7 @@ class TicketTransfers
         return $customer;
     }
 
-    private function copyTicket(EventosFuncionesBoletos $original, EventosCompras $purchase, Usuarios $recipient): EventosFuncionesBoletos
+    private function copyTicket(EventosFuncionesBoletos $original, EventosCompras $purchase, Usuarios $recipient, int $originOwner): EventosFuncionesBoletos
     {
         $copy = new EventosFuncionesBoletos;
         $copy->forceFill([
@@ -402,7 +402,9 @@ class TicketTransfers
             'impresion' => false,
             'ocultar' => false,
             'codigo' => bin2hex(random_bytes(16)),
-            'adquisicion_pk_usuario' => $recipient->pk_usuario,
+            'adquisicion_pk_usuario' => (int) $original->adquisicion_pk_usuario === $originOwner
+                ? $recipient->pk_usuario
+                : $original->adquisicion_pk_usuario,
             'adquisicion_fecha' => $original->getRawOriginal('adquisicion_fecha'),
         ])->save();
 

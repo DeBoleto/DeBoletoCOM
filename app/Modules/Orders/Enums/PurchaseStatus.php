@@ -16,6 +16,17 @@ enum PurchaseStatus: int
     // Todos sus boletos se transfirieron a otras personas; su dinero sigue contando.
     case Transferred = 6;
 
+    /**
+     * Compras cuyo dinero cuenta en reportes: las pagadas y las que se
+     * transfirieron completas (la compra nueva del traspaso va en $0).
+     *
+     * @return list<int>
+     */
+    public static function moneyStatuses(): array
+    {
+        return [self::Paid->value, self::Transferred->value];
+    }
+
     public function isPending(): bool
     {
         return $this === self::AwaitingPayment || $this === self::AwaitingTransfer;
