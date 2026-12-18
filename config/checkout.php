@@ -50,6 +50,12 @@ return [
     // Clientes de prueba (pk_usuario separados por coma): sus compras con
     // tarjeta se cobran en OpenPay por el monto fijo; la compra guarda los
     // totales reales.
+    // Traspaso de boletos digitales: el enlace vence a estas horas o al iniciar la
+    // función, lo que pase primero.
+    'transfer' => [
+        'hours' => (int) env('CHECKOUT_TRANSFER_HOURS', 72),
+    ],
+
     'test_charge' => [
         'users' => env('CHECKOUT_TEST_CHARGE_USERS', ''),
         'amount' => env('CHECKOUT_TEST_CHARGE_AMOUNT', 1),
