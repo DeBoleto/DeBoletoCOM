@@ -96,8 +96,8 @@ class TicketTransferController extends Controller
             'status' => $transfer->estatus,
             'session' => match (true) {
                 ! $customer instanceof Usuarios => 'guest',
-                $this->transfers->isRecipient($transfer, $customer) => 'recipient',
-                default => 'other',
+                (int) $customer->pk_usuario === $transfer->pk_usuario_origen => 'sender',
+                default => 'customer',
             },
             'sender' => trim((string) Usuarios::query()->find($transfer->pk_usuario_origen)?->nombre) ?: 'Alguien',
             'destination' => $transfer->maskedDestination(),
