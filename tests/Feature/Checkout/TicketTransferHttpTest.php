@@ -1,0 +1,157 @@
+<?php
+
+namespace Tests\Feature\Checkout;
+
+use App\Modules\Checkout\Events\TicketsTransferred;
+use App\Modules\Checkout\Events\TicketTransferOffered;
+use App\Modules\Checkout\Models\BoletoTraspaso;
+use App\Modules\Checkout\Services\TicketTransfers;
+use App\Modules\Orders\Enums\PaymentType;
+use App\Modules\Orders\Enums\PurchaseStatus;
+use App\Modules\Orders\Models\EventosCompras;
+use App\Modules\Tickets\Enums\TicketStatus;
+use App\Modules\Users\Models\Usuarios;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Str;
+use Inertia\Testing\AssertableInertia as Assert;
+use Tests\Support\LegacyCheckoutSchema;
+use Tests\TestCase;
+
+class TicketTransferHttpTest extends TestCase
+{
+    use LegacyCheckoutSchema, RefreshDatabase;
+
+    private Usuarios $owner;
+
+    private EventosCompras $purchase;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        Carbon::setTestNow(Carbon::parse('2026-12-10 12:00:00', 'America/Mexico_City'));
+        Event::fake([TicketTransferOffered::class, TicketsTransferred::class]);
+        $this->withoutVite();
+        $this->createLegacyCheckoutTables();
+        $this->createTransferTables();
+        $this->seedSeatMapEvent();
+        $this->owner = $this->createCustomer(['nombre' => 'Ana', 'correo' => 'ana@gmail.com', 'telefono' => '9931234567']);
+        $id = DB::table('eventos_compras')->insertGetId([
+            'pk_usuario' => $this->owner->pk_usuario, 'pk_evento' => 10, 'pk_evento_funcion' => 20,
+            'pk_evento_compra_tipo' => PaymentType::Web->value, 'codigo' => (string) Str::uuid(),
+            'estatus' => PurchaseStatus::Paid->value, 'total_compra' => 1000, 'creacion_fecha' => '2026-12-01 10:00:00',
+        ]);
+        foreach (['A1', 'A2'] as $seat) {
+            DB::table('eventos_funciones_boletos')->insert([
+                'pk_evento' => 10, 'pk_evento_funcion' => 20, 'pk_evento_localidad' => 30, 'pk_evento_compra' => $id,
+                'pk_evento_funcion_boleto_status' => TicketStatus::Issued->value, 'asiento' => $seat, 'precio' => 500, 'codigo' => md5($seat),
+            ]);
+        }
+        $this->purchase = EventosCompras::query()->findOrFail($id);
+    }
+
+    protected function tearDown(): void
+    {
+        Carbon::setTestNow();
+
+        parent::tearDown();
+    }
+
+    public function test_the_owner_sends_and_cancels_a_transfer(): void
+    {
+        $this->actingAs($this->owner, 'customer')->get(route('ticket.shared', $this->purchase->codigo))
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('transfer.transferable', $this->ticketIds())
+                ->where('transfer.pending', []));
+
+        $this->post(route('profile.transfers.store', $this->purchase->codigo), ['boletos' => [$this->ticketIds()[0]], 'telefono' => '9931112233'])
+            ->assertRedirect()
+            ->assertSessionHas('success');
+
+        $transfer = BoletoTraspaso::query()->sole();
+        $this->get(route('ticket.shared', $this->purchase->codigo))
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('transfer.transferable', [$this->ticketIds()[1]])
+                ->where('transfer.pending.0.id', $transfer->pk_boleto_traspaso)
+                ->where('transfer.pending.0.destination', '•••• 2233'));
+
+        $this->post(route('profile.transfers.cancel', $transfer->pk_boleto_traspaso))->assertSessionHas('success');
+        $this->assertSame(BoletoTraspaso::STATUS_CANCELLED, $transfer->fresh()->estatus);
+    }
+
+    public function test_only_the_owner_can_send_or_cancel(): void
+    {
+        $other = $this->createCustomer(['correo' => 'otro@gmail.com', 'telefono' => '9930000000']);
+
+        $this->actingAs($other, 'customer')->post(route('profile.transfers.store', $this->purchase->codigo), ['boletos' => $this->ticketIds(), 'telefono' => '9931112233'])
+            ->assertNotFound();
+        $this->get(route('ticket.shared', $this->purchase->codigo))
+            ->assertInertia(fn (Assert $page) => $page->where('transfer', null));
+
+        ['transfer' => $transfer] = app(TicketTransfers::class)->start($this->purchase, $this->owner, [$this->ticketIds()[0]], null, '9931112233');
+        $this->post(route('profile.transfers.cancel', $transfer->pk_boleto_traspaso))->assertSessionHasErrors('traspaso');
+        $this->assertSame(BoletoTraspaso::STATUS_PENDING, $transfer->fresh()->estatus);
+    }
+
+    public function test_the_request_is_validated(): void
+    {
+        $this->actingAs($this->owner, 'customer');
+        $store = route('profile.transfers.store', $this->purchase->codigo);
+
+        $this->post($store, ['boletos' => [], 'telefono' => '9931112233'])->assertSessionHasErrors('boletos');
+        $this->post($store, ['boletos' => $this->ticketIds()])->assertSessionHasErrors('telefono');
+        $this->post($store, ['boletos' => $this->ticketIds(), 'telefono' => '123'])->assertSessionHasErrors('telefono');
+        $this->post($store, ['boletos' => $this->ticketIds(), 'correo' => 'no-es-correo'])->assertSessionHasErrors('correo');
+        $this->post($store, ['boletos' => $this->ticketIds(), 'telefono' => '9931234567'])->assertSessionHasErrors('boletos');
+        $this->assertSame(0, BoletoTraspaso::query()->count());
+    }
+
+    public function test_the_recipient_sees_and_accepts_the_link(): void
+    {
+        ['token' => $token] = app(TicketTransfers::class)->start($this->purchase, $this->owner, [$this->ticketIds()[0]], 'luis@gmail.com', null);
+
+        $this->get(route('transfer.show', $token))->assertOk()->assertInertia(fn (Assert $page) => $page
+            ->component('Checkout/TransferAccept')
+            ->where('status', 'pendiente')
+            ->where('sender', 'Ana')
+            ->where('event.name', 'Concierto de prueba')
+            ->has('tickets', 1));
+
+        $response = $this->post(route('transfer.accept', $token));
+
+        $new = EventosCompras::query()->where('pk_evento_compra', '!=', $this->purchase->pk_evento_compra)->sole();
+        $response->assertRedirect(route('ticket.shared', $new->codigo));
+        $this->get(route('transfer.show', $token))->assertInertia(fn (Assert $page) => $page->where('status', 'aceptado'));
+        $this->post(route('transfer.accept', $token))->assertSessionHasErrors('traspaso');
+        $this->get('/traspaso/'.str_repeat('a', 64))->assertNotFound();
+    }
+
+    public function test_the_original_purchase_shows_the_transferred_ticket_without_qr(): void
+    {
+        $first = $this->ticketIds()[0];
+        ['transfer' => $transfer] = app(TicketTransfers::class)->start($this->purchase, $this->owner, [$first], null, '9931112233');
+        app(TicketTransfers::class)->accept($transfer, null, null);
+
+        $this->get(route('ticket.shared', $this->purchase->codigo))->assertInertia(fn (Assert $page) => $page
+            ->where('tickets.0.id', $first)
+            ->where('tickets.0.transferred', true)
+            ->where('tickets.0.qr', null)
+            ->where('tickets.1.transferred', false));
+
+        $this->actingAs($this->owner, 'customer')->get(route('profile.purchases'))->assertInertia(fn (Assert $page) => $page
+            ->where('purchases.0.tickets', 1)
+            ->where('purchases.0.transferredTickets', 1));
+    }
+
+    /**
+     * @return list<int>
+     */
+    private function ticketIds(): array
+    {
+        return DB::table('eventos_funciones_boletos')->where('pk_evento_compra', $this->purchase->pk_evento_compra)
+            ->orderBy('pk_evento_funcion_boleto')->pluck('pk_evento_funcion_boleto')->map(fn ($id) => (int) $id)->all();
+    }
+}

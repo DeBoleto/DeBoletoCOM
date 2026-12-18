@@ -8,6 +8,7 @@ use App\Modules\Events\Models\EventosLocalidades;
 use App\Modules\Events\Models\EventosLocalidadesEspeciales;
 use App\Modules\Orders\Models\EventosCompras;
 use App\Modules\Shared\Models\LegacyModel;
+use App\Modules\Tickets\Enums\TicketStatus;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
@@ -82,6 +83,11 @@ class EventosFuncionesBoletos extends LegacyModel
     public function compra(): BelongsTo
     {
         return $this->belongsTo(EventosCompras::class, 'pk_evento_compra', 'pk_evento_compra');
+    }
+
+    public function isTransferred(): bool
+    {
+        return (int) $this->pk_evento_funcion_boleto_status === TicketStatus::Transferred->value;
     }
 
     public function scopeVisibles(Builder $query): Builder

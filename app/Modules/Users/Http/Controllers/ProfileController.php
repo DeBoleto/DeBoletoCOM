@@ -5,6 +5,7 @@ namespace App\Modules\Users\Http\Controllers;
 use App\Http\Controllers\Controller;
 use App\Modules\BoxOffice\Services\Printing\TicketPrintService;
 use App\Modules\Checkout\Services\PaymentProcessor;
+use App\Modules\Checkout\Services\TicketTransfers;
 use App\Modules\Orders\Enums\PurchaseStatus;
 use App\Modules\Orders\Models\EventosCompras;
 use App\Modules\Payments\Contracts\PaymentGateway;
@@ -34,6 +35,7 @@ class ProfileController extends Controller
         private readonly DigitalTickets $tickets,
         private readonly AppleWalletPass $apple,
         private readonly GoogleWalletPass $google,
+        private readonly TicketTransfers $transfers,
     ) {}
 
     public function purchases(): Response
@@ -179,6 +181,7 @@ class ProfileController extends Controller
         return Inertia::render('Profile/Ticket', $pass + [
             'seo' => $this->tickets->seo($purchase, $pass['event']),
             'owner' => $owner,
+            'transfer' => $owner ? $this->transfers->panel($purchase) : null,
             'scanPollSeconds' => (int) config('profile.scan_poll_seconds'),
             'wallet' => [
                 'apple' => $this->apple->enabled() ? route('ticket.wallet.apple', $purchase->codigo) : null,

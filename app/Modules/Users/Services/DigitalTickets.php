@@ -5,6 +5,7 @@ namespace App\Modules\Users\Services;
 use App\Modules\BoxOffice\Support\Barcode;
 use App\Modules\BoxOffice\Support\EventImage;
 use App\Modules\Checkout\Services\RaceRegistration;
+use App\Modules\Checkout\Services\TicketTransfers;
 use App\Modules\Events\Models\EventosCategorias;
 use App\Modules\Events\Models\Views\EventoFuncionVista;
 use App\Modules\Events\Models\Views\EventoVista;
@@ -38,7 +39,10 @@ class DigitalTickets
      */
     private const OWN_PLACE_COLUMNS = ['nombre', 'telefono', 'correo', 'fecha_nacimiento', 'nombre_emergencia', 'telefono_emergencia'];
 
-    public function __construct(private readonly RaceRegistration $registration) {}
+    public function __construct(
+        private readonly RaceRegistration $registration,
+        private readonly TicketTransfers $transfers,
+    ) {}
 
     /**
      * @return list<array<string, mixed>>
@@ -63,15 +67,17 @@ class DigitalTickets
             ->whereIn('pk_evento_compra', $purchases->pluck('pk_evento_compra'))
             ->with('localidad:pk_evento_localidad,evento_localidad')
             ->orderBy('pk_evento_funcion_boleto')
-            ->get(['pk_evento_funcion_boleto', 'pk_evento_compra', 'pk_evento_localidad', 'asiento'])
+            ->get(['pk_evento_funcion_boleto', 'pk_evento_compra', 'pk_evento_localidad', 'asiento', 'pk_evento_funcion_boleto_status'])
             ->groupBy('pk_evento_compra');
+        $senders = $this->transfers->senders($purchases->pluck('pk_evento_compra')->map(fn ($id) => (int) $id)->all());
 
         return $purchases
             ->filter(fn (EventosCompras $purchase) => $events->has($purchase->pk_evento))
-            ->map(function (EventosCompras $purchase) use ($events, $functions, $tickets) {
+            ->map(function (EventosCompras $purchase) use ($events, $functions, $tickets, $senders) {
                 $event = $events->get($purchase->pk_evento);
                 $function = $functions->get($purchase->pk_evento_funcion);
-                $own = $tickets->get($purchase->pk_evento_compra, collect());
+                [$transferred, $own] = $tickets->get($purchase->pk_evento_compra, collect())
+                    ->partition(fn (EventosFuncionesBoletos $ticket) => $ticket->isTransferred());
 
                 return [
                     'code' => $purchase->codigo,
@@ -80,6 +86,8 @@ class DigitalTickets
                     'purchasedAt' => $purchase->creacion_fecha ? Carbon::parse($purchase->creacion_fecha)->toIso8601String() : null,
                     'total' => (float) $purchase->total_compra,
                     'tickets' => $own->count(),
+                    'transferredTickets' => $transferred->count(),
+                    'receivedFrom' => $senders[$purchase->pk_evento_compra] ?? null,
                     'localities' => $own->map(fn (EventosFuncionesBoletos $ticket) => $ticket->localidad?->evento_localidad)->filter()->unique()->values(),
                     'seats' => $own->reject(fn (EventosFuncionesBoletos $ticket) => $ticket->isGeneralAdmission())->pluck('asiento')->take(15)->values(),
                     'action' => $this->action($purchase, $event),
@@ -138,13 +146,15 @@ class DigitalTickets
             'seat' => $this->seat($ticket),
             'courtesy' => (bool) $ticket->cortesia,
             'scanned' => (bool) $ticket->getAttribute('escaneado'),
-            'qr' => Barcode::qrDataUri($ticket->pk_evento_funcion_boleto, 320),
+            'transferred' => $ticket->isTransferred(),
+            'qr' => $ticket->isTransferred() ? null : Barcode::qrDataUri($ticket->pk_evento_funcion_boleto, 320),
             'runner' => $this->runner($runners->get($ticket->pk_evento_funcion_boleto), (int) $event->pk_evento),
         ]);
 
+        $valid = $tickets->reject(fn (EventosFuncionesBoletos $ticket) => $ticket->isTransferred())->first();
         $parking = EventoEstacionamientoBoleto::query()->where('pk_evento_compra', $purchase->pk_evento_compra)->get()
             ->map(fn (EventoEstacionamientoBoleto $pass, int $index) => [
-                'id' => $tickets->first()?->pk_evento_funcion_boleto,
+                'id' => $valid?->pk_evento_funcion_boleto,
                 'kind' => 'parking',
                 'number' => $passes->count() + $index + 1,
                 'locality' => 'Estacionamiento',
@@ -152,7 +162,8 @@ class DigitalTickets
                 'seat' => null,
                 'courtesy' => false,
                 'scanned' => (bool) $pass->getAttribute('asistencia'),
-                'qr' => $tickets->isEmpty() ? null : Barcode::qrDataUri($tickets->first()->pk_evento_funcion_boleto, 320),
+                'transferred' => false,
+                'qr' => $valid === null ? null : Barcode::qrDataUri($valid->pk_evento_funcion_boleto, 320),
                 'runner' => null,
             ]);
 
