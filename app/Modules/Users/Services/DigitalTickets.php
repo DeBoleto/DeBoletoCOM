@@ -182,6 +182,19 @@ class DigitalTickets
     }
 
     /**
+     * El pase para Apple o Google Wallet: sin los boletos transferidos.
+     *
+     * @return array{event: array<string, mixed>, purchase: array<string, mixed>, tickets: list<array<string, mixed>>, sponsors: list<array<string, mixed>>}
+     */
+    public function walletPass(EventosCompras $purchase): array
+    {
+        $pass = $this->pass($purchase);
+        $pass['tickets'] = array_values(array_filter($pass['tickets'], fn (array $ticket) => ! $ticket['transferred']));
+
+        return $pass;
+    }
+
+    /**
      * @return list<int>
      */
     public function scanned(EventosCompras $purchase): array

@@ -361,7 +361,7 @@ class TicketTransfers
     {
         $existing = $transfer->destino_telefono
             ? Usuarios::query()->activos()->conTelefono($transfer->destino_telefono)->first()
-            : Usuarios::query()->activos()->where('correo', $transfer->destino_correo)->first();
+            : Usuarios::query()->activos()->whereRaw('LOWER(correo) = ?', [$transfer->destino_correo])->first();
 
         if ($existing !== null) {
             return $existing;

@@ -83,7 +83,7 @@ class ProfileController extends Controller
         $purchase = $this->walletPurchase($codigo);
 
         try {
-            $file = $this->apple->make($this->tickets->pass($purchase));
+            $file = $this->apple->make($this->tickets->walletPass($purchase));
         } catch (RuntimeException $exception) {
             Log::error('No se pudo generar el pase de Apple Wallet.', ['compra' => $purchase->pk_evento_compra, 'error' => $exception->getMessage()]);
             abort(503, 'No pudimos generar el pase de Apple Wallet. Inténtalo más tarde.');
@@ -102,7 +102,7 @@ class ProfileController extends Controller
         $purchase = $this->walletPurchase($codigo);
 
         try {
-            $url = $this->google->saveUrl($this->tickets->pass($purchase), (int) $purchase->pk_evento_funcion);
+            $url = $this->google->saveUrl($this->tickets->walletPass($purchase), (int) $purchase->pk_evento_funcion);
         } catch (RuntimeException $exception) {
             Log::error('No se pudo generar el pase de Google Wallet.', ['compra' => $purchase->pk_evento_compra, 'error' => $exception->getMessage()]);
             abort(503, 'No pudimos generar el pase de Google Wallet. Inténtalo más tarde.');
