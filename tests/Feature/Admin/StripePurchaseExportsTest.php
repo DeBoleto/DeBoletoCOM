@@ -48,7 +48,7 @@ class StripePurchaseExportsTest extends TestCase
         $admin = $this->createCustomer(['pk_usuario_tipo' => 1, 'correo' => 'admin@deboleto.mx']);
 
         foreach ([1 => 3, 2 => 8] as $purchaseId => $type) {
-            DB::table('eventos_compras')->insert(['pk_evento_compra' => $purchaseId, 'pk_evento' => 10, 'pk_evento_funcion' => 20, 'pk_evento_compra_tipo' => $type, 'estatus' => 0, 'pk_usuario' => $admin->pk_usuario]);
+            DB::table('eventos_compras')->insert(['pk_evento_compra' => $purchaseId, 'pk_evento' => 10, 'pk_evento_funcion' => 20, 'pk_evento_compra_tipo' => $type, 'estatus' => 0, 'pk_usuario' => $admin->pk_usuario, 'total_envio' => 15]);
             DB::table('eventos_funciones_boletos')->insert(['pk_evento_compra' => $purchaseId, 'pk_evento' => 10, 'pk_evento_funcion' => 20, 'pk_evento_localidad' => 30, 'pk_evento_funcion_boleto_status' => 2, 'asiento' => "A{$purchaseId}", 'precio' => 500, 'adquisicion_pk_usuario' => $admin->pk_usuario]);
         }
 
@@ -62,6 +62,28 @@ class StripePurchaseExportsTest extends TestCase
 
             return array_column($rows, $payment) === ['Web', 'Venta web (Stripe)']
                 && $rows[0][$whatsapp] > 0 && $rows[1][$whatsapp] === $rows[0][$whatsapp];
+        });
+    }
+
+    public function test_only_purchases_that_paid_whatsapp_delivery_get_its_fee(): void
+    {
+        Excel::fake();
+        $admin = $this->createCustomer(['pk_usuario_tipo' => 1, 'correo' => 'admin@deboleto.mx']);
+
+        foreach ([1 => [15, ['A1', 'A2']], 2 => [0, ['A3']], 3 => [null, ['A4']]] as $purchaseId => [$delivery, $seats]) {
+            DB::table('eventos_compras')->insert(['pk_evento_compra' => $purchaseId, 'pk_evento' => 10, 'pk_evento_funcion' => 20, 'pk_evento_compra_tipo' => 3, 'estatus' => 0, 'pk_usuario' => $admin->pk_usuario, 'total_envio' => $delivery]);
+            foreach ($seats as $seat) {
+                DB::table('eventos_funciones_boletos')->insert(['pk_evento_compra' => $purchaseId, 'pk_evento' => 10, 'pk_evento_funcion' => 20, 'pk_evento_localidad' => 30, 'pk_evento_funcion_boleto_status' => 2, 'asiento' => $seat, 'precio' => 500, 'adquisicion_pk_usuario' => $admin->pk_usuario]);
+            }
+        }
+
+        $this->actingAs($admin, 'admin')->withSession(['backoffice.menu.admin' => []])
+            ->get('/dashboard/eventos/10/boletos/excel')->assertOk();
+
+        Excel::assertDownloaded('boletos-10.xlsx', function (RowsExport $export) {
+            $whatsapp = array_search('Comisión WhatsApp', $export->headings(), true);
+
+            return array_column($export->array(), $whatsapp) === [7.5, 7.5, 0, 0];
         });
     }
 }
