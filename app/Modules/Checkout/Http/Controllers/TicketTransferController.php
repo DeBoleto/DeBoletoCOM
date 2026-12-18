@@ -89,9 +89,16 @@ class TicketTransferController extends Controller
             ->orderBy('pk_evento_funcion_boleto')
             ->get();
 
+        $customer = Auth::guard('customer')->user();
+
         return Inertia::render('Checkout/TransferAccept', [
             'token' => $token,
             'status' => $transfer->estatus,
+            'session' => match (true) {
+                ! $customer instanceof Usuarios => 'guest',
+                $this->transfers->isRecipient($transfer, $customer) => 'recipient',
+                default => 'other',
+            },
             'sender' => trim((string) Usuarios::query()->find($transfer->pk_usuario_origen)?->nombre) ?: 'Alguien',
             'destination' => $transfer->maskedDestination(),
             'expiresAt' => $transfer->vence_fecha->toIso8601String(),
@@ -107,13 +114,29 @@ class TicketTransferController extends Controller
         ]);
     }
 
+    /**
+     * Pide la sesión del cliente (EnsureCustomer) y, al entrar, vuelve al enlace.
+     */
+    public function login(string $token): RedirectResponse
+    {
+        abort_if($this->transfers->find($token) === null, 404);
+
+        return redirect()->route('transfer.show', $token);
+    }
+
     public function accept(Request $request, string $token): RedirectResponse
     {
         $transfer = $this->transfers->find($token);
         abort_if($transfer === null, 404);
 
+        $customer = Auth::guard('customer')->user();
+
+        if (! $customer instanceof Usuarios) {
+            return redirect()->route('transfer.login', $token);
+        }
+
         try {
-            $purchase = $this->transfers->accept($transfer, $request->ip(), $request->userAgent());
+            $purchase = $this->transfers->accept($transfer, $customer, $request->ip(), $request->userAgent());
         } catch (TransferException $exception) {
             return back()->withErrors(['traspaso' => $exception->getMessage()]);
         }
