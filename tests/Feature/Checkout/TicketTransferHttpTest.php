@@ -5,7 +5,7 @@ namespace Tests\Feature\Checkout;
 use App\Modules\BoxOffice\Services\Printing\TicketPresenter;
 use App\Modules\Checkout\Events\TicketsTransferred;
 use App\Modules\Checkout\Events\TicketTransferOffered;
-use App\Modules\Checkout\Listeners\NotifyTicketTransfer;
+use App\Modules\Checkout\Mail\TicketTransferOfferMail;
 use App\Modules\Checkout\Models\BoletoTraspaso;
 use App\Modules\Checkout\Services\TicketTransfers;
 use App\Modules\Orders\Enums\PaymentType;
@@ -14,12 +14,12 @@ use App\Modules\Orders\Models\EventosCompras;
 use App\Modules\Tickets\Enums\TicketStatus;
 use App\Modules\Users\Models\Usuarios;
 use App\Modules\Users\Services\DigitalTickets;
-use Illuminate\Events\CallQueuedListener;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
@@ -172,14 +172,16 @@ class TicketTransferHttpTest extends TestCase
         $this->assertSame([$second], array_map('intval', array_column(app(TicketPresenter::class)->forPurchase($this->purchase)['boletos'], 'pk_evento_funcion_boleto')));
     }
 
-    public function test_notices_are_sent_in_the_background(): void
+    public function test_the_link_email_is_sent_right_away_without_the_queue(): void
     {
         Event::fake([TicketsTransferred::class]);
         Queue::fake();
+        Mail::fake();
 
         app(TicketTransfers::class)->start($this->purchase, $this->owner, [$this->ticketIds()[0]], 'luis@gmail.com', null);
 
-        Queue::assertPushed(CallQueuedListener::class, fn (CallQueuedListener $job) => $job->class === NotifyTicketTransfer::class);
+        Mail::assertSent(TicketTransferOfferMail::class, fn (TicketTransferOfferMail $mail) => $mail->hasTo('luis@gmail.com'));
+        Queue::assertNothingPushed();
     }
 
     /**
