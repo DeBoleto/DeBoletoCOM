@@ -111,6 +111,9 @@ class StripeFallbackTest extends TestCase
         $this->assertSame(8, $purchase->pk_evento_compra_tipo);
         $this->assertEqualsWithDelta(41.38, (float) $purchase->total_comision_pago_linea, 0.001);
         $this->assertEqualsWithDelta(50.9, EventosFuncionesBoletos::query()->where('pk_evento_compra', $purchase->pk_evento_compra)->sum('comision_servicio'), 0.01);
+        $serviceFee = (float) EventosFuncionesBoletos::query()->where('pk_evento_compra', $purchase->pk_evento_compra)->sum('comision_deboleto');
+        $this->assertGreaterThan(0, $serviceFee);
+        $this->assertEqualsWithDelta((float) $purchase->total_comision_aplicacion, $serviceFee, 0.01);
 
         Http::assertSent(fn (Request $request) => $request->url() === self::SESSIONS
             && $request->hasHeader('Authorization', 'Bearer sk_test_123')
