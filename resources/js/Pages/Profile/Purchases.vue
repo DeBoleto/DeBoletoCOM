@@ -24,6 +24,7 @@
                         <h2 class="card-title" :title="purchase.event.name">{{ purchase.event.name }}</h2>
                         <p class="card-folio">Folio: <strong>{{ purchase.folio }}</strong></p>
                         <p v-if="place(purchase)" class="card-place">{{ place(purchase) }}</p>
+                        <p v-if="transferNote(purchase)" class="transfer-note">{{ transferNote(purchase) }}</p>
 
                         <dl class="card-details">
                             <div class="card-detail">
@@ -51,7 +52,7 @@
                         </div>
                         <div class="card-meta card-meta--end">
                             <span>Pagado</span>
-                            <strong>{{ money(purchase.total) }}</strong>
+                            <strong>{{ paid(purchase) }}</strong>
                         </div>
                         <a
                             v-if="purchase.action.url"
@@ -83,6 +84,7 @@
 
                         <div class="ticket-info">
                             <h2 class="ticket-title">{{ purchase.event.name }}</h2>
+                            <p v-if="transferNote(purchase)" class="transfer-note">{{ transferNote(purchase) }}</p>
 
                             <div class="ticket-detail">
                                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2" /><path d="M16 2v4M8 2v4M3 10h18" /></svg>
@@ -141,7 +143,7 @@
                         </div>
                         <div>
                             <dt>Total pagado</dt>
-                            <dd>{{ money(purchase.total) }}</dd>
+                            <dd>{{ paid(purchase) }}</dd>
                         </div>
                     </dl>
                 </article>
@@ -214,6 +216,17 @@ function actionLabel(purchase, short = false) {
 
 function place(purchase) {
     return purchase.event.place || [purchase.event.venue, purchase.event.city].filter(Boolean).join(", ");
+}
+
+function transferNote(purchase) {
+    if (purchase.receivedFrom) return `Recibida de ${purchase.receivedFrom}`;
+    if (!purchase.transferredTickets) return "";
+    if (!purchase.tickets) return "Transferida";
+    return `${purchase.transferredTickets} ${purchase.transferredTickets === 1 ? "boleto transferido" : "boletos transferidos"}`;
+}
+
+function paid(purchase) {
+    return purchase.receivedFrom ? "Recibida" : money(purchase.total);
 }
 
 function zone(purchase) {
@@ -774,5 +787,11 @@ function longDate(iso) {
     color: #06291d;
     font-size: var(--text-sm);
     font-weight: 800;
+}
+.transfer-note {
+    margin-top: 4px;
+    color: var(--color-brand);
+    font-size: var(--text-sm);
+    font-weight: 700;
 }
 </style>
