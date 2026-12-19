@@ -18,6 +18,8 @@
                         :ticket="ticket"
                         :qr-src="ticket.qr"
                         :scanned="scanned.has(ticket.id) && ticket.kind === 'ticket'"
+                        :can-transfer="canShare"
+                        @transfer="transferOpen = true"
                     />
                     <template v-else>
                         <header class="pass-hero">
@@ -40,7 +42,7 @@
                             <div v-if="canShare" class="pass-when-action">
                                 <button type="button" class="pass-transfer-inline" @click="transferOpen = true">
                                     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 3l4 4-4 4M21 7H8M7 21l-4-4 4-4M3 17h13" /></svg>
-                                    Traspasar boletos
+                                    Transferir boletos
                                 </button>
                             </div>
                             <div class="pass-when-wide">
@@ -149,11 +151,6 @@
         </main>
 
         <p v-if="notice" class="pass-notice" :class="{ 'is-error': notice.error }" role="status">{{ notice.text }}</p>
-
-        <button v-if="canShare" type="button" class="pass-transfer" :class="{ 'pass-transfer--stacked': event.isRace }" :aria-label="transfer.pending.length ? `Transferir boletos (${transfer.pending.length} pendientes)` : 'Transferir boletos'" title="Transferir boletos" @click="transferOpen = true">
-            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 3l4 4-4 4M21 7H8M7 21l-4-4 4-4M3 17h13" /></svg>
-            <span v-if="transfer.pending.length" class="pass-transfer-badge" aria-hidden="true">{{ transfer.pending.length }}</span>
-        </button>
 
         <TransferTicketsDialog
             v-if="transfer"
@@ -752,53 +749,6 @@ onUnmounted(() => {
 
 .pass-done--transferred {
     color: #6b7280;
-}
-
-.pass-transfer {
-    position: fixed;
-    right: 20px;
-    bottom: calc(24px + env(safe-area-inset-bottom));
-    z-index: 50;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    width: 52px;
-    height: 52px;
-    border: none;
-    border-radius: 50%;
-    background: #25a87b;
-    box-shadow: 0 6px 20px rgba(37, 168, 123, 0.4);
-    color: #ffffff;
-    cursor: pointer;
-    transition: transform var(--transition-fast);
-}
-
-.pass-transfer--stacked {
-    bottom: calc(88px + env(safe-area-inset-bottom));
-}
-
-.pass-transfer:hover {
-    transform: scale(1.06);
-}
-
-.pass-transfer:focus-visible {
-    outline: 2px solid #ffffff;
-    outline-offset: 3px;
-}
-
-.pass-transfer-badge {
-    position: absolute;
-    top: -4px;
-    right: -4px;
-    display: grid;
-    place-items: center;
-    min-width: 22px;
-    height: 22px;
-    padding-inline: 6px;
-    border-radius: 999px;
-    background: #ffffff;
-    color: #25a87b;
-    font-size: var(--text-xs);
 }
 
 .pass-notice {
