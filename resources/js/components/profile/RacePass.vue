@@ -9,10 +9,16 @@
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z" /><circle cx="12" cy="10" r="3" /></svg>
             {{ place }}
         </p>
-        <p v-if="event.date || event.time" class="race-sub">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2" /><path d="M16 2v4M8 2v4M3 10h18" /></svg>
-            {{ [event.date, event.time && `${event.time} h`].filter(Boolean).join(" · ") }}
-        </p>
+        <div v-if="event.date || event.time || canTransfer" class="race-when">
+            <p v-if="event.date || event.time" class="race-sub">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2" /><path d="M16 2v4M8 2v4M3 10h18" /></svg>
+                {{ [event.date, event.time && `${event.time} h`].filter(Boolean).join(" · ") }}
+            </p>
+            <button v-if="canTransfer" type="button" class="race-transfer" @click="emit('transfer')">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 3l4 4-4 4M21 7H8M7 21l-4-4 4-4M3 17h13" /></svg>
+                Transferir boletos
+            </button>
+        </div>
     </header>
 
     <section class="race-bib-area">
@@ -80,7 +86,10 @@ const props = defineProps({
     ticket: { type: Object, required: true },
     qrSrc: { type: String, default: null },
     scanned: { type: Boolean, default: false },
+    canTransfer: { type: Boolean, default: false },
 });
+
+const emit = defineEmits(["transfer"]);
 
 const runner = computed(() => props.ticket.runner);
 
@@ -346,5 +355,33 @@ const place = computed(() => {
 .race-done span {
     color: #6b7280;
     font-size: var(--text-sm);
+}
+.race-when {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+}
+
+.race-transfer {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    margin-top: 6px;
+    padding: 8px 12px;
+    border: none;
+    border-radius: 999px;
+    background: #25a87b;
+    color: #ffffff;
+    font-size: var(--text-xs);
+    font-weight: 800;
+    white-space: nowrap;
+    cursor: pointer;
+}
+
+.race-transfer:focus-visible {
+    outline: 2px solid #25a87b;
+    outline-offset: 2px;
 }
 </style>
