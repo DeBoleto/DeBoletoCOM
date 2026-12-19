@@ -151,6 +151,18 @@ class TicketTransferHttpTest extends TestCase
         $this->get('/traspaso/'.str_repeat('a', 64))->assertNotFound();
     }
 
+    public function test_logging_in_from_the_link_comes_back_to_the_same_link(): void
+    {
+        ['token' => $token] = app(TicketTransfers::class)->start($this->purchase, $this->owner, [$this->ticketIds()[0]], 'luis@gmail.com', null);
+        $this->createCustomer(['correo' => 'pepe@gmail.com', 'telefono' => '9930000000', 'password' => 'secreto123']);
+
+        $this->from(route('transfer.show', $token))
+            ->post(route('customer.login'), ['email' => 'pepe@gmail.com', 'password' => 'secreto123'])
+            ->assertRedirect(route('transfer.show', $token));
+
+        $this->get(route('transfer.show', $token))->assertInertia(fn (Assert $page) => $page->where('session', 'customer'));
+    }
+
     public function test_the_original_purchase_shows_the_transferred_ticket_without_qr(): void
     {
         $first = $this->ticketIds()[0];
