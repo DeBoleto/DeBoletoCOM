@@ -11,7 +11,7 @@
                     </header>
 
                     <template v-if="choices.length">
-                        <p class="transfer-help">Elige los boletos y a quién se los transfieres. Le llegará un enlace para aceptarlos.</p>
+                        <p class="transfer-help">Elige los boletos y a quién se los transfieres. Sera enviado un enlace para aceptarlos.<br>Quien recibe un boleto transferido debe tener cuenta en DeBoleto.</p>
 
                         <fieldset class="transfer-tickets">
                             <legend>Boletos</legend>
