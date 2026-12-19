@@ -30,7 +30,7 @@
                             </div>
                         </header>
 
-                        <dl class="pass-when" :class="{ 'has-transfer': canShare }">
+                        <dl class="pass-when">
                             <div>
                                 <dt>Fecha</dt>
                                 <dd>{{ event.date || "—" }}</dd>
@@ -38,12 +38,6 @@
                             <div>
                                 <dt>Hora</dt>
                                 <dd>{{ event.time ? `${event.time} h` : "—" }}</dd>
-                            </div>
-                            <div v-if="canShare" class="pass-when-action">
-                                <button type="button" class="pass-transfer-inline" @click="transferOpen = true">
-                                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 3l4 4-4 4M21 7H8M7 21l-4-4 4-4M3 17h13" /></svg>
-                                    Transferir boletos
-                                </button>
                             </div>
                             <div class="pass-when-wide">
                                 <dt>Lugar</dt>
@@ -73,7 +67,7 @@
 
                         <div class="pass-cut" aria-hidden="true" />
 
-                        <div class="pass-code">
+                        <div class="pass-code" :class="{ 'has-transfer': canShare && !ticket.transferred }">
                             <template v-if="ticket.transferred">
                                 <div class="pass-done pass-done--transferred" role="status">
                                     <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17 17 7M9 7h8v8" /></svg>
@@ -89,10 +83,14 @@
                                 </div>
                             </template>
                             <template v-else-if="ticket.id">
+                                <p class="pass-id">{{ ticket.id }}</p>
                                 <div class="pass-qr">
                                     <img :src="ticket.qr" :alt="`Código de acceso del boleto ${ticket.id}`" width="180" height="180" />
                                 </div>
-                                <p class="pass-id">{{ ticket.id }}</p>
+                                <button v-if="canShare" type="button" class="pass-transfer-inline" @click="transferOpen = true">
+                                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 3l4 4-4 4M21 7H8M7 21l-4-4 4-4M3 17h13" /></svg>
+                                    Transferir boletos
+                                </button>
                             </template>
                         </div>
                     </template>
@@ -401,22 +399,13 @@ onUnmounted(() => {
     padding: 16px 18px 12px;
 }
 
-.pass-when.has-transfer {
-    grid-template-columns: minmax(0, 1fr) minmax(0, auto) auto;
-}
-
 .pass-when-wide {
     grid-column: 1 / -1;
 }
 
-.pass-when-action {
-    display: flex;
-    align-items: center;
-    justify-content: flex-end;
-}
-
 .pass-transfer-inline {
     display: inline-flex;
+    margin-top: 4px;
     align-items: center;
     gap: 6px;
     padding: 8px 12px;
@@ -552,6 +541,11 @@ onUnmounted(() => {
     width: max(110px, min(100cqw - 64px, 100cqh - 96px, 320px));
     height: max(110px, min(100cqw - 64px, 100cqh - 96px, 320px));
     image-rendering: pixelated;
+}
+
+.pass-code.has-transfer .pass-qr img {
+    width: max(110px, min(100cqw - 64px, 100cqh - 140px, 320px));
+    height: max(110px, min(100cqw - 64px, 100cqh - 140px, 320px));
 }
 
 .pass-id {

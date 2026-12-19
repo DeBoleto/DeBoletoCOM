@@ -9,16 +9,10 @@
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z" /><circle cx="12" cy="10" r="3" /></svg>
             {{ place }}
         </p>
-        <div v-if="event.date || event.time || canTransfer" class="race-when">
-            <p v-if="event.date || event.time" class="race-sub">
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2" /><path d="M16 2v4M8 2v4M3 10h18" /></svg>
-                {{ [event.date, event.time && `${event.time} h`].filter(Boolean).join(" · ") }}
-            </p>
-            <button v-if="canTransfer" type="button" class="race-transfer" @click="emit('transfer')">
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 3l4 4-4 4M21 7H8M7 21l-4-4 4-4M3 17h13" /></svg>
-                Transferir boletos
-            </button>
-        </div>
+        <p v-if="event.date || event.time" class="race-sub">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2" /><path d="M16 2v4M8 2v4M3 10h18" /></svg>
+            {{ [event.date, event.time && `${event.time} h`].filter(Boolean).join(" · ") }}
+        </p>
     </header>
 
     <section class="race-bib-area">
@@ -69,10 +63,14 @@
             <span>Este código ya se usó en la entrada.</span>
         </div>
         <template v-else-if="ticket.id">
+            <span class="race-folio">Folio: {{ ticket.id }}</span>
             <div class="race-qr">
                 <img :src="qrSrc" :alt="`Código de acceso del boleto ${ticket.id}`" width="170" height="170" />
             </div>
-            <span class="race-folio">Folio: {{ ticket.id }}</span>
+            <button v-if="canTransfer" type="button" class="race-transfer" @click="emit('transfer')">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 3l4 4-4 4M21 7H8M7 21l-4-4 4-4M3 17h13" /></svg>
+                Transferir boletos
+            </button>
         </template>
     </section>
 </template>
@@ -356,14 +354,6 @@ const place = computed(() => {
     color: #6b7280;
     font-size: var(--text-sm);
 }
-.race-when {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: 8px;
-}
-
 .race-transfer {
     display: inline-flex;
     align-items: center;
