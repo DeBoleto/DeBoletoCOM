@@ -2,7 +2,7 @@
     <Head :title="`Boletos para ${event.name || 'tu evento'}`" />
 
     <div class="page-layout">
-        <SiteHeader />
+        <SiteHeader @open-login="openLogin" @open-register="openRegister" />
 
         <main id="main-content" class="container transfer-page">
             <section class="transfer-card" aria-labelledby="transfer-title">
@@ -31,7 +31,8 @@
                     </template>
                     <template v-else-if="session === 'guest'">
                         <p class="transfer-note">Para aceptarlos inicia sesión o crea tu cuenta en DeBoleto.</p>
-                        <Link :href="route('transfer.login', token)" class="transfer-accept">Iniciar sesión para aceptar</Link>
+                        <button type="button" class="transfer-accept" @click="openLogin">Iniciar sesión para aceptar</button>
+                        <button type="button" class="transfer-secondary" @click="openRegister">Crear cuenta</button>
                     </template>
                     <template v-else>
                         <p class="transfer-error" role="alert">Estos boletos los enviaste tú desde esta cuenta. Para aceptarlos inicia sesión con otra cuenta.</p>
@@ -46,14 +47,39 @@
         </main>
 
         <SiteFooter />
+
+        <PhoneLoginModal
+            :show="modal === 'phone'"
+            @close="modal = null"
+            @switch-to-login="modal = 'login'"
+            @switch-to-register="modal = 'register'"
+            @code-sent="handleCodeSent"
+        />
+        <VerifyCodeModal
+            :show="modal === 'verify'"
+            :lada="verify.lada"
+            :telefono="verify.telefono"
+            :canal="verify.canal"
+            @close="modal = null"
+            @verified="modal = null"
+            @resend="modal = 'phone'"
+            @switch-to-login="modal = 'login'"
+            @switch-to-register="modal = 'register'"
+        />
+        <LoginModal :show="modal === 'login'" @close="modal = null" @switch-to-register="modal = 'register'" />
+        <RegisterModal :show="modal === 'register'" @close="modal = null" @switch-to-login="modal = 'login'" />
     </div>
 </template>
 
 <script setup>
-import { computed, ref } from "vue";
-import { Head, Link, router, useForm, usePage } from "@inertiajs/vue3";
+import { computed, reactive, ref } from "vue";
+import { Head, router, useForm, usePage } from "@inertiajs/vue3";
 import SiteHeader from "@/components/SiteHeader.vue";
 import SiteFooter from "@/components/SiteFooter.vue";
+import PhoneLoginModal from "@/components/PhoneLoginModal.vue";
+import VerifyCodeModal from "@/components/VerifyCodeModal.vue";
+import LoginModal from "@/components/LoginModal.vue";
+import RegisterModal from "@/components/RegisterModal.vue";
 
 const props = defineProps({
     token: { type: String, required: true },
@@ -84,6 +110,23 @@ const stateMessage = computed(
 );
 
 const switching = ref(false);
+const modal = ref(null);
+const verify = reactive({ lada: "52", telefono: "", canal: "whatsapp" });
+
+function openLogin() {
+    modal.value = "phone";
+}
+
+function openRegister() {
+    modal.value = "register";
+}
+
+function handleCodeSent(data) {
+    verify.lada = data.lada;
+    verify.telefono = data.telefono;
+    verify.canal = data.canal;
+    modal.value = "verify";
+}
 
 function accept() {
     form.post(route("transfer.accept", props.token), { preserveScroll: true });
@@ -92,7 +135,7 @@ function accept() {
 function switchAccount() {
     switching.value = true;
     router.post(route("customer.logout"), {}, {
-        onSuccess: () => router.visit(route("transfer.login", props.token)),
+        onSuccess: () => router.visit(route("transfer.show", props.token), { onSuccess: openLogin }),
         onFinish: () => (switching.value = false),
     });
 }
@@ -179,6 +222,24 @@ function switchAccount() {
     font-size: var(--text-lg);
     font-weight: 800;
     cursor: pointer;
+}
+
+.transfer-secondary {
+    display: block;
+    width: 100%;
+    margin-top: var(--space-3);
+    padding: var(--space-3);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-md);
+    background: transparent;
+    color: var(--color-text-primary);
+    font-weight: 700;
+    cursor: pointer;
+}
+
+.transfer-secondary:focus-visible {
+    outline: 2px solid var(--color-brand);
+    outline-offset: 3px;
 }
 
 .transfer-accept:disabled {
