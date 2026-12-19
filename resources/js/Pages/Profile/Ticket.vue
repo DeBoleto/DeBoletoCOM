@@ -28,7 +28,7 @@
                             </div>
                         </header>
 
-                        <dl class="pass-when">
+                        <dl class="pass-when" :class="{ 'has-transfer': canShare }">
                             <div>
                                 <dt>Fecha</dt>
                                 <dd>{{ event.date || "—" }}</dd>
@@ -36,6 +36,12 @@
                             <div>
                                 <dt>Hora</dt>
                                 <dd>{{ event.time ? `${event.time} h` : "—" }}</dd>
+                            </div>
+                            <div v-if="canShare" class="pass-when-action">
+                                <button type="button" class="pass-transfer-inline" @click="transferOpen = true">
+                                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 3l4 4-4 4M21 7H8M7 21l-4-4 4-4M3 17h13" /></svg>
+                                    Traspasar boletos
+                                </button>
                             </div>
                             <div class="pass-when-wide">
                                 <dt>Lugar</dt>
@@ -144,7 +150,7 @@
 
         <p v-if="notice" class="pass-notice" :class="{ 'is-error': notice.error }" role="status">{{ notice.text }}</p>
 
-        <button v-if="canShare" type="button" class="pass-transfer" :aria-label="transfer.pending.length ? `Transferir boletos (${transfer.pending.length} pendientes)` : 'Transferir boletos'" title="Transferir boletos" @click="transferOpen = true">
+        <button v-if="canShare" type="button" class="pass-transfer" :class="{ 'pass-transfer--stacked': event.isRace }" :aria-label="transfer.pending.length ? `Transferir boletos (${transfer.pending.length} pendientes)` : 'Transferir boletos'" title="Transferir boletos" @click="transferOpen = true">
             <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 3l4 4-4 4M21 7H8M7 21l-4-4 4-4M3 17h13" /></svg>
             <span v-if="transfer.pending.length" class="pass-transfer-badge" aria-hidden="true">{{ transfer.pending.length }}</span>
         </button>
@@ -189,7 +195,7 @@ const transferOpen = ref(false);
 const notice = ref(null);
 let noticeTimer;
 
-const canShare = computed(() => !props.event.isRace && props.owner && props.transfer && (props.transfer.transferable.length > 0 || props.transfer.pending.length > 0));
+const canShare = computed(() => props.owner && props.transfer && (props.transfer.transferable.length > 0 || props.transfer.pending.length > 0));
 
 watch(
     () => [page.props.flash?.success, page.props.flash?.error, page.props.errors?.traspaso],
@@ -398,8 +404,38 @@ onUnmounted(() => {
     padding: 16px 18px 12px;
 }
 
+.pass-when.has-transfer {
+    grid-template-columns: minmax(0, 1fr) minmax(0, auto) auto;
+}
+
 .pass-when-wide {
     grid-column: 1 / -1;
+}
+
+.pass-when-action {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+}
+
+.pass-transfer-inline {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 8px 12px;
+    border: none;
+    border-radius: 999px;
+    background: #25a87b;
+    color: #ffffff;
+    font-size: var(--text-xs);
+    font-weight: 800;
+    white-space: nowrap;
+    cursor: pointer;
+}
+
+.pass-transfer-inline:focus-visible {
+    outline: 2px solid #25a87b;
+    outline-offset: 2px;
 }
 
 .pass-when dt,
@@ -735,6 +771,10 @@ onUnmounted(() => {
     color: #ffffff;
     cursor: pointer;
     transition: transform var(--transition-fast);
+}
+
+.pass-transfer--stacked {
+    bottom: calc(88px + env(safe-area-inset-bottom));
 }
 
 .pass-transfer:hover {

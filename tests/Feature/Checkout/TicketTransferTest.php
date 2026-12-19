@@ -120,6 +120,41 @@ class TicketTransferTest extends TestCase
         $this->start([$this->ticket('A1')->pk_evento_funcion_boleto], phone: '9937654321');
     }
 
+    public function test_scanned_or_already_pending_tickets_cannot_be_sent(): void
+    {
+        $a1 = $this->ticket('A1');
+        DB::table('eventos_funciones_boletos')->where('pk_evento_funcion_boleto', $a1->pk_evento_funcion_boleto)->update(['escaneado' => 1]);
+        $this->assertRefused(fn () => $this->start([$a1->pk_evento_funcion_boleto], phone: '9931112233'));
+
+        $a2 = $this->ticket('A2');
+        $this->start([$a2->pk_evento_funcion_boleto], phone: '9931112233');
+        $this->assertRefused(fn () => $this->start([$a2->pk_evento_funcion_boleto], phone: '9937777777'));
+    }
+
+    public function test_table_tickets_cannot_be_sent(): void
+    {
+        DB::table('eventos_localidades_asientos')->insert(['pk_evento_localidad' => 30, 'cantidad_asientos' => 4]);
+
+        $this->assertRefused(fn () => $this->start([$this->ticket('A1')->pk_evento_funcion_boleto], phone: '9931112233'));
+    }
+
+    public function test_race_tickets_can_be_transferred_and_keep_their_runner_registration(): void
+    {
+        $this->createRaceRegistrationTables();
+        DB::table('eventos_categorias')->insert(['pk_evento_categoria' => 7, 'carrera' => 1]);
+        DB::table('view_eventos')->where('pk_evento', 10)->update(['pk_evento_categoria' => 7]);
+        $a1 = $this->ticket('A1');
+        DB::table('evento_boleto_carrera')->insert(['pk_evento_compra' => $this->purchase->pk_evento_compra, 'pk_evento_funcion_boleto' => $a1->pk_evento_funcion_boleto, 'nombre' => 'Ana López']);
+
+        $transfer = $this->start([$a1->pk_evento_funcion_boleto], email: 'luis@gmail.com')['transfer'];
+        $new = $this->transfers()->accept($transfer, $this->luis, null, null);
+
+        $copy = DB::table('eventos_funciones_boletos')->where('pk_evento_compra', $new->pk_evento_compra)->sole();
+        $runner = DB::table('evento_boleto_carrera')->sole();
+        $this->assertSame((int) $copy->pk_evento_funcion_boleto, (int) $runner->pk_evento_funcion_boleto);
+        $this->assertSame((int) $new->pk_evento_compra, (int) $runner->pk_evento_compra);
+    }
+
     public function test_accept_fails_when_a_ticket_changed_meanwhile(): void
     {
         $a1 = $this->ticket('A1');

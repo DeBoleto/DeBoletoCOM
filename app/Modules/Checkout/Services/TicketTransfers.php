@@ -29,7 +29,8 @@ use Illuminate\Support\Str;
  * nueva (pagada, en $0, con el tipo de pago original) con boletos de folio
  * nuevo que copian precio, comisiones y fecha de venta; los originales quedan
  * en estatus Transferido y, si se transfirieron todos, la compra también.
- * Carreras y mesas no se transfieren.
+ * Las mesas no se transfieren. En carreras el registro del corredor pasa
+ * al boleto nuevo.
  */
 class TicketTransfers
 {
@@ -313,11 +314,19 @@ class TicketTransfers
                 ['estatus' => PurchaseStatus::Paid->value, 'pk_evento_compra_tipo' => $origin->pk_evento_compra_tipo],
             );
 
+            $race = (bool) EventoVista::query()->find($origin->pk_evento)?->isRace();
+
             foreach ($details as $detail) {
                 $original = $tickets->get($detail->pk_evento_funcion_boleto_origen);
                 $copy = $this->copyTicket($original, $purchase, $recipient, (int) $origin->pk_usuario);
                 $original->forceFill(['pk_evento_funcion_boleto_status' => TicketStatus::Transferred->value])->save();
                 $detail->forceFill(['pk_evento_funcion_boleto_destino' => $copy->pk_evento_funcion_boleto])->save();
+
+                if ($race) {
+                    DB::table('evento_boleto_carrera')
+                        ->where('pk_evento_funcion_boleto', $original->pk_evento_funcion_boleto)
+                        ->update(['pk_evento_funcion_boleto' => $copy->pk_evento_funcion_boleto, 'pk_evento_compra' => $purchase->pk_evento_compra]);
+                }
             }
 
             $remaining = EventosFuncionesBoletos::query()
@@ -367,7 +376,7 @@ class TicketTransfers
         $event = EventoVista::query()->find($purchase->pk_evento);
         $function = EventoFuncionVista::query()->find($purchase->pk_evento_funcion);
 
-        return $event !== null && ! $event->isRace()
+        return $event !== null
             && $function !== null && $this->startsAt($function)->greaterThan(Carbon::now(LegacyModel::legacyTimezone()));
     }
 
