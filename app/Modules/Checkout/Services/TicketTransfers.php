@@ -439,6 +439,7 @@ class TicketTransfers
                 ? $recipient->pk_usuario
                 : $original->adquisicion_pk_usuario,
             'adquisicion_fecha' => $original->getRawOriginal('adquisicion_fecha'),
+            'creacion_fecha' => $original->getRawOriginal('creacion_fecha'),
         ])->save();
 
         return $copy;

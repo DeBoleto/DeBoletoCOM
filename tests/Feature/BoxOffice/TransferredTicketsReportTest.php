@@ -8,6 +8,7 @@ use App\Modules\Checkout\Events\TicketsTransferred;
 use App\Modules\Checkout\Events\TicketTransferOffered;
 use App\Modules\Checkout\Services\TicketTransfers;
 use App\Modules\Dashboard\Exports\RowsExport;
+use App\Modules\Dashboard\Services\DailySalesCsv;
 use App\Modules\Events\Models\Views\EventoVista;
 use App\Modules\Orders\Enums\PaymentType;
 use App\Modules\Orders\Models\EventosCompras;
@@ -94,6 +95,8 @@ class TransferredTicketsReportTest extends TestCase
 
         $transferred = DB::table('eventos_funciones_boletos')->where('pk_evento_funcion_boleto_status', TicketStatus::Transferred->value)->pluck('pk_evento_funcion_boleto')->map(fn ($id) => (int) $id)->all();
         $this->assertSame([], array_values(array_intersect($transferred, array_column($this->exportRows(), 'Folio'))));
+        $csvFolios = array_map(fn (array $row) => (int) $row[DailySalesCsv::COLUMNS[0]], app(DailySalesCsv::class)->rows(Carbon::parse('2026-11-01'), Carbon::parse('2026-12-31')));
+        $this->assertSame([], array_values(array_intersect($transferred, $csvFolios)));
     }
 
     private function snapshot(): array
@@ -119,7 +122,16 @@ class TransferredTicketsReportTest extends TestCase
             'sold' => $plain($sales->sold(10, null, null, null)),
             'courtesies' => $plain($sales->courtesies(10, null, null)),
             'export' => [count($rows), $sum('Precio'), $sum('Comisión'), $sum('Total')],
+            'daily_csv' => $this->dailyCsv('2026-11-01', '2026-12-31'),
+            'daily_csv_today' => $this->dailyCsv('2026-12-10', '2026-12-10'),
         ];
+    }
+
+    private function dailyCsv(string $from, string $to): array
+    {
+        $rows = app(DailySalesCsv::class)->rows(Carbon::parse($from), Carbon::parse($to));
+
+        return [count($rows), array_sum(array_map(fn (array $row) => (float) str_replace(',', '', $row[DailySalesCsv::COLUMNS[7]]), $rows))];
     }
 
     private function exportRows(): array
@@ -162,7 +174,7 @@ class TransferredTicketsReportTest extends TestCase
                 'pk_evento' => 10, 'pk_evento_funcion' => 20, 'pk_evento_localidad' => 30, 'pk_evento_compra' => $id,
                 'pk_evento_funcion_boleto_status' => TicketStatus::Issued->value, 'asiento' => "C{$id}-{$index}",
                 'precio' => $price, 'cortesia' => $courtesy, 'comision_deboleto' => $courtesy ? 0 : 40, 'codigo' => md5("{$id}-{$index}"),
-                'adquisicion_pk_usuario' => $seller, 'adquisicion_fecha' => '2026-12-01 10:00:00',
+                'adquisicion_pk_usuario' => $seller, 'adquisicion_fecha' => '2026-12-01 10:00:00', 'creacion_fecha' => '2026-12-01 10:00:00',
             ]);
         }
 
