@@ -3,6 +3,7 @@
 namespace App\Modules\Dashboard\Services;
 
 use App\Modules\Orders\Enums\PaymentType;
+use App\Modules\Tickets\Enums\TicketStatus;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 
@@ -31,6 +32,7 @@ class DailySalesCsv
             ->leftJoin('usuarios as u', 'u.pk_usuario', '=', 'b.creacion_pk_usuario')
             ->leftJoin('eventos_localidades_especiales as s', 's.pk_evento_localidad_especiales', '=', 'b.pk_evento_localidad_especiales')
             ->where('b.ocultar', 0)
+            ->where('b.pk_evento_funcion_boleto_status', '!=', TicketStatus::Transferred->value)
             ->where('b.creacion_fecha', '>=', $from->copy()->startOfDay()->toDateTimeString())
             ->where('b.creacion_fecha', '<', $to->copy()->addDay()->startOfDay()->toDateTimeString())
             ->orderBy('b.pk_evento_funcion_boleto')

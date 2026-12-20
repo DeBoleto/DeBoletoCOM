@@ -238,6 +238,7 @@ class EventReportQuery
         $pending = DB::table('eventos_funciones_boletos as b')
             ->join('eventos_localidades as l', 'l.pk_evento_localidad', '=', 'b.pk_evento_localidad')
             ->where('b.pk_evento', $eventId)
+            ->where('b.pk_evento_funcion_boleto_status', '!=', TicketStatus::Transferred->value)
             ->whereNotExists(fn (Builder $query) => $query->from('evento_boleto_carrera as r')
                 ->whereColumn('r.pk_evento_funcion_boleto', 'b.pk_evento_funcion_boleto'))
             ->orderBy('b.pk_evento_funcion_boleto')

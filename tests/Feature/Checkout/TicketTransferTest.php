@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Checkout;
 
+use App\Modules\BoxOffice\Queries\EventReportQuery;
 use App\Modules\Checkout\Events\TicketsTransferred;
 use App\Modules\Checkout\Events\TicketTransferOffered;
 use App\Modules\Checkout\Exceptions\TransferException;
@@ -13,10 +14,12 @@ use App\Modules\Orders\Models\EventosCompras;
 use App\Modules\Tickets\Enums\TicketStatus;
 use App\Modules\Tickets\Models\EventosFuncionesBoletos;
 use App\Modules\Users\Models\Usuarios;
+use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 use Tests\Support\LegacyCheckoutSchema;
 use Tests\TestCase;
@@ -141,6 +144,11 @@ class TicketTransferTest extends TestCase
     public function test_race_tickets_can_be_transferred_and_keep_their_runner_registration(): void
     {
         $this->createRaceRegistrationTables();
+        Schema::table('evento_boleto_carrera', function (Blueprint $table) {
+            foreach (['num_participante', 'fecha_nacimiento', 'talla', 'tipo_sangre', 'tipo_extra', 'tipo_extrab', 'genero', 'discapacidad', 'nombre_emergencia', 'telefono_emergencia'] as $column) {
+                $table->string($column)->nullable();
+            }
+        });
         DB::table('eventos_categorias')->insert(['pk_evento_categoria' => 7, 'carrera' => 1]);
         DB::table('view_eventos')->where('pk_evento', 10)->update(['pk_evento_categoria' => 7]);
         $a1 = $this->ticket('A1');
@@ -153,6 +161,10 @@ class TicketTransferTest extends TestCase
         $runner = DB::table('evento_boleto_carrera')->sole();
         $this->assertSame((int) $copy->pk_evento_funcion_boleto, (int) $runner->pk_evento_funcion_boleto);
         $this->assertSame((int) $new->pk_evento_compra, (int) $runner->pk_evento_compra);
+
+        $participants = app(EventReportQuery::class)->raceParticipants(10, null, null);
+        $this->assertSame([(int) $copy->pk_evento_funcion_boleto], $participants['registered']->pluck('pk_evento_funcion_boleto')->map(fn ($id) => (int) $id)->all());
+        $this->assertNotContains((int) $a1->pk_evento_funcion_boleto, $participants['pending']->pluck('pk_evento_funcion_boleto')->map(fn ($id) => (int) $id)->all());
     }
 
     public function test_accept_fails_when_a_ticket_changed_meanwhile(): void
