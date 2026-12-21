@@ -379,6 +379,12 @@ Route::get('/evento/{slug}', function ($slug) use ($getData, $imageUrl) {
 
     $zoneComments = ZoneComments::for((array) ($event['zonas'] ?? []));
 
+    $eventCoordinates = is_numeric($event['latitud'] ?? null) && is_numeric($event['longitud'] ?? null)
+        && abs((float) $event['latitud']) <= 90 && abs((float) $event['longitud']) <= 180
+        && ((float) $event['latitud'] != 0.0 || (float) $event['longitud'] != 0.0)
+        ? [(float) $event['latitud'], (float) $event['longitud']]
+        : null;
+
     $eventProps = [
         'id' => $event['id'],
         'name' => $event['nombre'],
@@ -392,8 +398,8 @@ Route::get('/evento/{slug}', function ($slug) use ($getData, $imageUrl) {
         'venueName' => $event['lugar'] ?? '',
         'address' => trim((string) ($event['direccion'] ?? '')),
         'municipality' => trim((string) ($event['municipio'] ?? '')),
-        'latitude' => $event['latitud'] ?? null,
-        'longitude' => $event['longitud'] ?? null,
+        'latitude' => $eventCoordinates[0] ?? null,
+        'longitude' => $eventCoordinates[1] ?? null,
         'promotions' => array_values(array_unique(array_filter(array_map(
             fn ($text) => EventPromotions::normalizeText((string) $text),
             [$event['promocion_text'] ?? '', ...(array) ($event['promociones'] ?? [])],
