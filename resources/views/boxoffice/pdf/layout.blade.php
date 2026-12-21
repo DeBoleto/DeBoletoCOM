@@ -76,9 +76,10 @@
             @isset($seller)
                 <tr><td class="label">Vendedor</td><td class="value">{{ $seller->nombreCompleto() ?: $seller->correo }} ({{ $seller->correo }})</td></tr>
             @endisset
-            <tr><td class="label">Estado y Ciudad</td><td class="value">{{ $event->ciudad }}, {{ $event->estado }}</td></tr>
-            <tr><td class="label">Lugar</td><td class="value">{{ $event->escenario }}</td></tr>
-            <tr><td class="label">Dirección</td><td class="value">{{ $event->direccion }}</td></tr>
+            @php($ubicacion = method_exists($event, 'ubicacion') ? $event->ubicacion() : null)
+            <tr><td class="label">Estado y Ciudad</td><td class="value">{{ $ubicacion?->region() ?? "{$event->ciudad}, {$event->estado}" }}</td></tr>
+            <tr><td class="label">Lugar</td><td class="value">{{ $ubicacion?->place ?? $event->escenario }}</td></tr>
+            <tr><td class="label">Dirección</td><td class="value">{{ $ubicacion?->address ?? $event->direccion }}</td></tr>
             @if (! empty($period))<tr><td class="label">{{ $periodLabel ?? 'Periodo' }}</td><td class="value">{{ $period }}</td></tr>@endif
         </table>
     @endif

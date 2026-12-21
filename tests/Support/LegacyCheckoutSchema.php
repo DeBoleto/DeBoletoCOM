@@ -64,6 +64,17 @@ trait LegacyCheckoutSchema
                 $table->integer('creacion_pk_usuario')->nullable();
                 $table->integer('modificacion_pk_usuario')->nullable();
 
+                if ($name === 'eventos') {
+                    $table->text('direccion')->nullable();
+                    $table->string('ubicacion_lugar')->nullable();
+                    $table->string('ubicacion_direccion')->nullable();
+                    $table->string('ubicacion_localidad')->nullable();
+                    $table->string('ubicacion_municipio')->nullable();
+                    $table->string('ubicacion_estado')->nullable();
+                    $table->decimal('ubicacion_latitud', 9, 6)->nullable();
+                    $table->decimal('ubicacion_longitud', 9, 6)->nullable();
+                }
+
                 if ($name === 'view_eventos') {
                     $table->integer('bool_venta_web')->default(1);
                     $table->string('escenario')->nullable();

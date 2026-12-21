@@ -369,10 +369,7 @@
                                         </span>
                                     </button>
                                     <div class="event-info-label">
-                                        <span
-                                            >Tabasco -
-                                            {{ event.venueName }}</span
-                                        >
+                                        <span>{{ [event.state, event.venueName].filter(Boolean).join(" - ") }}</span>
                                         <span>1 evento</span>
                                     </div>
                                 </template>
@@ -620,6 +617,9 @@
                                 <p v-if="event.venueName" class="venue-name">
                                     {{ event.venueName }}
                                 </p>
+                                <p v-if="fullAddress" class="venue-address">
+                                    {{ fullAddress }}
+                                </p>
                             </div>
                         </aside>
                     </div>
@@ -764,6 +764,11 @@ const canBuyNow = computed(() => canBuy.value && saleOpen.value);
 
 const titlePlace = computed(() => {
     const parts = [props.event.venue, props.event.venueName, props.event.city].map((part) => (part ?? "").trim()).filter(Boolean);
+    return parts.filter((part, index) => parts.findIndex((other) => other.toLocaleLowerCase("es") === part.toLocaleLowerCase("es")) === index).join(", ");
+});
+
+const fullAddress = computed(() => {
+    const parts = [props.event.address, props.event.city, props.event.municipality, props.event.state].map((part) => (part ?? "").trim()).filter(Boolean);
     return parts.filter((part, index) => parts.findIndex((other) => other.toLocaleLowerCase("es") === part.toLocaleLowerCase("es")) === index).join(", ");
 });
 
@@ -1650,6 +1655,12 @@ main {
     margin-top: var(--space-3);
     font-size: var(--text-sm);
     font-weight: 600;
+    color: var(--color-text-secondary);
+}
+
+.venue-address {
+    margin-top: var(--space-1);
+    font-size: var(--text-xs);
     color: var(--color-text-secondary);
 }
 

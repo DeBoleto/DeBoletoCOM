@@ -12,6 +12,9 @@ use App\Modules\Events\Models\Eventos;
 use App\Modules\Events\Models\EventosLocalidades;
 use App\Modules\Events\Models\Views\EventoFuncionVista;
 use App\Modules\Events\Models\Views\EventoVista;
+use App\Modules\Events\Support\EventGeocoder;
+use App\Modules\Events\Support\EventLocation;
+use App\Modules\Events\Support\EventLocationRedis;
 use App\Modules\Users\Models\Usuarios;
 use App\Modules\Venues\Models\Escenarios;
 use App\Modules\Venues\Models\EscenariosFormatos;
@@ -24,6 +27,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
+use RuntimeException;
 use Symfony\Component\HttpFoundation\Response as HttpResponse;
 
 class EventsController extends Controller
@@ -48,12 +52,15 @@ class EventsController extends Controller
                 ->where('evento', 'like', '%'.addcslashes($search, '%_\\').'%')
                 ->orWhere('pk_evento', ctype_digit($search) ? (int) $search : -1)))
             ->orderByDesc('pk_evento')
-            ->paginate(25, ['pk_evento', 'evento', 'escenario', 'ciudad', 'pk_evento_status', 'bool_venta_web', 'promocion', 'msi', 'transfer', 'inicio_fecha'])
-            ->withQueryString()
+            ->paginate(25, ['pk_evento', 'evento', 'escenario', 'direccion_evento', 'ciudad', 'estado', 'pk_evento_status', 'bool_venta_web', 'promocion', 'msi', 'transfer', 'inicio_fecha'])
+            ->withQueryString();
+        $locations = EventLocation::many($events->getCollection());
+
+        $events = $events
             ->through(fn (EventoVista $event) => [
                 'id' => $event->pk_evento,
                 'name' => $event->evento,
-                'venue' => "{$event->escenario}, {$event->ciudad}",
+                'venue' => implode(', ', array_filter([$locations[$event->pk_evento]->place, $locations[$event->pk_evento]->locality])),
                 'date' => $event->inicio_fecha ? Carbon::parse($event->inicio_fecha)->format('d/m/Y') : null,
                 'published' => (int) $event->pk_evento_status === Eventos::STATUS_PUBLISHED,
                 'flags' => [
@@ -111,16 +118,21 @@ class EventsController extends Controller
     public function show(VirtualQueue $queue, int $evento): Response
     {
         $event = EventoVista::query()->findOrFail($evento);
+        $location = $event->ubicacion();
+        $own = (array) (rescue(fn () => DB::table('eventos')->where('pk_evento', $evento)->first(EventLocation::COLUMNS), null, false) ?? []);
 
         return Inertia::render('Admin/Events/Show', [
             'event' => [
                 'id' => $event->pk_evento,
                 'name' => $event->evento,
                 'image' => EventImage::url($event->imagen),
-                'venue' => "{$event->escenario}, {$event->ciudad}, {$event->estado}",
+                'venue' => implode(', ', array_filter([$location->place, $location->region()])),
                 'description' => $event->descripcion,
                 'published' => (int) $event->pk_evento_status === Eventos::STATUS_PUBLISHED,
                 'url' => $event->friendly_url ?? null,
+            ],
+            'location' => $location->toArray() + [
+                'own' => trim((string) ($own['ubicacion_lugar'] ?? '')) !== '',
             ],
             'functions' => EventoFuncionVista::query()->where('pk_evento', $evento)->orderBy('fecha')->get()
                 ->map(fn (EventoFuncionVista $function) => "{$function->fecha_natural} {$function->hora_natural} h")->values(),
@@ -162,6 +174,74 @@ class EventsController extends Controller
         $queue->enable($evento, (string) $event->friendly_url, (string) $event->evento, (int) $validated['rate']);
 
         return back()->with('success', "Fila virtual encendida para {$event->evento}: {$validated['rate']} personas por minuto.");
+    }
+
+    /**
+     * Ubicación del evento tomada del mapa (lugar, dirección, localidad, municipio, estado y
+     * coordenadas). Todo vacío vuelve a la del escenario. El lugar también va en
+     * `eventos.direccion`, que siguen leyendo deboletox y la taquilla.
+     */
+    public function updateLocation(Request $request, int $evento): RedirectResponse
+    {
+        $fields = ['place', 'address', 'locality', 'municipality', 'state', 'latitude', 'longitude'];
+        $reset = collect($request->only($fields))->every(fn ($value) => trim((string) $value) === '');
+
+        $validated = $reset ? [] : $request->validate([
+            'place' => ['required', 'string', 'max:150'],
+            'address' => ['nullable', 'string', 'max:255'],
+            'locality' => ['nullable', 'string', 'max:150'],
+            'municipality' => ['nullable', 'string', 'max:150'],
+            'state' => ['required', 'string', 'max:150'],
+            'latitude' => ['nullable', 'required_with:longitude', 'numeric', 'between:-90,90'],
+            'longitude' => ['nullable', 'required_with:latitude', 'numeric', 'between:-180,180'],
+        ]);
+
+        $value = fn (string $key) => ($text = trim((string) preg_replace('/\s+/u', ' ', (string) ($validated[$key] ?? '')))) === '' ? null : $text;
+        $coordinate = fn (string $key) => isset($validated[$key]) && is_numeric($validated[$key]) ? round((float) $validated[$key], 6) : null;
+
+        $event = Eventos::query()->findOrFail($evento);
+        $event->forceFill([
+            'direccion' => $value('place'),
+            'ubicacion_lugar' => $value('place'),
+            'ubicacion_direccion' => $value('address'),
+            'ubicacion_localidad' => $value('locality'),
+            'ubicacion_municipio' => $value('municipality'),
+            'ubicacion_estado' => $value('state'),
+            'ubicacion_latitud' => $coordinate('latitude'),
+            'ubicacion_longitud' => $coordinate('longitude'),
+        ])->save();
+
+        $view = EventoVista::query()->findOrFail($evento);
+        EventLocationRedis::refresh($evento, (string) $view->getAttribute('friendly_url'), $view->ubicacion());
+
+        return back()->with('success', $reset
+            ? "{$event->evento} vuelve a usar la ubicación del escenario."
+            : "Ubicación de {$event->evento} actualizada.");
+    }
+
+    public function searchLocation(Request $request, EventGeocoder $geocoder): JsonResponse
+    {
+        $coordinate = fn (string $key, int $limit) => is_numeric($request->query($key)) && abs((float) $request->query($key)) <= $limit ? (float) $request->query($key) : null;
+
+        try {
+            return response()->json(['resultados' => $geocoder->search((string) $request->query('q', ''), $coordinate('lat', 90), $coordinate('lng', 180))]);
+        } catch (RuntimeException) {
+            return response()->json(['resultados' => [], 'error' => 'La búsqueda no está disponible.'], 502);
+        }
+    }
+
+    public function reverseLocation(Request $request, EventGeocoder $geocoder): JsonResponse
+    {
+        $validated = $request->validate([
+            'lat' => ['required', 'numeric', 'between:-90,90'],
+            'lng' => ['required', 'numeric', 'between:-180,180'],
+        ]);
+
+        try {
+            return response()->json(['ubicacion' => $geocoder->reverse((float) $validated['lat'], (float) $validated['lng'])]);
+        } catch (RuntimeException) {
+            return response()->json(['ubicacion' => null, 'error' => 'No se pudo obtener la dirección.'], 502);
+        }
     }
 
     public function updateLocality(Request $request, int $evento, int $localidad): RedirectResponse

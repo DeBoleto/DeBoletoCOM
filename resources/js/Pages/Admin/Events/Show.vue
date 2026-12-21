@@ -19,6 +19,8 @@
                     </div>
                 </section>
 
+                <EventLocationForm :key="JSON.stringify(location)" :event-id="event.id" :location="location" />
+
                 <section class="rounded-xl border border-bo-line bg-bo-card" aria-labelledby="localities-title">
                     <h2 id="localities-title" class="border-b border-bo-line px-5 py-3 font-semibold">Localidades</h2>
                     <div class="overflow-x-auto">
@@ -108,11 +110,13 @@ import { Link, router, useForm } from "@inertiajs/vue3";
 import BackOfficeLayout from "@/layouts/BackOfficeLayout.vue";
 import BoIcon from "@/components/BoxOffice/BoIcon.vue";
 import EventThumb from "@/components/BoxOffice/EventThumb.vue";
+import EventLocationForm from "@/components/BoxOffice/EventLocationForm.vue";
 
 const props = defineProps({
     event: { type: Object, required: true },
     functions: { type: Array, required: true },
     localities: { type: Array, required: true },
+    location: { type: Object, required: true },
     queue: { type: Object, default: null },
 });
 

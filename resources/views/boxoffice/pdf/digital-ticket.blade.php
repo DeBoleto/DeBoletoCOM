@@ -41,7 +41,10 @@
                 <tr>
                     <td>
                         <h1>{{ $evento->evento }}</h1>
-                        <p class="muted" style="margin: 0">{{ $evento->direccionEvento() ?? $evento->escenario.', '.$evento->ciudad }}</p>
+                        <p class="muted" style="margin: 0">{{ $evento->ubicacion()->placeWithLocality() }}</p>
+                        @if ($evento->ubicacion()->address !== '')
+                            <p class="muted" style="margin: 0">{{ $evento->ubicacion()->fullAddress() }}</p>
+                        @endif
 
                         <table class="facts">
                             <tr>

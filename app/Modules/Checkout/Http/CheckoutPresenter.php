@@ -19,8 +19,9 @@ final class CheckoutPresenter
             'name' => $event->evento,
             'image' => EventImage::url($event->imagen),
             'venue' => $event->direccionVisible(),
-            'city' => $event->ciudad,
-            'state' => $event->estado,
+            'address' => $event->ubicacion()->fullAddress(),
+            'city' => $event->ubicacion()->locality,
+            'state' => $event->ubicacion()->state,
             'isBond' => (int) $event->bono === 1,
         ];
     }

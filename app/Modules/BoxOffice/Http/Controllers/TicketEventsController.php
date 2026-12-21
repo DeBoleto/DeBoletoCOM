@@ -7,6 +7,7 @@ use App\Modules\BoxOffice\Services\CashRegister\CashRegister;
 use App\Modules\BoxOffice\Support\EventImage;
 use App\Modules\Events\Models\Eventos;
 use App\Modules\Events\Models\Views\UsuarioEventoVista;
+use App\Modules\Events\Support\EventLocation;
 use App\Modules\Events\Support\EventPromotions;
 use App\Modules\Orders\Enums\PaymentType;
 use Illuminate\Http\Request;
@@ -25,6 +26,7 @@ class TicketEventsController extends Controller
             ->get(['pk_evento', 'evento', 'imagen', 'escenario', 'direccion', 'ciudad', 'estado', 'inicio_fecha', 'inicio_fecha_natural']);
 
         $register = $registers->current($request->user());
+        $locations = EventLocation::many($events);
         $badges = $promotions->forEvents($events->pluck('pk_evento')->map(fn ($id) => (int) $id)->all(), PaymentType::Cash);
 
         return Inertia::render('BoxOffice/Tickets/Index', [
@@ -36,9 +38,9 @@ class TicketEventsController extends Controller
                 'id' => $event->pk_evento,
                 'name' => $event->evento,
                 'image' => EventImage::url($event->imagen),
-                'venue' => $event->escenario,
-                'city' => $event->ciudad,
-                'state' => $event->estado,
+                'venue' => $locations[$event->pk_evento]->place,
+                'city' => $locations[$event->pk_evento]->locality,
+                'state' => $locations[$event->pk_evento]->state,
                 'date' => $event->inicio_fecha_natural,
                 'promotion' => $badges[$event->pk_evento]['badge'] ?? null,
             ])->values(),

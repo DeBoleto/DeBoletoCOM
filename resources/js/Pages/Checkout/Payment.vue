@@ -22,6 +22,7 @@
                         <p class="panel-event">{{ event.name }}</p>
                         <p v-if="when" class="panel-meta panel-meta--first">{{ when }}</p>
                         <p v-if="event.venue" class="panel-meta">{{ event.venue }}<template v-if="event.city">, {{ event.city }}</template></p>
+                        <p v-if="event.address" class="panel-meta">{{ event.address }}</p>
                     </div>
 
                     <ul class="seat-chips" aria-label="Tus boletos">

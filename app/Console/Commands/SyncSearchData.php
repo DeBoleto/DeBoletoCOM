@@ -2,14 +2,18 @@
 
 namespace App\Console\Commands;
 
+use App\Modules\Events\Support\EventLocation;
+use Carbon\Carbon;
 use Illuminate\Console\Command;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Redis;
+use Illuminate\Support\Facades\Schema;
 
 class SyncSearchData extends Command
 {
     protected $signature = 'events:sync-search';
+
     protected $description = 'Sincroniza datos de eventos desde MySQL a Redis para búsqueda (clave eventos_activos_app)';
 
     private const REDIS_KEY = 'eventos_activos_app';
@@ -20,17 +24,19 @@ class SyncSearchData extends Command
 
         if (empty($events)) {
             $this->warn('No se encontraron eventos para sincronizar.');
+
             return self::SUCCESS;
         }
 
         $categories = $this->fetchCategories();
+        $locations = EventLocation::many(array_filter($events, fn ($event) => isset($event->pk_evento)));
 
         $bar = $this->output->createProgressBar(count($events));
         $bar->start();
 
         $data = [];
         foreach ($events as $event) {
-            $data[] = $this->transformEvent($event, $categories);
+            $data[] = $this->transformEvent($event, $categories, $locations[(int) ($event->pk_evento ?? 0)] ?? null);
             $bar->advance();
         }
 
@@ -38,7 +44,7 @@ class SyncSearchData extends Command
 
         $bar->finish();
         $this->newLine();
-        $this->info(count($data) . ' eventos sincronizados en Redis (clave: ' . self::REDIS_KEY . ').');
+        $this->info(count($data).' eventos sincronizados en Redis (clave: '.self::REDIS_KEY.').');
 
         return self::SUCCESS;
     }
@@ -77,12 +83,13 @@ class SyncSearchData extends Command
                 ->get()
                 ->toArray();
         } catch (\Exception $e) {
-            $this->error('Error al consultar eventos: ' . $e->getMessage());
+            $this->error('Error al consultar eventos: '.$e->getMessage());
+
             return [];
         }
     }
 
-    private function transformEvent($event, array $categories = []): array
+    private function transformEvent($event, array $categories = [], ?EventLocation $location = null): array
     {
         $category = $categories[$event->pk_evento ?? $event->id ?? 0] ?? null;
 
@@ -92,9 +99,11 @@ class SyncSearchData extends Command
             'imagen' => $this->resolveImageName($event),
             'fecha' => $this->formatDate($event->inicio_fecha ?? $event->date ?? null),
             'desde' => (float) ($event->desde ?? $event->precio ?? 0),
-            'ciudad' => $event->ciudad ?? $event->city ?? '',
-            'escenario' => $event->escenario ?? $event->venue ?? '',
-            'estado' => $event->estado ?? '',
+            'ciudad' => $location?->locality ?: ($event->ciudad ?? $event->city ?? ''),
+            'escenario' => $location?->place ?: ($event->escenario ?? $event->venue ?? ''),
+            'estado' => $location?->state ?: ($event->estado ?? ''),
+            'latitud' => $location?->latitude,
+            'longitud' => $location?->longitude,
             'venta_web' => true,
             'url' => $event->friendly_url ?? $event->url ?? $event->slug ?? $this->slugify($event->evento ?? ''),
             'categoria' => $category['slug'] ?? null,
@@ -108,7 +117,7 @@ class SyncSearchData extends Command
         $categories = [];
 
         try {
-            $hasImage = \Illuminate\Support\Facades\Schema::hasColumn('eventos_categorias', 'imagen');
+            $hasImage = Schema::hasColumn('eventos_categorias', 'imagen');
 
             $columns = ['pk_evento_categoria', 'evento_categoria', 'friendly_url'];
 
@@ -146,7 +155,7 @@ class SyncSearchData extends Command
         foreach ($map as $link) {
             $category = $catalog[(int) $link->pk_evento_categoria] ?? null;
 
-            if ($category && !empty($category['slug'])) {
+            if ($category && ! empty($category['slug'])) {
                 $categories[(int) $link->pk_evento] = $category;
             }
         }
@@ -171,14 +180,20 @@ class SyncSearchData extends Command
 
     private function formatDate($date): string
     {
-        if (empty($date)) return '';
+        if (empty($date)) {
+            return '';
+        }
 
         try {
-            $dt = \Carbon\Carbon::parse($date);
+            $dt = Carbon::parse($date);
             $meses = ['ENE', 'FEB', 'MAR', 'ABR', 'MAY', 'JUN', 'JUL', 'AGO', 'SEP', 'OCT', 'NOV', 'DIC'];
-            return $dt->format('j') . ' ' . $meses[(int) $dt->format('n') - 1];
+
+            return $dt->format('j').' '.$meses[(int) $dt->format('n') - 1];
         } catch (\Exception $e) {
-            if (is_string($date)) return $date;
+            if (is_string($date)) {
+                return $date;
+            }
+
             return (string) $date;
         }
     }
@@ -192,6 +207,7 @@ class SyncSearchData extends Command
             $text
         );
         $text = preg_replace('/[^a-z0-9]+/', '-', $text);
+
         return trim($text, '-');
     }
 }

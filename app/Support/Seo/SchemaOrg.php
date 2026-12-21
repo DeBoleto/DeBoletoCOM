@@ -40,7 +40,7 @@ final class SchemaOrg
     public static function events(array $event, string $url, ?string $image, string $city = '', string $state = ''): array
     {
         $offers = self::offers($event, $url);
-        $location = self::place((string) ($event['venueName'] ?? ''), $city, $state, $event['latitude'] ?? null, $event['longitude'] ?? null);
+        $location = self::place((string) ($event['venueName'] ?? ''), $city, $state, $event['latitude'] ?? null, $event['longitude'] ?? null, (string) ($event['address'] ?? ''));
         $description = SeoMeta::clean((string) ($event['desc'] ?? ''), 500);
 
         return collect($event['functions'] ?? [])
