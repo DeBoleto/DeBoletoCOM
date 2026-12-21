@@ -72,7 +72,8 @@ final class EventLocation
     }
 
     /**
-     * Ubicación de varios eventos de un listado con una sola consulta (sin coordenadas del escenario).
+     * Ubicación de varios eventos de un listado: una consulta a `eventos` y otra a `escenarios`
+     * para las coordenadas de los que no tienen propias.
      *
      * @param  iterable<object>  $events  filas con pk_evento, escenario, ciudad, estado y opcionalmente direccion/direccion_evento
      * @return array<int, self>
@@ -82,18 +83,39 @@ final class EventLocation
         $events = collect($events);
         $own = rescue(fn () => DB::table('eventos')
             ->whereIn('pk_evento', $events->pluck('pk_evento')->map(fn ($id) => (int) $id)->all())
-            ->get(['pk_evento', ...self::COLUMNS])
+            ->get(['pk_evento', 'pk_escenario', ...self::COLUMNS])
             ->keyBy('pk_evento')
             ->map(fn ($row) => (array) $row)
             ->all(), [], false);
 
-        return $events->mapWithKeys(fn ($event) => [(int) $event->pk_evento => self::resolve($own[(int) $event->pk_evento] ?? [], [
-            'escenario' => $event->escenario ?? null,
-            'direccion_evento' => $event->direccion_evento ?? null,
-            'direccion' => $event->direccion ?? null,
-            'ciudad' => $event->ciudad ?? null,
-            'estado' => $event->estado ?? null,
-        ])])->all();
+        $venueIds = collect($own)
+            ->filter(fn (array $row) => self::coordinates($row['ubicacion_latitud'] ?? null, $row['ubicacion_longitud'] ?? null) === null)
+            ->pluck('pk_escenario')
+            ->filter()
+            ->map(fn ($id) => (int) $id)
+            ->unique()
+            ->values()
+            ->all();
+        $venues = $venueIds === [] ? [] : rescue(fn () => DB::table('escenarios')
+            ->whereIn('pk_escenario', $venueIds)
+            ->get(['pk_escenario', 'latitud', 'longitud'])
+            ->keyBy('pk_escenario')
+            ->all(), [], false);
+
+        return $events->mapWithKeys(function ($event) use ($own, $venues) {
+            $row = $own[(int) $event->pk_evento] ?? [];
+            $venue = $venues[(int) ($row['pk_escenario'] ?? $event->pk_escenario ?? 0)] ?? null;
+
+            return [(int) $event->pk_evento => self::resolve($row, [
+                'escenario' => $event->escenario ?? null,
+                'direccion_evento' => $event->direccion_evento ?? null,
+                'direccion' => $event->direccion ?? null,
+                'ciudad' => $event->ciudad ?? null,
+                'estado' => $event->estado ?? null,
+                'latitud' => $venue->latitud ?? null,
+                'longitud' => $venue->longitud ?? null,
+            ])];
+        })->all();
     }
 
     /**
