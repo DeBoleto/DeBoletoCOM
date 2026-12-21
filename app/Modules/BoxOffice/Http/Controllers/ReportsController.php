@@ -184,7 +184,7 @@ class ReportsController extends Controller
             isset($validated['hasta']) ? Carbon::createFromFormat('Y-m-d', $validated['hasta'], $tz) : null,
         );
 
-        return Excel::download(new RaceParticipantsExport($event->pk_evento, $data['registered'], $data['pending']), "participantes-{$event->pk_evento}.xlsx");
+        return Excel::download(new RaceParticipantsExport($event->pk_evento, $data['registered'], $data['pending'], $data['questions'], $data['answers']), "participantes-{$event->pk_evento}.xlsx");
     }
 
     private function eventOptions(Request $request, ?callable $scope = null): array

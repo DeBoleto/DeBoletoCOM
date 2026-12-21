@@ -12,15 +12,27 @@ use PhpOffice\PhpSpreadsheet\Worksheet\Worksheet;
 
 /**
  * Registro de participantes de una carrera, incluidos los boletos sin registrar.
+ *
+ * Si el evento tiene respuestas del cuestionario de registro (evento_boleto_carrera_respuestas,
+ * las guardan la compra en línea y la taquilla), lleva una columna por pregunta con lo que
+ * respondió cada corredor; a quien no tenga respuestas (registros anteriores al cuestionario)
+ * se le llenan las preguntas que también tienen columna fija (nombre, correo, teléfono…).
+ * Sin respuestas se arma como antes: columnas fijas y catálogos de boxoffice.rules.
  */
 class RaceParticipantsExport implements FromArray, ShouldAutoSize, WithHeadings, WithStyles
 {
     private readonly array $catalog;
 
+    /**
+     * @param  list<array{id: int, label: string, column: string|null}>  $questions
+     * @param  array<int, array<int, string>>  $answers  [pk_evento_boleto_carrera => [pregunta => respuesta]]
+     */
     public function __construct(
         private readonly int $eventId,
         private readonly Collection $registered,
         private readonly Collection $pending,
+        private readonly array $questions = [],
+        private readonly array $answers = [],
     ) {
         $rules = config('boxoffice.rules.race_registration');
         $this->catalog = ($rules['events'][$eventId] ?? []) + $rules['default'];
@@ -52,6 +64,10 @@ class RaceParticipantsExport implements FromArray, ShouldAutoSize, WithHeadings,
 
     private function row(?object $p): array
     {
+        if ($this->questions !== [] && $this->answers !== []) {
+            return $this->questionnaireRow($p);
+        }
+
         $row = [
             'Folio' => $p?->pk_evento_funcion_boleto,
             'Categoría' => $p?->evento_localidad,
@@ -87,6 +103,42 @@ class RaceParticipantsExport implements FromArray, ShouldAutoSize, WithHeadings,
 
         if (isset($this->catalog['extra_b'])) {
             $row[$this->catalog['extra_b']] = $p?->tipo_extrab;
+        }
+
+        return $row;
+    }
+
+    /**
+     * Fila con una columna por pregunta del cuestionario de registro.
+     */
+    private function questionnaireRow(?object $p): array
+    {
+        $row = [
+            'Folio' => $p?->pk_evento_funcion_boleto,
+            'Categoría' => $p?->evento_localidad,
+            'No. participante' => $p?->num_participante,
+            'Fecha de registro' => $p?->creacion_fecha,
+        ];
+        $answers = $p ? ($this->answers[(int) ($p->pk_evento_boleto_carrera ?? 0)] ?? []) : [];
+
+        foreach ($this->questions as $question) {
+            $label = $question['label'];
+
+            for ($n = 2; array_key_exists($label, $row); $n++) {
+                $label = "{$question['label']} ({$n})";
+            }
+
+            $value = $answers[$question['id']] ?? null;
+
+            if ($value === null && $p !== null && $answers === [] && $question['column'] !== null) {
+                $value = $p->{$question['column']} ?? null;
+            }
+
+            $row[$label] = $value;
+
+            if ($question['column'] === 'fecha_nacimiento') {
+                $row['Edad'] = $value ? rescue(fn () => Carbon::parse($value)->age, null, false) : null;
+            }
         }
 
         return $row;

@@ -43,7 +43,7 @@ class OrganizerReportsController extends Controller
             $data = $query->raceParticipants($event->pk_evento, null, null);
 
             return Excel::download(
-                new RaceParticipantsExport($event->pk_evento, $data['registered'], $data['pending']),
+                new RaceParticipantsExport($event->pk_evento, $data['registered'], $data['pending'], $data['questions'], $data['answers']),
                 "participantes-{$event->pk_evento}.xlsx",
             );
         }
