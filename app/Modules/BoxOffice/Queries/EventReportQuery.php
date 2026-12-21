@@ -3,6 +3,7 @@
 namespace App\Modules\BoxOffice\Queries;
 
 use App\Modules\BoxOffice\Queries\Concerns\JoinsTransferOrigin;
+use App\Modules\Checkout\Services\RaceRegistration;
 use App\Modules\Orders\Enums\PaymentType;
 use App\Modules\Orders\Enums\PurchaseStatus;
 use App\Modules\Tickets\Enums\TicketStatus;
@@ -215,7 +216,8 @@ class EventReportQuery
     }
 
     /**
-     * Registro de participantes de carreras con los boletos aún sin registrar.
+     * Registro de participantes de carreras con los boletos aún sin registrar y, si el evento
+     * tiene cuestionario de registro, sus preguntas y las respuestas de cada corredor.
      */
     public function raceParticipants(int $eventId, ?Carbon $from, ?Carbon $to): array
     {
@@ -227,7 +229,7 @@ class EventReportQuery
             ->when($from, fn (Builder $query) => $query->where('r.creacion_fecha', '>=', $from->copy()->startOfDay()->toDateTimeString()))
             ->when($to, fn (Builder $query) => $query->where('r.creacion_fecha', '<', $to->copy()->addDay()->startOfDay()->toDateTimeString()))
             ->select([
-                'r.pk_evento_funcion_boleto', 'l.pk_evento_localidad', 'l.evento_localidad', 'r.num_participante',
+                'r.pk_evento_boleto_carrera', 'r.pk_evento_funcion_boleto', 'l.pk_evento_localidad', 'l.evento_localidad', 'r.num_participante',
                 'r.nombre', 'r.correo', 'r.telefono', 'r.creacion_fecha', 'r.fecha_nacimiento', 'r.talla',
                 'r.tipo_sangre', 'r.tipo_extra', 'r.tipo_extrab', 'r.genero', 'r.discapacidad',
                 'r.nombre_emergencia', 'r.telefono_emergencia',
@@ -244,7 +246,65 @@ class EventReportQuery
             ->orderBy('b.pk_evento_funcion_boleto')
             ->get(['b.pk_evento_funcion_boleto', 'l.evento_localidad']);
 
-        return ['registered' => $registered, 'pending' => $pending];
+        $answers = $this->raceAnswers($registered->pluck('pk_evento_boleto_carrera')->filter()->map(fn ($id) => (int) $id)->all());
+
+        return [
+            'registered' => $registered,
+            'pending' => $pending,
+            'questions' => $answers === [] ? [] : $this->raceQuestions($eventId, collect($answers)->flatMap(fn (array $byQuestion) => array_keys($byQuestion))->unique()->all()),
+            'answers' => $answers,
+        ];
+    }
+
+    /**
+     * Respuestas del cuestionario de registro (evento_boleto_carrera_respuestas, las guardan la
+     * compra en línea y la taquilla) por registro y pregunta: [pk_evento_boleto_carrera => [pk_evento_cuestionario_pregunta => texto]].
+     *
+     * @param  list<int>  $registrationIds
+     * @return array<int, array<int, string>>
+     */
+    private function raceAnswers(array $registrationIds): array
+    {
+        $answers = [];
+
+        foreach (array_chunk($registrationIds, 1000) as $chunk) {
+            DB::table('evento_boleto_carrera_respuestas')
+                ->whereIn('pk_evento_boleto_carrera', $chunk)
+                ->orderBy('pk_evento_boleto_carrera_respuesta')
+                ->get(['pk_evento_boleto_carrera', 'pk_evento_cuestionario_pregunta', 'respuesta'])
+                ->each(function ($row) use (&$answers) {
+                    $answers[(int) $row->pk_evento_boleto_carrera][(int) $row->pk_evento_cuestionario_pregunta] = (string) $row->respuesta;
+                });
+        }
+
+        return $answers;
+    }
+
+    /**
+     * Preguntas del cuestionario del evento en su orden (las vigentes y las ya quitadas que
+     * tienen respuestas), con la columna fija de evento_boleto_carrera que también la guarda.
+     *
+     * @param  list<int>  $answered
+     * @return list<array{id: int, label: string, column: string|null}>
+     */
+    private function raceQuestions(int $eventId, array $answered): array
+    {
+        $registration = app(RaceRegistration::class);
+
+        return DB::table('eventos_cuestionarios_preguntas as q')
+            ->join('cuestionarios_preguntas as p', 'p.pk_cuestionario_pregunta', '=', 'q.pk_cuestionario_pregunta')
+            ->where('q.pk_evento', $eventId)
+            ->where(fn (Builder $query) => $query->where('q.eliminado', 0)->orWhereIn('q.pk_evento_cuestionario_pregunta', $answered))
+            ->orderBy('q.orden')
+            ->orderBy('q.pk_evento_cuestionario_pregunta')
+            ->get(['q.pk_evento_cuestionario_pregunta', 'p.pregunta'])
+            ->map(fn ($question) => [
+                'id' => (int) $question->pk_evento_cuestionario_pregunta,
+                'label' => trim((string) $question->pregunta),
+                'column' => $registration->column((string) $question->pregunta),
+            ])
+            ->values()
+            ->all();
     }
 
     /**

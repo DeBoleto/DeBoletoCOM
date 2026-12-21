@@ -2,9 +2,12 @@
 
 namespace Tests\Feature\BoxOffice;
 
+use App\Modules\BoxOffice\Exports\RaceParticipantsExport;
 use App\Modules\BoxOffice\Http\Controllers\OrganizerReportsController;
+use App\Modules\BoxOffice\Queries\EventReportQuery;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Tests\Support\LegacyCheckoutSchema;
@@ -43,6 +46,82 @@ class OrganizerReportsTest extends TestCase
 
         $response->assertOk();
         $this->assertStringContainsString('participantes-10.xlsx', (string) $response->headers->get('Content-Disposition'));
+    }
+
+    public function test_participants_use_the_registration_questionnaire_answers(): void
+    {
+        DB::table('cuestionarios_preguntas')->insert([
+            ['pk_cuestionario_pregunta' => 1, 'pregunta' => 'Nombre completo', 'tipo' => 'texto', 'eliminado' => 0],
+            ['pk_cuestionario_pregunta' => 2, 'pregunta' => 'Talla de playera', 'tipo' => 'seleccion', 'eliminado' => 0],
+            ['pk_cuestionario_pregunta' => 3, 'pregunta' => 'Fecha de nacimiento', 'tipo' => 'fecha', 'eliminado' => 0],
+            ['pk_cuestionario_pregunta' => 4, 'pregunta' => 'Club', 'tipo' => 'texto', 'eliminado' => 0],
+        ]);
+        DB::table('eventos_cuestionarios_preguntas')->insert([
+            ['pk_evento_cuestionario_pregunta' => 11, 'pk_evento' => 10, 'pk_cuestionario_pregunta' => 1, 'orden' => 1, 'eliminado' => 0],
+            ['pk_evento_cuestionario_pregunta' => 12, 'pk_evento' => 10, 'pk_cuestionario_pregunta' => 2, 'orden' => 2, 'eliminado' => 0],
+            ['pk_evento_cuestionario_pregunta' => 13, 'pk_evento' => 10, 'pk_cuestionario_pregunta' => 3, 'orden' => 3, 'eliminado' => 0],
+            ['pk_evento_cuestionario_pregunta' => 14, 'pk_evento' => 10, 'pk_cuestionario_pregunta' => 4, 'orden' => 4, 'eliminado' => 1],
+            ['pk_evento_cuestionario_pregunta' => 15, 'pk_evento' => 99, 'pk_cuestionario_pregunta' => 4, 'orden' => 1, 'eliminado' => 0],
+        ]);
+        $purchase = DB::table('eventos_compras')->insertGetId(['pk_evento' => 10, 'pk_evento_funcion' => 20, 'pk_evento_compra_tipo' => 1, 'estatus' => 0]);
+        $ticket = fn () => DB::table('eventos_funciones_boletos')->insertGetId([
+            'pk_evento' => 10, 'pk_evento_funcion' => 20, 'pk_evento_localidad' => 30, 'pk_evento_compra' => $purchase,
+            'pk_evento_funcion_boleto_status' => 2, 'precio' => 500, 'asiento' => 'NA',
+        ]);
+        [$online, $legacy, $pending] = [$ticket(), $ticket(), $ticket()];
+        $runner = DB::table('evento_boleto_carrera')->insertGetId([
+            'pk_evento_compra' => $purchase, 'pk_evento_funcion_boleto' => $online, 'num_participante' => 7,
+            'nombre' => 'Ana López', 'creacion_fecha' => '2026-12-20 10:00:00',
+        ]);
+        DB::table('evento_boleto_carrera_respuestas')->insert([
+            ['pk_evento_boleto_carrera' => $runner, 'pk_evento_cuestionario_pregunta' => 11, 'respuesta' => 'Ana López'],
+            ['pk_evento_boleto_carrera' => $runner, 'pk_evento_cuestionario_pregunta' => 12, 'respuesta' => 'M'],
+            ['pk_evento_boleto_carrera' => $runner, 'pk_evento_cuestionario_pregunta' => 13, 'respuesta' => '1990-05-04'],
+            ['pk_evento_boleto_carrera' => $runner, 'pk_evento_cuestionario_pregunta' => 14, 'respuesta' => 'Corredores Tabasco'],
+        ]);
+        DB::table('evento_boleto_carrera')->insert([
+            'pk_evento_compra' => $purchase, 'pk_evento_funcion_boleto' => $legacy, 'num_participante' => 8,
+            'nombre' => 'Luis Pérez', 'fecha_nacimiento' => '2000-01-01', 'talla' => 2, 'creacion_fecha' => '2026-11-01 10:00:00',
+        ]);
+
+        $data = app(EventReportQuery::class)->raceParticipants(10, null, null);
+        $export = new RaceParticipantsExport(10, $data['registered'], $data['pending'], $data['questions'], $data['answers']);
+        $rows = collect($export->array())->keyBy('Folio');
+
+        $this->assertSame(
+            ['Folio', 'Categoría', 'No. participante', 'Fecha de registro', 'Nombre completo', 'Talla de playera', 'Fecha de nacimiento', 'Edad', 'Club'],
+            $export->headings(),
+        );
+        $this->assertSame(['Ana López', 'M', '1990-05-04', 'Corredores Tabasco'], [
+            $rows[$online]['Nombre completo'], $rows[$online]['Talla de playera'], $rows[$online]['Fecha de nacimiento'], $rows[$online]['Club'],
+        ]);
+        $this->assertSame(Carbon::parse('1990-05-04')->age, $rows[$online]['Edad']);
+        // Registro anterior al cuestionario: las preguntas con columna fija salen de evento_boleto_carrera.
+        $this->assertSame(['Luis Pérez', null, '2000-01-01', null], [
+            $rows[$legacy]['Nombre completo'], $rows[$legacy]['Talla de playera'], $rows[$legacy]['Fecha de nacimiento'], $rows[$legacy]['Club'],
+        ]);
+        $this->assertSame('Preferente', $rows[$pending]['Categoría']);
+        $this->assertSame('', $rows[$pending]['Nombre completo']);
+    }
+
+    public function test_without_questionnaire_answers_the_report_keeps_the_fixed_columns(): void
+    {
+        $purchase = DB::table('eventos_compras')->insertGetId(['pk_evento' => 10, 'pk_evento_funcion' => 20, 'pk_evento_compra_tipo' => 1, 'estatus' => 0]);
+        $ticket = DB::table('eventos_funciones_boletos')->insertGetId([
+            'pk_evento' => 10, 'pk_evento_funcion' => 20, 'pk_evento_localidad' => 30, 'pk_evento_compra' => $purchase,
+            'pk_evento_funcion_boleto_status' => 2, 'precio' => 500, 'asiento' => 'NA',
+        ]);
+        DB::table('evento_boleto_carrera')->insert([
+            'pk_evento_compra' => $purchase, 'pk_evento_funcion_boleto' => $ticket, 'nombre' => 'Luis Pérez', 'creacion_fecha' => '2026-11-01 10:00:00',
+        ]);
+
+        $data = app(EventReportQuery::class)->raceParticipants(10, null, null);
+        $export = new RaceParticipantsExport(10, $data['registered'], $data['pending'], $data['questions'], $data['answers']);
+
+        $this->assertSame([], $data['questions']);
+        $this->assertContains('Talla', $export->headings());
+        $this->assertContains('Contacto de emergencia', $export->headings());
+        $this->assertSame('Luis Pérez', $export->array()[0]['Nombre']);
     }
 
     public function test_the_sales_summary_follows_the_general_report(): void
@@ -131,6 +210,21 @@ class OrganizerReportsTest extends TestCase
             $table->string('telefono_emergencia')->nullable();
             $table->dateTime('creacion_fecha')->nullable();
             $table->dateTime('modificacion_fecha')->nullable();
+        });
+
+        Schema::create('cuestionarios_preguntas', function (Blueprint $table) {
+            $table->integer('pk_cuestionario_pregunta')->primary();
+            $table->string('pregunta');
+            $table->string('tipo');
+            $table->boolean('eliminado')->default(0);
+        });
+
+        Schema::create('eventos_cuestionarios_preguntas', function (Blueprint $table) {
+            $table->integer('pk_evento_cuestionario_pregunta')->primary();
+            $table->integer('pk_evento');
+            $table->integer('pk_cuestionario_pregunta');
+            $table->integer('orden')->default(0);
+            $table->boolean('eliminado')->default(0);
         });
 
         Schema::create('evento_boleto_carrera_respuestas', function (Blueprint $table) {
