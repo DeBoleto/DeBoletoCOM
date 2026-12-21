@@ -4,6 +4,7 @@ namespace App\Modules\BoxOffice\Exports;
 
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Str;
 use Maatwebsite\Excel\Concerns\FromArray;
 use Maatwebsite\Excel\Concerns\ShouldAutoSize;
 use Maatwebsite\Excel\Concerns\WithHeadings;
@@ -15,13 +16,17 @@ use PhpOffice\PhpSpreadsheet\Worksheet\Worksheet;
  *
  * Si el evento tiene respuestas del cuestionario de registro (evento_boleto_carrera_respuestas,
  * las guardan la compra en línea y la taquilla), lleva una columna por pregunta con lo que
- * respondió cada corredor; a quien no tenga respuestas (registros anteriores al cuestionario)
- * se le llenan las preguntas que también tienen columna fija (nombre, correo, teléfono…).
- * Sin respuestas se arma como antes: columnas fijas y catálogos de boxoffice.rules.
+ * respondió cada corredor. A quien no tenga ninguna respuesta (registro anterior al cuestionario)
+ * se le llena cada pregunta como antes: talla, género y tipo de sangre con los catálogos de
+ * boxoffice.rules y el resto con su columna fija (nombre, correo, teléfono…), así no hay una
+ * segunda columna con el mismo dato. Si esos datos anteriores no tienen pregunta equivalente en
+ * el cuestionario, se agregan sus columnas al final. Sin respuestas se arma como antes.
  */
 class RaceParticipantsExport implements FromArray, ShouldAutoSize, WithHeadings, WithStyles
 {
     private readonly array $catalog;
+
+    private ?array $legacyExtras = null;
 
     /**
      * @param  list<array{id: int, label: string, column: string|null}>  $questions
@@ -109,6 +114,63 @@ class RaceParticipantsExport implements FromArray, ShouldAutoSize, WithHeadings,
     }
 
     /**
+     * Datos de antes del cuestionario que tienen catálogo: [campo, catálogo, encabezado, palabras
+     * con las que se reconoce la pregunta equivalente].
+     */
+    private const LEGACY_FIELDS = [
+        ['talla', 'sizes', 'Talla', ['talla']],
+        ['genero', 'genders', 'Género', ['genero', 'sexo']],
+        ['tipo_sangre', 'blood', 'Tipo de sangre', ['sangre']],
+    ];
+
+    /**
+     * Campo anterior (de LEGACY_FIELDS) que corresponde a una pregunta, o null.
+     */
+    private function legacyField(string $label): ?array
+    {
+        $text = Str::lower(Str::ascii($label));
+
+        foreach (self::LEGACY_FIELDS as $field) {
+            foreach ($field[3] as $word) {
+                if (str_contains($text, $word)) {
+                    return $field;
+                }
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * Lo que un registro anterior al cuestionario guarda para una pregunta.
+     */
+    private function legacyAnswer(array $question, object $p): mixed
+    {
+        $field = $this->legacyField($question['label']);
+
+        if ($field !== null) {
+            return $this->pick($field[1], $p->{$field[0]} ?? null);
+        }
+
+        return $question['column'] !== null ? ($p->{$question['column']} ?? null) : null;
+    }
+
+    /**
+     * Campos anteriores con dato en algún registro sin respuestas y sin pregunta equivalente.
+     */
+    private function legacyExtraFields(): array
+    {
+        $covered = array_filter(array_map(fn (array $question) => $this->legacyField($question['label'])[0] ?? null, $this->questions));
+        $legacy = $this->registered->filter(fn ($p) => ($this->answers[(int) ($p->pk_evento_boleto_carrera ?? 0)] ?? []) === []);
+
+        return array_values(array_filter(
+            self::LEGACY_FIELDS,
+            fn (array $field) => ! in_array($field[0], $covered, true)
+                && $legacy->contains(fn ($p) => ! in_array($this->pick($field[1], $p->{$field[0]} ?? null), [null, ''], true)),
+        ));
+    }
+
+    /**
      * Fila con una columna por pregunta del cuestionario de registro.
      */
     private function questionnaireRow(?object $p): array
@@ -128,17 +190,19 @@ class RaceParticipantsExport implements FromArray, ShouldAutoSize, WithHeadings,
                 $label = "{$question['label']} ({$n})";
             }
 
-            $value = $answers[$question['id']] ?? null;
-
-            if ($value === null && $p !== null && $answers === [] && $question['column'] !== null) {
-                $value = $p->{$question['column']} ?? null;
-            }
+            $value = $p !== null && $answers === []
+                ? $this->legacyAnswer($question, $p)
+                : ($answers[$question['id']] ?? null);
 
             $row[$label] = $value;
 
             if ($question['column'] === 'fecha_nacimiento') {
                 $row['Edad'] = $value ? rescue(fn () => Carbon::parse($value)->age, null, false) : null;
             }
+        }
+
+        foreach ($this->legacyExtras ??= $this->legacyExtraFields() as $field) {
+            $row[$field[2]] = $p !== null && $answers === [] ? $this->pick($field[1], $p->{$field[0]} ?? null) : null;
         }
 
         return $row;

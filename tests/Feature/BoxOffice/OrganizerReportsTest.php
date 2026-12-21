@@ -81,25 +81,30 @@ class OrganizerReportsTest extends TestCase
         ]);
         DB::table('evento_boleto_carrera')->insert([
             'pk_evento_compra' => $purchase, 'pk_evento_funcion_boleto' => $legacy, 'num_participante' => 8,
-            'nombre' => 'Luis Pérez', 'fecha_nacimiento' => '2000-01-01', 'talla' => 2, 'creacion_fecha' => '2026-11-01 10:00:00',
+            'nombre' => 'Luis Pérez', 'fecha_nacimiento' => '2000-01-01', 'talla' => 2, 'genero' => 1, 'creacion_fecha' => '2026-11-01 10:00:00',
         ]);
 
         $data = app(EventReportQuery::class)->raceParticipants(10, null, null);
         $export = new RaceParticipantsExport(10, $data['registered'], $data['pending'], $data['questions'], $data['answers']);
         $rows = collect($export->array())->keyBy('Folio');
 
+        // La talla anterior va en "Talla de playera"; el género no tiene pregunta y se agrega al final.
         $this->assertSame(
-            ['Folio', 'Categoría', 'No. participante', 'Fecha de registro', 'Nombre completo', 'Talla de playera', 'Fecha de nacimiento', 'Edad', 'Club'],
+            ['Folio', 'Categoría', 'No. participante', 'Fecha de registro', 'Nombre completo', 'Talla de playera', 'Fecha de nacimiento', 'Edad', 'Club', 'Género'],
             $export->headings(),
         );
         $this->assertSame(['Ana López', 'M', '1990-05-04', 'Corredores Tabasco'], [
             $rows[$online]['Nombre completo'], $rows[$online]['Talla de playera'], $rows[$online]['Fecha de nacimiento'], $rows[$online]['Club'],
         ]);
         $this->assertSame(Carbon::parse('1990-05-04')->age, $rows[$online]['Edad']);
-        // Registro anterior al cuestionario: las preguntas con columna fija salen de evento_boleto_carrera.
-        $this->assertSame(['Luis Pérez', null, '2000-01-01', null], [
-            $rows[$legacy]['Nombre completo'], $rows[$legacy]['Talla de playera'], $rows[$legacy]['Fecha de nacimiento'], $rows[$legacy]['Club'],
+        // Registro anterior al cuestionario: cada pregunta sale como antes de evento_boleto_carrera
+        // (la talla y el género con el catálogo), sin una segunda columna con el mismo dato.
+        $this->assertSame(['Luis Pérez', 'Mediana', '2000-01-01', null, 'Masculino'], [
+            $rows[$legacy]['Nombre completo'], $rows[$legacy]['Talla de playera'], $rows[$legacy]['Fecha de nacimiento'],
+            $rows[$legacy]['Club'], $rows[$legacy]['Género'],
         ]);
+        $this->assertNull($rows[$online]['Género']);
+        $this->assertNotContains('Tipo de sangre', $export->headings());
         $this->assertSame('Preferente', $rows[$pending]['Categoría']);
         $this->assertSame('', $rows[$pending]['Nombre completo']);
     }
