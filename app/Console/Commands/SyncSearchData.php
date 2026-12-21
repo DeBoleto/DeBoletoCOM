@@ -30,13 +30,19 @@ class SyncSearchData extends Command
 
         $categories = $this->fetchCategories();
         $locations = EventLocation::many(array_filter($events, fn ($event) => isset($event->pk_evento)));
+        $venueCoordinates = $this->fetchVenueCoordinates($events);
 
         $bar = $this->output->createProgressBar(count($events));
         $bar->start();
 
         $data = [];
         foreach ($events as $event) {
-            $data[] = $this->transformEvent($event, $categories, $locations[(int) ($event->pk_evento ?? 0)] ?? null);
+            $data[] = $this->transformEvent(
+                $event,
+                $categories,
+                $locations[(int) ($event->pk_evento ?? 0)] ?? null,
+                $venueCoordinates[(int) ($event->pk_escenario ?? 0)] ?? null,
+            );
             $bar->advance();
         }
 
@@ -89,7 +95,24 @@ class SyncSearchData extends Command
         }
     }
 
-    private function transformEvent($event, array $categories = [], ?EventLocation $location = null): array
+    /**
+     * Coordenadas de los escenarios: con ellas, la ciudad y el estado del escenario el sitio ordena
+     * el carrusel y "Cerca de ti" (las coordenadas del evento solo pintan el mapa del detalle).
+     *
+     * @return array<int, object>
+     */
+    private function fetchVenueCoordinates(array $events): array
+    {
+        $ids = array_values(array_unique(array_filter(array_map(fn ($event) => (int) ($event->pk_escenario ?? 0), $events))));
+
+        return $ids === [] ? [] : rescue(fn () => DB::table('escenarios')
+            ->whereIn('pk_escenario', $ids)
+            ->get(['pk_escenario', 'latitud', 'longitud'])
+            ->keyBy('pk_escenario')
+            ->all(), [], false);
+    }
+
+    private function transformEvent($event, array $categories = [], ?EventLocation $location = null, ?object $venue = null): array
     {
         $category = $categories[$event->pk_evento ?? $event->id ?? 0] ?? null;
 
@@ -99,11 +122,11 @@ class SyncSearchData extends Command
             'imagen' => $this->resolveImageName($event),
             'fecha' => $this->formatDate($event->inicio_fecha ?? $event->date ?? null),
             'desde' => (float) ($event->desde ?? $event->precio ?? 0),
-            'ciudad' => $location?->locality ?: ($event->ciudad ?? $event->city ?? ''),
+            'ciudad' => $event->ciudad ?? $event->city ?? '',
             'escenario' => $location?->place ?: ($event->escenario ?? $event->venue ?? ''),
-            'estado' => $location?->state ?: ($event->estado ?? ''),
-            'latitud' => $location?->latitude,
-            'longitud' => $location?->longitude,
+            'estado' => $event->estado ?? '',
+            'latitud' => is_numeric($venue->latitud ?? null) && (float) $venue->latitud != 0.0 ? (float) $venue->latitud : null,
+            'longitud' => is_numeric($venue->longitud ?? null) && (float) $venue->longitud != 0.0 ? (float) $venue->longitud : null,
             'venta_web' => true,
             'url' => $event->friendly_url ?? $event->url ?? $event->slug ?? $this->slugify($event->evento ?? ''),
             'categoria' => $category['slug'] ?? null,

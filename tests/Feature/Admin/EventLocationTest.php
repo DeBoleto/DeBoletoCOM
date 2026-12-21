@@ -60,7 +60,7 @@ class EventLocationTest extends TestCase
         $this->asAdmin()->from('/dashboard/eventos/10')->put('/dashboard/eventos/10/ubicacion', [
             'place' => 'Parque  Tomás Garrido',
             'address' => 'Av. Ruiz Cortines s/n',
-            'locality' => 'Villahermosa',
+            'locality' => 'Tamulté de las Sabanas',
             'municipality' => 'Centro',
             'state' => 'Tabasco',
             'latitude' => '17.9951234',
@@ -75,13 +75,15 @@ class EventLocationTest extends TestCase
 
         $event = EventoVista::query()->findOrFail(10);
         $this->assertSame('Parque Tomás Garrido', $event->direccionVisible());
-        $this->assertSame('Av. Ruiz Cortines s/n, Villahermosa, Centro, Tabasco', $event->ubicacion()->fullAddress());
+        $this->assertSame('Av. Ruiz Cortines s/n, Tamulté de las Sabanas, Centro, Tabasco', $event->ubicacion()->fullAddress());
 
         $this->assertSame('Parque Tomás Garrido', $written['detalle_evento:concierto-de-prueba']['lugar']);
         $this->assertSame('Centro', $written['detalle_evento:concierto-de-prueba']['municipio']);
+        $this->assertSame('Tamulté de las Sabanas', $written['detalle_evento:concierto-de-prueba']['ciudad']);
         $this->assertSame('Concierto de prueba', $written['detalle_evento:concierto-de-prueba']['nombre']);
         $this->assertSame(['Mérida', 'Villahermosa'], array_column($written['eventos_activos_app'], 'ciudad'));
         $this->assertSame('Parque Tomás Garrido', $written['eventos_activos_app'][1]['escenario']);
+        $this->assertArrayNotHasKey('latitud', $written['eventos_activos_app'][1]);
     }
 
     public function test_place_and_state_are_required_and_empty_resets_to_the_venue(): void
