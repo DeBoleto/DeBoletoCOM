@@ -54,6 +54,12 @@ class OrganizerReportsTest extends TestCase
             'pk_evento_funcion_boleto_status' => $status, 'cortesia' => $courtesy, 'precio' => $courtesy ? 0 : $price, 'asiento' => 'NA',
         ];
         DB::table('eventos_funciones_boletos')->insert([$ticket(2), $ticket(2), $ticket(2), $ticket(2, 1), $ticket(4), $ticket(8)]);
+        Schema::create('gastos', function (Blueprint $table) {
+            $table->increments('id');
+            $table->integer('id_evento');
+            $table->decimal('monto', 12, 2);
+        });
+        DB::table('gastos')->insert([['id_evento' => 10, 'monto' => 300], ['id_evento' => 10, 'monto' => 100], ['id_evento' => 11, 'monto' => 999]]);
 
         $response = $this->getJson($this->link('resumen', 10));
 
@@ -67,6 +73,8 @@ class OrganizerReportsTest extends TestCase
             ->assertJsonPath('totales.disponibles', 96)
             ->assertJsonPath('totales.venta', 1500)
             ->assertJsonPath('totales.porcentaje', 4)
+            ->assertJsonPath('totales.pagado', 400)
+            ->assertJsonPath('totales.disponible', 1100)
             ->assertJsonPath('funciones.0.fecha', '12 de diciembre de 2026')
             ->assertJsonPath('funciones.0.zonas.0.zona', 'Preferente')
             ->assertJsonPath('funciones.0.zonas.0.precio', 500)

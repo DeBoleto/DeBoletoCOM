@@ -11,6 +11,7 @@ use App\Modules\Events\Models\Views\EventoVista;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 use Maatwebsite\Excel\Facades\Excel;
 use Symfony\Component\HttpFoundation\Response;
 
@@ -48,7 +49,9 @@ class OrganizerReportsController extends Controller
         }
 
         if ($tipo === 'resumen') {
-            return response()->json(OrganizerSalesSummary::from($event, $this->reports->general($event)));
+            $paid = (float) DB::table('gastos')->where('id_evento', $event->pk_evento)->sum('monto');
+
+            return response()->json(OrganizerSalesSummary::from($event, $this->reports->general($event), $paid));
         }
 
         return Pdf::loadView('boxoffice.pdf.reports.general', [
