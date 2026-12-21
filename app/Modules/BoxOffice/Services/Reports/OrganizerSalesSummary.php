@@ -8,7 +8,8 @@ use Illuminate\Support\Carbon;
 
 /**
  * Resumen del reporte general de ventas (EventReportBuilder::general, mismas reglas) en JSON
- * para el tablero de ventas del organizador: totales del evento, de cada función y de cada zona.
+ * para el tablero de ventas del organizador: totales del evento, de cada función y de cada zona,
+ * y lo pagado y disponible como en el inicio de taquilla (DashboardQuery::balances).
  */
 class OrganizerSalesSummary
 {
@@ -16,15 +17,19 @@ class OrganizerSalesSummary
      * @param  list<array<string, mixed>>  $functions  resultado de EventReportBuilder::general
      * @return array<string, mixed>
      */
-    public static function from(EventoVista $event, array $functions): array
+    public static function from(EventoVista $event, array $functions, float $paid = 0.0): array
     {
         $items = array_map(fn (array $item) => self::function($item), $functions);
         $withCapacity = $items !== [] && collect($functions)->every(fn (array $item) => $item['hasCapacity']);
+        $totals = self::totals($items, $withCapacity);
 
         return [
             'evento' => ['id' => $event->pk_evento, 'nombre' => $event->evento],
             'generado' => Carbon::now(config('boxoffice.timezone'))->toIso8601String(),
-            'totales' => self::totals($items, $withCapacity),
+            'totales' => $totals + [
+                'pagado' => Money::round($paid),
+                'disponible' => Money::round($totals['venta'] - $paid),
+            ],
             'funciones' => $items,
         ];
     }
