@@ -6,8 +6,10 @@ use Illuminate\Support\Facades\Redis;
 
 /**
  * Lleva la ubicación editada en el admin a las llaves de Redis del sitio (las escriben
- * deboletoadmin y el organizador): `detalle_evento:{slug}`, `eventos_activos_app` y
- * `eventos_sidebar_app`. Mismos campos que `services/evento_lugar.py`.
+ * deboletoadmin y el organizador): todo `detalle_evento:{slug}` y solo el lugar de
+ * `eventos_activos_app`. Los listados siguen con la ciudad, el estado y las coordenadas del
+ * escenario, con los que se ordenan el carrusel y "Cerca de ti" (`ubicacion_listado` en
+ * `services/evento_lugar.py`).
  */
 class EventLocationRedis
 {
@@ -18,9 +20,7 @@ class EventLocationRedis
                 self::refreshDetail("detalle_evento:{$slug}", $location);
             }
 
-            foreach (['eventos_activos_app', 'eventos_sidebar_app'] as $key) {
-                self::refreshListing($key, $eventId, $location);
-            }
+            self::refreshListing('eventos_activos_app', $eventId, $location);
         });
     }
 
@@ -62,12 +62,11 @@ class EventLocationRedis
                 continue;
             }
 
-            $items[$index] = array_merge($item, [
-                'ciudad' => $location->locality,
-                'estado' => $location->state,
-                'latitud' => $location->latitude,
-                'longitud' => $location->longitude,
-            ], array_key_exists('escenario', $item) ? ['escenario' => $location->place] : []);
+            if (! array_key_exists('escenario', $item)) {
+                continue;
+            }
+
+            $items[$index]['escenario'] = $location->place;
             $changed = true;
         }
 
