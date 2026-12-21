@@ -16,6 +16,13 @@
                 </button>
             </div>
             <label class="text-xs text-bo-slate">
+                Filtrar por
+                <select v-model="dateFilter" class="mt-1 block rounded-lg border-bo-line py-1.5 text-sm focus:border-bo-green focus:ring-bo-green">
+                    <option value="cierre">Fecha de cierre</option>
+                    <option value="apertura">Fecha de apertura</option>
+                </select>
+            </label>
+            <label class="text-xs text-bo-slate">
                 {{ mode === "day" ? "Día" : "Desde" }}
                 <input v-model="from" type="date" :max="filters.hoy" required class="mt-1 block rounded-lg border-bo-line py-1.5 text-sm focus:border-bo-green focus:ring-bo-green" />
             </label>
@@ -37,7 +44,7 @@
                     <option value="pendiente">Pendiente de revisión</option>
                     <option value="visto-bueno">Visto bueno</option>
                     <option value="observacion">Con observación</option>
-                    <option value="abierta">Caja abierta</option>
+                    <option v-if="dateFilter === 'apertura'" value="abierta">Caja abierta</option>
                 </select>
             </label>
             <button type="submit" class="rounded-lg bg-bo-ink px-4 py-2 text-sm font-semibold text-white hover:bg-bo-ink-2">Ver cortes</button>
@@ -51,7 +58,11 @@
             </div>
         </section>
 
-        <EmptyState v-if="cuts.length === 0" title="Sin cortes" text="No hay cajas abiertas en este periodo con esos filtros." />
+        <EmptyState
+            v-if="cuts.length === 0"
+            title="Sin cortes"
+            :text="filters.fecha === 'apertura' ? 'No hay cajas abiertas en este periodo con esos filtros.' : 'No hay cajas cerradas en este periodo con esos filtros.'"
+        />
 
         <div v-else class="overflow-x-auto rounded-xl border border-bo-line bg-bo-card">
             <table class="w-full min-w-[1080px] text-left text-sm">
@@ -107,7 +118,7 @@
 </template>
 
 <script setup>
-import { computed, ref } from "vue";
+import { computed, ref, watch } from "vue";
 import { Link, router } from "@inertiajs/vue3";
 import BackOfficeLayout from "@/layouts/BackOfficeLayout.vue";
 import EmptyState from "@/components/BoxOffice/EmptyState.vue";
@@ -129,6 +140,11 @@ const from = ref(props.filters.desde);
 const to = ref(props.filters.hasta);
 const cashier = ref(props.filters.cajero);
 const status = ref(props.filters.estado);
+const dateFilter = ref(props.filters.fecha);
+
+watch(dateFilter, (value) => {
+    if (value === "cierre" && status.value === "abierta") status.value = null;
+});
 
 const isToday = computed(() => props.filters.desde === props.filters.hoy && props.filters.hasta === props.filters.hoy);
 
@@ -149,6 +165,7 @@ function apply() {
             hasta: mode.value === "range" ? to.value : undefined,
             cajero: cashier.value ?? undefined,
             estado: status.value ?? undefined,
+            fecha: dateFilter.value === "cierre" ? undefined : dateFilter.value,
         },
         { preserveScroll: true },
     );

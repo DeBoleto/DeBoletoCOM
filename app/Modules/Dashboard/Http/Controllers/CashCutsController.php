@@ -27,6 +27,15 @@ class CashCutsController extends Controller
         'observacion' => CajaApertura::REVIEW_OBSERVED,
     ];
 
+    /**
+     * Fecha con la que se filtra el periodo => columna. Por omisión el cierre: una caja abierta
+     * hoy y cerrada mañana cuenta en el día en que se cerró.
+     */
+    private const DATE_COLUMNS = [
+        'cierre' => 'cierre_fecha',
+        'apertura' => 'apertura_fecha',
+    ];
+
     public function __construct(
         private readonly CashRegister $registers,
         private readonly CashCutReview $review,
@@ -42,7 +51,10 @@ class CashCutsController extends Controller
             'hasta' => ['nullable', 'date_format:Y-m-d', 'after_or_equal:desde'],
             'cajero' => ['nullable', 'integer'],
             'estado' => ['nullable', 'in:abierta,'.implode(',', array_keys(self::STATUSES))],
+            'fecha' => ['nullable', 'in:'.implode(',', array_keys(self::DATE_COLUMNS))],
         ]);
+        $dateFilter = $validated['fecha'] ?? 'cierre';
+        $dateColumn = self::DATE_COLUMNS[$dateFilter];
 
         $from = Carbon::createFromFormat('Y-m-d', $validated['desde'] ?? $today, $zone)->startOfDay();
         $to = Carbon::createFromFormat('Y-m-d', $validated['hasta'] ?? $from->toDateString(), $zone)->endOfDay();
@@ -51,8 +63,8 @@ class CashCutsController extends Controller
         $inRange = CajaApertura::query()
             ->activas()
             ->with(['cajero', 'revisor'])
-            ->whereBetween('apertura_fecha', [$from->toDateTimeString(), $to->toDateTimeString()])
-            ->orderByDesc('apertura_fecha')
+            ->whereBetween($dateColumn, [$from->toDateTimeString(), $to->toDateTimeString()])
+            ->orderByDesc($dateColumn)
             ->get();
 
         $status = $validated['estado'] ?? null;
@@ -88,6 +100,7 @@ class CashCutsController extends Controller
                 'hasta' => $to->toDateString(),
                 'cajero' => isset($validated['cajero']) ? (int) $validated['cajero'] : null,
                 'estado' => $status,
+                'fecha' => $dateFilter,
                 'hoy' => $today,
             ],
         ]);

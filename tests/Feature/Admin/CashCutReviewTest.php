@@ -223,7 +223,7 @@ class CashCutReviewTest extends TestCase
         $approved = $this->register($cashier, ['apertura_fecha' => '2026-12-03 15:00:00', 'revision_estatus' => 1, 'revision_pk_usuario' => $admin->pk_usuario]);
         $this->register($cashier, ['apertura_fecha' => '2026-12-02 09:00:00']);
 
-        $this->asAdmin($admin)->get('/dashboard/cortes-caja?desde=2026-12-03')
+        $this->asAdmin($admin)->get('/dashboard/cortes-caja?desde=2026-12-03&fecha=apertura')
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page
                 ->component('Admin/CashCuts/Index')
@@ -233,7 +233,7 @@ class CashCutReviewTest extends TestCase
                 ->where('summary.difference', -10)
                 ->where('cashiers.0.id', $cashier->pk_usuario));
 
-        $this->asAdmin($admin)->get('/dashboard/cortes-caja?desde=2026-12-03&estado=pendiente')
+        $this->asAdmin($admin)->get('/dashboard/cortes-caja?desde=2026-12-03&fecha=apertura&estado=pendiente')
             ->assertInertia(fn (Assert $page) => $page->has('cuts', 1)->where('cuts.0.id', $pending));
 
         $this->asAdmin($admin)->post("/dashboard/cortes-caja/{$pending}/observacion", ['observacion' => ''])
@@ -254,6 +254,33 @@ class CashCutReviewTest extends TestCase
         $this->asAdmin($admin)->get("/dashboard/cortes-caja/{$approved}")
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page->component('Admin/CashCuts/Show')->where('cut.review.label', 'Visto bueno')->where('cut.canReview', true));
+    }
+
+    public function test_the_period_filters_by_closing_date_unless_the_opening_date_is_chosen(): void
+    {
+        $admin = $this->createCustomer(['pk_usuario_tipo' => 1, 'correo' => 'admin@deboleto.mx']);
+        $cashier = $this->createCustomer(['pk_usuario_tipo' => 2, 'correo' => 'cajero@deboleto.mx']);
+        $overnight = $this->register($cashier, ['apertura_fecha' => '2026-12-02 22:00:00', 'cierre_fecha' => '2026-12-03 01:30:00']);
+        $sameDay = $this->register($cashier, ['apertura_fecha' => '2026-12-03 09:00:00', 'cierre_fecha' => '2026-12-03 18:00:00']);
+        $closedNextDay = $this->register($cashier, ['apertura_fecha' => '2026-12-03 20:00:00', 'cierre_fecha' => '2026-12-04 00:30:00']);
+        $open = $this->register($cashier, ['apertura_fecha' => '2026-12-03 19:00:00', 'cierre_fecha' => null, 'estatus' => CajaApertura::STATUS_OPEN]);
+
+        $this->asAdmin($admin)->get('/dashboard/cortes-caja?desde=2026-12-03')
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('filters.fecha', 'cierre')
+                ->where('cuts', fn ($cuts) => collect($cuts)->pluck('id')->sort()->values()->all() === [$overnight, $sameDay])
+                ->where('summary.open', 0));
+
+        $this->asAdmin($admin)->get('/dashboard/cortes-caja?desde=2026-12-03&fecha=apertura')
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('filters.fecha', 'apertura')
+                ->where('cuts', fn ($cuts) => collect($cuts)->pluck('id')->sort()->values()->all() === [$sameDay, $closedNextDay, $open])
+                ->where('summary.open', 1));
+
+        $this->asAdmin($admin)->get('/dashboard/cortes-caja?desde=2026-12-02&hasta=2026-12-04')
+            ->assertInertia(fn (Assert $page) => $page->where('cuts.0.id', $closedNextDay)->has('cuts', 3));
+
+        $this->asAdmin($admin)->get('/dashboard/cortes-caja?desde=2026-12-03&fecha=creacion')->assertSessionHasErrors('fecha');
     }
 
     public function test_open_registers_and_own_cuts_cannot_be_reviewed(): void
