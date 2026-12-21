@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Modules\BoxOffice\Exports\RaceParticipantsExport;
 use App\Modules\BoxOffice\Queries\EventReportQuery;
 use App\Modules\BoxOffice\Services\Reports\EventReportBuilder;
+use App\Modules\BoxOffice\Services\Reports\OrganizerSalesSummary;
 use App\Modules\Events\Models\Views\EventoVista;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\Request;
@@ -15,14 +16,15 @@ use Symfony\Component\HttpFoundation\Response;
 
 /**
  * Reportes de un evento que descarga el organizador desde su panel (proyecto
- * organizador) con una liga firmada: el reporte general de ventas (PDF) y,
- * en carreras, los participantes (Excel). Son los mismos de taquilla. La
- * firma usa ORGANIZER_REPORTS_SECRET, compartido con el organizador, y la
- * liga vence a los pocos minutos.
+ * organizador) con una liga firmada: el reporte general de ventas (PDF), su
+ * resumen en JSON para el tablero de ventas (resumen) y, en carreras, los
+ * participantes (Excel). Son los mismos de taquilla. La firma usa
+ * ORGANIZER_REPORTS_SECRET, compartido con el organizador, y la liga vence a
+ * los pocos minutos.
  */
 class OrganizerReportsController extends Controller
 {
-    public const TYPES = ['general', 'participantes'];
+    public const TYPES = ['general', 'participantes', 'resumen'];
 
     /** Una liga no puede valer más de esto, aunque la firme el organizador. */
     private const MAX_MINUTES = 15;
@@ -43,6 +45,10 @@ class OrganizerReportsController extends Controller
                 new RaceParticipantsExport($event->pk_evento, $data['registered'], $data['pending']),
                 "participantes-{$event->pk_evento}.xlsx",
             );
+        }
+
+        if ($tipo === 'resumen') {
+            return response()->json(OrganizerSalesSummary::from($event, $this->reports->general($event)));
         }
 
         return Pdf::loadView('boxoffice.pdf.reports.general', [
