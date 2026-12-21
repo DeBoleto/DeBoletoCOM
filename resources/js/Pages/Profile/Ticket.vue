@@ -41,7 +41,10 @@
                             </div>
                             <div class="pass-when-wide">
                                 <dt>Lugar</dt>
-                                <dd>{{ event.place || [event.venue, event.city].filter(Boolean).join(", ") || "—" }}</dd>
+                                <dd>
+                                    {{ event.address || event.place || [event.venue, event.city].filter(Boolean).join(", ") || "—" }}
+                                    <small v-if="event.fullAddress" class="pass-address">{{ event.fullAddress }}</small>
+                                </dd>
                             </div>
                         </dl>
 
@@ -282,6 +285,12 @@ onUnmounted(() => {
 </script>
 
 <style scoped>
+.pass-address {
+    display: block;
+    font-weight: 400;
+    opacity: 0.75;
+}
+
 .page-layout {
     display: flex;
     flex-direction: column;

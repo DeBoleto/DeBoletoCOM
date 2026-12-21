@@ -52,6 +52,9 @@ Route::middleware(['web', ShareBoxOfficeData::class.':admin'])
                     Route::patch('{evento}/banderas', 'updateFlag')->whereNumber('evento')->name('flags');
                     Route::put('{evento}/localidades/{localidad}', 'updateLocality')->whereNumber(['evento', 'localidad'])->name('localities.update');
                     Route::put('{evento}/fila-virtual', 'updateQueue')->whereNumber('evento')->name('queue');
+                    Route::put('{evento}/ubicacion', 'updateLocation')->whereNumber('evento')->name('location');
+                    Route::get('ubicacion/buscar', 'searchLocation')->name('location.search');
+                    Route::get('ubicacion/reverso', 'reverseLocation')->name('location.reverse');
                     Route::get('{evento}/compradores', 'buyers')->whereNumber('evento')->name('buyers');
                 });
 

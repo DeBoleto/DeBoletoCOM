@@ -390,6 +390,8 @@ Route::get('/evento/{slug}', function ($slug) use ($getData, $imageUrl) {
         'ventaWeb' => $event['ventaWeb'],
         'venue' => $venue,
         'venueName' => $event['lugar'] ?? '',
+        'address' => trim((string) ($event['direccion'] ?? '')),
+        'municipality' => trim((string) ($event['municipio'] ?? '')),
         'latitude' => $event['latitud'] ?? null,
         'longitude' => $event['longitud'] ?? null,
         'promotions' => array_values(array_unique(array_filter(array_map(

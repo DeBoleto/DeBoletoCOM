@@ -3,6 +3,7 @@
 namespace App\Modules\Events\Models\Views;
 
 use App\Modules\Events\Models\EventosCategorias;
+use App\Modules\Events\Support\EventLocation;
 use App\Modules\Shared\Models\ReadOnlyViewModel;
 
 /**
@@ -37,6 +38,8 @@ class EventoVista extends ReadOnlyViewModel
 
     private ?bool $isRace = null;
 
+    private ?array $locationRow = null;
+
     protected $primaryKey = 'pk_evento';
 
     protected $hidden = ['escenario_xml'];
@@ -67,19 +70,24 @@ class EventoVista extends ReadOnlyViewModel
         return $this->isRace ??= EventosCategorias::isRace($this->pk_evento_categoria);
     }
 
+    public function ubicacion(): EventLocation
+    {
+        $this->locationRow ??= EventLocation::rowFor($this);
+
+        return EventLocation::for($this, $this->locationRow);
+    }
+
     public function direccionVisible(): string
     {
-        return (string) ($this->direccion_evento ?: $this->escenario);
+        return $this->ubicacion()->place;
     }
 
     /**
-     * Dirección capturada en el evento (`eventos.direccion`); cuando existe,
-     * los boletos la muestran como lugar en vez del recinto.
+     * Lugar propio del evento (ubicación del mapa o `eventos.direccion`); cuando existe,
+     * los boletos lo muestran en vez del recinto.
      */
     public function direccionEvento(): ?string
     {
-        $address = trim((string) $this->direccion_evento);
-
-        return $address === '' ? null : $address;
+        return $this->ubicacion()->ownPlace;
     }
 }

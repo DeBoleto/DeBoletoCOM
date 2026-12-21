@@ -90,4 +90,11 @@ return [
         'secret' => env('MAP_PREVIEW_SECRET'),
     ],
 
+    // Editor de ubicación del evento: Photon para buscar y Nominatim para la dirección de un punto.
+    'geocoder' => [
+        'search_url' => env('GEOCODER_SEARCH_URL') ?: 'https://photon.komoot.io/api/',
+        'reverse_url' => env('GEOCODER_REVERSE_URL') ?: 'https://nominatim.openstreetmap.org/reverse',
+        'user_agent' => env('GEOCODER_USER_AGENT') ?: 'event-location-picker/1.0',
+    ],
+
 ];

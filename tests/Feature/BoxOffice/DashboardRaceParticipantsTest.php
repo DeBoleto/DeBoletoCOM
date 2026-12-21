@@ -21,7 +21,9 @@ class DashboardRaceParticipantsTest extends TestCase
         $this->withoutVite();
         $this->createLegacyCheckoutTables();
 
-        Schema::table('eventos', fn (Blueprint $table) => $table->string('direccion')->nullable());
+        if (! Schema::hasColumn('eventos', 'direccion')) {
+            Schema::table('eventos', fn (Blueprint $table) => $table->string('direccion')->nullable());
+        }
         Schema::table('eventos', fn (Blueprint $table) => $table->date('fin_fecha')->nullable());
         Schema::create('escenarios', function (Blueprint $table) {
             $table->integer('pk_escenario')->primary();
