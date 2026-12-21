@@ -41,6 +41,15 @@ class EventDetailMapTest extends TestCase
         }
     }
 
+    public function test_promotions_are_not_listed_twice(): void
+    {
+        $this->detail(['promocion_text' => '25%', 'promociones' => ['General: 25%']]);
+
+        $this->get('/evento/feria-merida')->assertOk()->assertInertia(fn (Assert $page) => $page
+            ->where('event.promotions', ['General: 25%'])
+        );
+    }
+
     private function detail(array $coordinates): void
     {
         $values = [

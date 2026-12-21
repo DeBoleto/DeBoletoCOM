@@ -124,6 +124,32 @@ class EventPromotions
         return trim((string) preg_replace('/\b'.($code + 1).'\s*x\s*'.$code.'\b/i', '4x2', $text));
     }
 
+    /**
+     * Promociones del detalle del evento: la lista por zona de Redis (`promociones`, "General: 25%",
+     * "VIP: 2x1") y el resumen (`promocion_text`) solo si no repite una de la lista; el resumen es
+     * la promoción del evento o la de su primera zona, así que casi siempre ya está, y solo agrega
+     * algo cuando es el paquete ("2 por $1,000").
+     *
+     * @param  array<int, mixed>  $items
+     * @return list<string>
+     */
+    public static function detailList(string $summary, array $items): array
+    {
+        $items = array_values(array_unique(array_filter(array_map(
+            fn ($text) => self::normalizeText((string) $text),
+            $items,
+        ))));
+        $summary = self::normalizeText($summary);
+        $key = fn (string $text) => mb_strtolower(trim((string) preg_replace('/^[^:]*:\s*/u', '', $text)));
+        $listed = array_map($key, $items);
+
+        if ($summary === '' || in_array($key($summary), $listed, true)) {
+            return $items;
+        }
+
+        return [$summary, ...$items];
+    }
+
     public static function nxmLabel(int $count): ?string
     {
         if ($count <= 0) {
