@@ -400,10 +400,7 @@ Route::get('/evento/{slug}', function ($slug) use ($getData, $imageUrl) {
         'municipality' => trim((string) ($event['municipio'] ?? '')),
         'latitude' => $eventCoordinates[0] ?? null,
         'longitude' => $eventCoordinates[1] ?? null,
-        'promotions' => array_values(array_unique(array_filter(array_map(
-            fn ($text) => EventPromotions::normalizeText((string) $text),
-            [$event['promocion_text'] ?? '', ...(array) ($event['promociones'] ?? [])],
-        )))),
+        'promotions' => EventPromotions::detailList((string) ($event['promocion_text'] ?? ''), (array) ($event['promociones'] ?? [])),
         'functions' => array_map(fn ($f) => [
             'id' => $f['id'],
             'date' => $f['fecha'],
