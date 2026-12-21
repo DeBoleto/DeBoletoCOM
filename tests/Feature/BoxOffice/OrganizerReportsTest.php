@@ -45,6 +45,34 @@ class OrganizerReportsTest extends TestCase
         $this->assertStringContainsString('participantes-10.xlsx', (string) $response->headers->get('Content-Disposition'));
     }
 
+    public function test_the_sales_summary_follows_the_general_report(): void
+    {
+        DB::table('eventos_localidades')->where('pk_evento_localidad', 30)->update(['capacidad' => 100]);
+        $purchase = DB::table('eventos_compras')->insertGetId(['pk_evento' => 10, 'pk_evento_funcion' => 20, 'pk_evento_compra_tipo' => 3, 'estatus' => 1]);
+        $ticket = fn (int $status, int $courtesy = 0, float $price = 500) => [
+            'pk_evento' => 10, 'pk_evento_funcion' => 20, 'pk_evento_localidad' => 30, 'pk_evento_compra' => $purchase,
+            'pk_evento_funcion_boleto_status' => $status, 'cortesia' => $courtesy, 'precio' => $courtesy ? 0 : $price, 'asiento' => 'NA',
+        ];
+        DB::table('eventos_funciones_boletos')->insert([$ticket(2), $ticket(2), $ticket(2), $ticket(2, 1), $ticket(4), $ticket(8)]);
+
+        $response = $this->getJson($this->link('resumen', 10));
+
+        $response->assertOk()
+            ->assertJsonPath('evento.id', 10)
+            ->assertJsonPath('totales.funciones', 1)
+            ->assertJsonPath('totales.aforo', 100)
+            ->assertJsonPath('totales.vendidos', 3)
+            ->assertJsonPath('totales.cortesias', 1)
+            ->assertJsonPath('totales.usados', 4)
+            ->assertJsonPath('totales.disponibles', 96)
+            ->assertJsonPath('totales.venta', 1500)
+            ->assertJsonPath('totales.porcentaje', 4)
+            ->assertJsonPath('funciones.0.fecha', '12 de diciembre de 2026')
+            ->assertJsonPath('funciones.0.zonas.0.zona', 'Preferente')
+            ->assertJsonPath('funciones.0.zonas.0.precio', 500)
+            ->assertJsonPath('funciones.0.zonas.0.vendidos', 3);
+    }
+
     public function test_links_without_a_valid_signature_are_refused(): void
     {
         $expires = now()->addMinutes(5)->timestamp;
@@ -57,6 +85,7 @@ class OrganizerReportsTest extends TestCase
         // Vencida o con un vencimiento demasiado largo.
         $this->get($this->link('general', 10, now()->subMinute()->timestamp))->assertForbidden();
         $this->get($this->link('general', 10, now()->addHours(2)->timestamp))->assertForbidden();
+        $this->get("/reportes-organizador/resumen/10?expires={$expires}&signature={$signature}")->assertForbidden();
         $this->get('/reportes-organizador/detallado/10?expires='.$expires.'&signature='.$signature)->assertNotFound();
 
         config(['services.organizer.reports_secret' => '']);
