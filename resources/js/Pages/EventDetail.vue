@@ -591,7 +591,7 @@
                                 </p>
                             </div>
 
-                            <div class="sidebar-block location-block">
+                            <div v-if="hasMap || event.venueName || fullAddress" class="sidebar-block location-block">
                                 <h2 class="block-title">
                                     <svg
                                         width="18"
@@ -610,6 +610,7 @@
                                     Ubicaci&oacute;n
                                 </h2>
                                 <EventMap
+                                    v-if="hasMap"
                                     :latitude="event.latitude"
                                     :longitude="event.longitude"
                                     :venue-name="event.venueName"
@@ -766,6 +767,8 @@ const titlePlace = computed(() => {
     const parts = [props.event.venue, props.event.venueName, props.event.city].map((part) => (part ?? "").trim()).filter(Boolean);
     return parts.filter((part, index) => parts.findIndex((other) => other.toLocaleLowerCase("es") === part.toLocaleLowerCase("es")) === index).join(", ");
 });
+
+const hasMap = computed(() => Number.isFinite(props.event.latitude) && Number.isFinite(props.event.longitude));
 
 const fullAddress = computed(() => {
     const parts = [props.event.address, props.event.city, props.event.municipality, props.event.state].map((part) => (part ?? "").trim()).filter(Boolean);
