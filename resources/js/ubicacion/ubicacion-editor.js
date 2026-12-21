@@ -144,6 +144,7 @@
             var llenos = [];
             if (escribirLugar(texto(ubicacion.lugar))) llenos.push("lugar");
             CAMPOS.forEach(function (nombre) {
+                if (!campos[nombre]) return;
                 var valor = texto(ubicacion[nombre]);
                 escribir(nombre, valor);
                 if (valor) llenos.push(nombre === "direccion" ? "dirección" : nombre);
