@@ -195,6 +195,22 @@ class DigitalTickets
     }
 
     /**
+     * Boletos vigentes de la compra (sin los transferidos) que tienen registro de corredor.
+     *
+     * @return Collection<int, array{ticket: EventosFuncionesBoletos, runner: EventoBoletoCarrera}>
+     */
+    public function runnersOf(EventosCompras $purchase): Collection
+    {
+        $tickets = $this->tickets($purchase)->reject(fn (EventosFuncionesBoletos $ticket) => $ticket->isTransferred())->values();
+        $runners = $this->runners($purchase, $tickets);
+
+        return $tickets
+            ->filter(fn (EventosFuncionesBoletos $ticket) => $runners->has((int) $ticket->pk_evento_funcion_boleto))
+            ->map(fn (EventosFuncionesBoletos $ticket) => ['ticket' => $ticket, 'runner' => $runners->get((int) $ticket->pk_evento_funcion_boleto)])
+            ->values();
+    }
+
+    /**
      * @return list<int>
      */
     public function scanned(EventosCompras $purchase): array

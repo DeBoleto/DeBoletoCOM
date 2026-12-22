@@ -83,35 +83,12 @@ class RaceRegistration
             $number = $index + 1;
             $localityId = (int) ($participant['localidad'] ?? 0);
             $given = (array) ($participant['respuestas'] ?? []);
-            $answers = [];
 
             if (! in_array($localityId, $localityIds, true)) {
                 $errors["participantes.{$index}.localidad"] = "Elige la categoría del participante {$number}.";
             }
 
-            foreach ($questions as $question) {
-                $key = "participantes.{$index}.respuestas.{$question->pk_evento_cuestionario_pregunta}";
-                $raw = $given[$question->pk_evento_cuestionario_pregunta] ?? null;
-                $value = is_scalar($raw) ? trim((string) $raw) : '';
-
-                if ($value === '') {
-                    if ($question->obligatoria) {
-                        $errors[$key] = "Responde «{$question->pregunta->pregunta}» del participante {$number}.";
-                    }
-
-                    continue;
-                }
-
-                [$answer, $error] = $this->answer($question, $value);
-
-                if ($error !== null) {
-                    $errors[$key] = "{$error} (participante {$number}).";
-
-                    continue;
-                }
-
-                $answers[] = $answer;
-            }
+            $answers = $this->answersOf($questions, $given, "participantes.{$index}", $number, $errors);
 
             $normalized[] = ['locality_id' => $localityId, 'answers' => $answers];
         }
@@ -190,6 +167,116 @@ class RaceRegistration
                 ], $participant['answers']));
             }
         }
+    }
+
+    /**
+     * Valida las respuestas nuevas de corredores ya registrados (perfil del cliente).
+     *
+     * @param  array<int, array>  $byRunner  [pk_evento_boleto_carrera => [pk_evento_cuestionario_pregunta => respuesta]]
+     * @return array<int, list<array{question_id: int, option_id: int|null, value: string}>>
+     *
+     * @throws ValidationException
+     */
+    public function validateAnswers(int $eventId, array $byRunner): array
+    {
+        $questions = $this->questions($eventId);
+        $errors = [];
+        $normalized = [];
+        $number = 0;
+
+        foreach ($byRunner as $runnerId => $given) {
+            $normalized[$runnerId] = $this->answersOf($questions, (array) $given, "participantes.{$runnerId}", ++$number, $errors);
+        }
+
+        if ($errors !== []) {
+            throw ValidationException::withMessages($errors);
+        }
+
+        return $normalized;
+    }
+
+    /**
+     * Reemplaza las respuestas del cuestionario vigente de un corredor y sus columnas fijas.
+     * Las respuestas a preguntas que ya se quitaron del cuestionario se conservan.
+     *
+     * @param  list<array{question_id: int, option_id: int|null, value: string}>  $answers
+     */
+    public function update(EventoBoletoCarrera $runner, int $eventId, array $answers): void
+    {
+        $now = Carbon::now(LegacyModel::legacyTimezone())->toDateTimeString();
+        $questions = $this->questions($eventId);
+        $given = collect($answers)->keyBy('question_id');
+        $row = ['modificacion_fecha' => $now];
+
+        foreach ($questions as $question) {
+            [$column, $length] = self::COLUMNS[$this->normalize($question->pregunta->pregunta)] ?? [null, null];
+
+            if ($column === null) {
+                continue;
+            }
+
+            $value = $given->get($question->pk_evento_cuestionario_pregunta)['value'] ?? null;
+            $row[$column] = match (true) {
+                $value === null => $length === null ? null : '',
+                $length === null => $value,
+                default => mb_substr($this->latin1($value), 0, $length),
+            };
+        }
+
+        EventoBoletoCarrera::query()->whereKey($runner->pk_evento_boleto_carrera)->update($row);
+        EventoBoletoCarreraRespuestas::query()
+            ->where('pk_evento_boleto_carrera', $runner->pk_evento_boleto_carrera)
+            ->whereIn('pk_evento_cuestionario_pregunta', $questions->pluck('pk_evento_cuestionario_pregunta'))
+            ->delete();
+
+        if ($answers !== []) {
+            EventoBoletoCarreraRespuestas::query()->insert(array_map(fn (array $answer) => [
+                'pk_evento_boleto_carrera' => $runner->pk_evento_boleto_carrera,
+                'pk_evento_cuestionario_pregunta' => $answer['question_id'],
+                'pk_cuestionario_pregunta_opcion' => $answer['option_id'],
+                'respuesta' => $answer['value'],
+                'creacion_fecha' => $now,
+                'modificacion_fecha' => $now,
+            ], $answers));
+        }
+    }
+
+    /**
+     * Respuestas válidas de un participante; los errores se agregan a $errors con la llave
+     * "{$prefix}.respuestas.{pregunta}".
+     *
+     * @param  Collection<int, EventosCuestionariosPreguntas>  $questions
+     * @return list<array{question_id: int, option_id: int|null, value: string}>
+     */
+    private function answersOf(Collection $questions, array $given, string $prefix, int $number, array &$errors): array
+    {
+        $answers = [];
+
+        foreach ($questions as $question) {
+            $key = "{$prefix}.respuestas.{$question->pk_evento_cuestionario_pregunta}";
+            $raw = $given[$question->pk_evento_cuestionario_pregunta] ?? null;
+            $value = is_scalar($raw) ? trim((string) $raw) : '';
+
+            if ($value === '') {
+                if ($question->obligatoria) {
+                    $errors[$key] = "Responde «{$question->pregunta->pregunta}» del participante {$number}.";
+                }
+
+                continue;
+            }
+
+            [$answer, $error] = $this->answer($question, $value);
+
+            if ($error !== null) {
+                $errors[$key] = "{$error} (participante {$number}).";
+
+                continue;
+            }
+
+            $answers[] = $answer;
+        }
+
+        return $answers;
     }
 
     /**
