@@ -95,11 +95,20 @@ class RaceSaleTest extends TestCase
         );
     }
 
-    public function test_without_ranges_runners_get_no_number(): void
+    public function test_without_ranges_runners_are_numbered_from_one(): void
     {
+        DB::table('eventos_compras')->insert(['pk_evento_compra' => 900, 'pk_evento' => 10]);
+        DB::table('evento_boleto_carrera')->insert(
+            ['pk_evento_compra' => 900, 'pk_evento_funcion_boleto' => 9000, 'nombre' => 'Antes', 'num_participante' => 2],
+        );
+
         $this->sell();
 
-        $this->assertSame([null, null], DB::table('evento_boleto_carrera')->pluck('num_participante')->all());
+        $this->assertSame(
+            [1, 3],
+            DB::table('evento_boleto_carrera')->where('pk_evento_compra', '!=', 900)->orderBy('pk_evento_boleto_carrera')
+                ->pluck('num_participante')->map(fn ($n) => (int) $n)->all(),
+        );
     }
 
     public function test_runners_take_the_next_free_numbers_filling_the_ranges_in_order(): void
