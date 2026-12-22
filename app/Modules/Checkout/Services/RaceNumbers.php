@@ -10,15 +10,16 @@ use Illuminate\Support\Facades\DB;
  * Números de corredor (evento_boleto_carrera.num_participante) según los
  * rangos de la carrera en eventos_carrera_numeracion: cada corredor nuevo
  * recibe el menor número libre, llenando los rangos en orden (1..250 y, al
- * acabarse, 500..750). Sin rangos no se asigna número. deboletoadmin revisa y
+ * acabarse, 500..750). Sin rangos se numera desde el 1. deboletoadmin revisa y
  * reenumera en orden de registro (apps/catalogos/functions/numeracion.py).
  */
 class RaceNumbers
 {
     /**
      * Siguientes $count números libres del evento, o null para los que ya no
-     * caben en los rangos. Se llama dentro de la transacción que guarda a los
-     * corredores: bloquea el evento para que dos compras no tomen el mismo número.
+     * caben en los rangos. Sin rangos, el menor número libre desde el 1. Se
+     * llama dentro de la transacción que guarda a los corredores: bloquea el
+     * evento para que dos compras no tomen el mismo número.
      *
      * @return list<int|null>
      */
@@ -35,7 +36,7 @@ class RaceNumbers
             ->get(['numero_inicial', 'numero_final']);
 
         if ($ranges->isEmpty()) {
-            return array_fill(0, $count, null);
+            $ranges = collect([(object) ['numero_inicial' => 1, 'numero_final' => null]]);
         }
 
         Eventos::query()->whereKey($eventId)->lockForUpdate()->first();
