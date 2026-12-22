@@ -13,10 +13,12 @@ use App\Modules\Payments\Exceptions\PaymentException;
 use App\Modules\Users\Http\Requests\UpdateAccountRequest;
 use App\Modules\Users\Models\Usuarios;
 use App\Modules\Users\Services\DigitalTickets;
+use App\Modules\Users\Services\ParticipantEditor;
 use App\Modules\Users\Services\Wallet\AppleWalletPass;
 use App\Modules\Users\Services\Wallet\GoogleWalletPass;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Log;
@@ -36,13 +38,41 @@ class ProfileController extends Controller
         private readonly AppleWalletPass $apple,
         private readonly GoogleWalletPass $google,
         private readonly TicketTransfers $transfers,
+        private readonly ParticipantEditor $participants,
     ) {}
 
     public function purchases(): Response
     {
+        $purchases = $this->tickets->purchases($this->customer());
+        $links = $this->participants->links($purchases);
+
         return Inertia::render('Profile/Purchases', [
-            'purchases' => $this->tickets->purchases($this->customer()),
+            'purchases' => array_map(fn (array $purchase) => $purchase + ['participants' => $links[$purchase['folio']] ?? null], $purchases),
         ]);
+    }
+
+    public function participants(string $codigo): Response|RedirectResponse
+    {
+        $purchase = $this->ownPurchase($codigo);
+
+        if (($reason = $this->participants->unavailable($purchase)) !== null) {
+            return redirect()->route('profile.purchases')->with('error', $reason);
+        }
+
+        return Inertia::render('Profile/Participants', $this->participants->form($purchase));
+    }
+
+    public function updateParticipants(Request $request, string $codigo): RedirectResponse
+    {
+        $purchase = $this->ownPurchase($codigo);
+
+        if (($reason = $this->participants->unavailable($purchase)) !== null) {
+            return redirect()->route('profile.purchases')->with('error', $reason);
+        }
+
+        $this->participants->save($purchase, (array) $request->input('participantes', []));
+
+        return redirect()->route('profile.participants', $codigo)->with('success', 'Se guardaron los datos de los participantes.');
     }
 
     /**
@@ -203,6 +233,14 @@ class ProfileController extends Controller
         $customer = Auth::guard('customer')->user();
 
         return $customer instanceof Usuarios && $purchase->pk_usuario === $customer->pk_usuario;
+    }
+
+    private function ownPurchase(string $codigo): EventosCompras
+    {
+        $purchase = $this->tickets->ownedBy($this->customer(), $codigo);
+        abort_if($purchase === null, 404);
+
+        return $purchase;
     }
 
     private function customer(): Usuarios

@@ -67,6 +67,12 @@
                         </a>
                         <span v-else class="card-action is-disabled">{{ purchase.action.label }}</span>
                     </footer>
+
+                    <Link v-if="purchase.participants" :href="purchase.participants.url" class="card-edit">
+                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" /><circle cx="9" cy="7" r="4" /><path d="m17 11 2 2 4-4" /></svg>
+                        <span class="card-edit-label">Editar participantes</span>
+                        <span class="card-edit-until">Hasta el {{ purchase.participants.until }}</span>
+                    </Link>
                 </article>
 
                 <!-- Móvil: boleto con talón como en deboleto -->
@@ -126,6 +132,10 @@
                             {{ actionLabel(purchase, true) }}
                         </a>
                         <span v-else class="ticket-btn ticket-btn--disabled">{{ purchase.action.label }}</span>
+                        <Link v-if="purchase.participants" :href="purchase.participants.url" class="ticket-btn ticket-btn--edit">
+                            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" /><circle cx="9" cy="7" r="4" /><path d="m17 11 2 2 4-4" /></svg>
+                            <span>Editar participantes <small>hasta el {{ purchase.participants.until }}</small></span>
+                        </Link>
                     </div>
 
                     <dl v-show="opened.has(purchase.code)" :id="`details-${purchase.code}`" class="ticket-drawer">
@@ -674,6 +684,61 @@ function longDate(iso) {
     cursor: default;
 }
 
+.card-edit {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-top: 14px;
+    padding: 10px 12px;
+    border: 1px solid rgba(78, 203, 160, 0.4);
+    border-radius: 8px;
+    background: rgba(78, 203, 160, 0.08);
+    color: var(--green);
+    font-size: 12px;
+    font-weight: 800;
+    transition:
+        background 0.2s ease,
+        border-color 0.2s ease;
+}
+
+.card-edit:hover {
+    border-color: var(--green);
+    background: rgba(78, 203, 160, 0.16);
+}
+
+.card-edit svg {
+    flex-shrink: 0;
+}
+
+.card-edit-label {
+    letter-spacing: 0.02em;
+    text-transform: uppercase;
+}
+
+.card-edit-until {
+    margin-left: auto;
+    color: var(--ink-3);
+    font-size: 11px;
+    font-weight: 600;
+    white-space: nowrap;
+}
+
+.ticket-btn--edit {
+    grid-column: 1 / -1;
+    border: 1px solid rgba(78, 203, 160, 0.45);
+    background: rgba(78, 203, 160, 0.08);
+    color: var(--green);
+}
+
+.ticket-btn--edit small {
+    display: block;
+    color: var(--ink-3);
+    font-size: 10.5px;
+    font-weight: 600;
+    letter-spacing: 0;
+    text-transform: none;
+}
+
 .ticket-chevron {
     flex-shrink: 0;
     transition: transform 0.2s ease;
@@ -711,6 +776,7 @@ function longDate(iso) {
 
 .filter:focus-visible,
 .card-action:focus-visible,
+.card-edit:focus-visible,
 .ticket-btn:focus-visible,
 .empty-cta:focus-visible {
     outline: 2px solid var(--color-brand);

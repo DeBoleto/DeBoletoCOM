@@ -21,6 +21,8 @@ Route::middleware(['web', EnsureCustomer::class])->prefix('perfil')->name('profi
     Route::get('/', fn () => redirect()->route('profile.purchases'))->name('index');
     Route::get('mis-compras', 'purchases')->name('purchases');
     Route::get('compras/{codigo}/boletos.pdf', 'pdf')->name('purchase.pdf');
+    Route::get('compras/{codigo}/participantes', 'participants')->name('participants');
+    Route::put('compras/{codigo}/participantes', 'updateParticipants')->middleware('throttle:10,1')->name('participants.update');
     Route::get('mis-datos', 'account')->name('account');
     Route::put('mis-datos', 'updateAccount')->middleware('throttle:10,1')->name('account.update');
     Route::get('metodos-pago', 'cards')->name('cards');
