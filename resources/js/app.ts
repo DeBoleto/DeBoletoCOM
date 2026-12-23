@@ -7,9 +7,11 @@ import { createPinia } from "pinia";
 import { ZiggyVue } from "../../vendor/tightenco/ziggy";
 import { digits } from "./directives/digits.js";
 import { flushMetaPixel } from "./support/metaPixel.js";
+import { watchDocumentLinks } from "./support/freshDocuments.js";
 import type { DefineComponent } from "vue";
 
 router.on("navigate", (event) => flushMetaPixel(event.detail.page.props.metaPixel as unknown[]));
+watchDocumentLinks();
 
 const appName = (import.meta.env.VITE_APP_NAME as string) || "DeBoletoMX";
 
