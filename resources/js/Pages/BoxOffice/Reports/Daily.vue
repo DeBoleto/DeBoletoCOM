@@ -22,6 +22,7 @@
 <script setup>
 import { ref } from "vue";
 import BackOfficeLayout from "@/layouts/BackOfficeLayout.vue";
+import { freshUrl } from "@/support/freshDocuments.js";
 
 const props = defineProps({
     events: { type: Array, required: true },
@@ -32,6 +33,6 @@ const eventId = ref(null);
 const day = ref(props.today);
 
 function open() {
-    window.open(route("boxoffice.reports.daily.pdf", { evento: eventId.value, fecha: day.value }), "_blank", "noopener");
+    window.open(freshUrl(route("boxoffice.reports.daily.pdf", { evento: eventId.value, fecha: day.value })), "_blank", "noopener");
 }
 </script>

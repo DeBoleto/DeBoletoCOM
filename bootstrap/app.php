@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Middleware\FreshDocumentResponse;
 use App\Http\Middleware\HandleInertiaRequests;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
@@ -18,6 +19,8 @@ return Application::configure(basePath: dirname(__DIR__))
     )
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->encryptCookies(except: ['_fbp', '_fbc']);
+
+        $middleware->append(FreshDocumentResponse::class);
 
         $middleware->web(append: [
             HandleInertiaRequests::class,
