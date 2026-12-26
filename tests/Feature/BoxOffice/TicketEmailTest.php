@@ -4,6 +4,7 @@ namespace Tests\Feature\BoxOffice;
 
 use App\Modules\BoxOffice\Mail\DigitalTicketsMail;
 use App\Modules\Checkout\Mail\PurchaseTicketsMail;
+use App\Modules\Tickets\Enums\TicketStatus;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
@@ -52,6 +53,27 @@ class TicketEmailTest extends TestCase
             ->assertSessionHas('success');
 
         $this->assertLinkMailSent('cliente@gmail.com');
+    }
+
+    public function test_emailing_the_tickets_marks_the_pending_ones_as_delivered(): void
+    {
+        foreach ([TicketStatus::Pending, TicketStatus::Pending, TicketStatus::Transferred] as $index => $status) {
+            DB::table('eventos_funciones_boletos')->insert([
+                'pk_evento' => 10, 'pk_evento_funcion' => 20, 'pk_evento_localidad' => 30, 'pk_evento_compra' => $this->purchaseId,
+                'pk_evento_funcion_boleto_status' => $status->value, 'asiento' => "A{$index}", 'precio' => 250,
+            ]);
+        }
+
+        $this->actingAs($this->admin(), 'boxoffice')
+            ->withSession(['backoffice.menu.boxoffice' => []])
+            ->post(route('boxoffice.sales.mail.send'), ['folio' => $this->purchaseId, 'email' => 'cliente@gmail.com'])
+            ->assertSessionHasNoErrors();
+
+        $this->assertSame(
+            [TicketStatus::Issued->value, TicketStatus::Issued->value, TicketStatus::Transferred->value],
+            DB::table('eventos_funciones_boletos')->where('pk_evento_compra', $this->purchaseId)->orderBy('asiento')
+                ->pluck('pk_evento_funcion_boleto_status')->map(fn ($status) => (int) $status)->all(),
+        );
     }
 
     public function test_sale_completion_emails_the_digital_ticket_link(): void

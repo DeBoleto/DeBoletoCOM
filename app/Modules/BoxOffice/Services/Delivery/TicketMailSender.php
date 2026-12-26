@@ -7,6 +7,7 @@ use App\Modules\Checkout\Mail\PurchaseTicketsMail;
 use App\Modules\Events\Models\Views\EventoVista;
 use App\Modules\Orders\Enums\DeliveryMethod;
 use App\Modules\Orders\Models\EventosCompras;
+use App\Modules\Tickets\Enums\TicketStatus;
 use App\Modules\Users\Models\Usuarios;
 use Illuminate\Support\Facades\Mail;
 
@@ -28,6 +29,11 @@ class TicketMailSender
             config('boxoffice.digital_ticket_url').$purchase->codigo,
         ));
 
+        $this->printing->markDelivered(
+            $purchase->boletos()->where('pk_evento_funcion_boleto_status', TicketStatus::Pending->value),
+            $seller,
+            printed: false,
+        );
         $this->printing->recordDelivery([$purchase->pk_evento_compra], DeliveryMethod::Email, $seller);
 
         return $event;
