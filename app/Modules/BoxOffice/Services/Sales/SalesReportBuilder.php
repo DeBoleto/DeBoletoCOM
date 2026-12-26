@@ -69,12 +69,12 @@ class SalesReportBuilder
         $commission = fn ($row) => $this->legacyCommission($event, $row);
         $tables = $this->tablesByType($event, $sellerId, $from, $to, cashCut: false, commission: $commission);
         $tables[PaymentType::Web->value] = $this->rows(
-            $this->query->byPaymentType($event->pk_evento, PaymentType::Web, null, $from, $to, false),
+            $this->query->byPaymentType($event->pk_evento, PaymentType::Web, null, $from, $to, false, undelivered: true),
             PaymentType::Web,
             $commission,
         );
 
-        $sold = $this->query->sold($event->pk_evento, $sellerId, $from, $to);
+        $sold = $this->query->sold($event->pk_evento, $sellerId, $from, $to, undelivered: true);
         $courtesies = $this->query->courtesies($event->pk_evento, $from, $to);
         $localityNames = EventosLocalidades::query()
             ->where('pk_evento', $event->pk_evento)
@@ -121,7 +121,7 @@ class SalesReportBuilder
 
         foreach (self::BOX_OFFICE_TYPES as $type) {
             $tables[$type->value] = $this->rows(
-                $this->query->byPaymentType($event->pk_evento, $type, $sellerId, $from, $to, $cashCut),
+                $this->query->byPaymentType($event->pk_evento, $type, $sellerId, $from, $to, $cashCut, undelivered: true),
                 $type,
                 $commission,
             );
