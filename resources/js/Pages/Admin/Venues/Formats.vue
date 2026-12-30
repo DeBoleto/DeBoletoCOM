@@ -14,13 +14,16 @@
                         class="flex items-stretch overflow-hidden rounded-lg border text-sm"
                         :class="current?.id === format.id ? 'border-bo-green bg-bo-green-soft' : 'border-bo-line bg-bo-card hover:border-bo-slate'"
                     >
+                        <!-- Mapeador desactivado (ruta comentada en routes/modules/dashboard.php).
                         <Link
                             :href="route('admin.venues.formats.mapper', { escenario: venue.id, formato: format.id })"
                             class="min-w-0 flex-1 px-4 py-2.5 text-left"
                         >
+                        -->
+                        <button type="button" class="min-w-0 flex-1 px-4 py-2.5 text-left" @click="edit(format)">
                             <span class="block font-medium">{{ format.name }}</span>
                             <span class="tabular text-xs text-bo-slate">{{ format.localities }} localidades</span>
-                        </Link>
+                        </button>
                         <button
                             type="button"
                             class="border-l border-bo-line px-3 text-xs font-medium text-bo-slate hover:text-bo-ink"
@@ -31,6 +34,7 @@
                         </button>
                     </li>
                 </ul>
+                <!-- Mapeador desactivado (ruta comentada en routes/modules/dashboard.php).
                 <Link
                     :href="route('admin.venues.formats.mapper.create', venue.id)"
                     class="mt-3 flex items-center gap-1 text-sm font-semibold text-bo-green hover:text-bo-green-dark"
@@ -38,6 +42,7 @@
                     <BoIcon name="plus" :size="16" />
                     Nuevo formato
                 </Link>
+                -->
                 <button type="button" class="mt-2 inline-flex items-center gap-1 text-sm font-medium text-bo-slate hover:text-bo-ink" @click="edit(null)">
                     <BoIcon name="plus" :size="16" />
                     Nuevo con el editor de XML
@@ -50,6 +55,7 @@
                     <input v-model="form.nombre" type="text" required class="block w-full max-w-md rounded-lg border-bo-line py-2.5 text-sm focus:border-bo-green focus:ring-bo-green" />
                     <span v-if="form.errors.nombre" class="mt-1 block text-bo-sold">{{ form.errors.nombre }}</span>
                 </label>
+                <!-- Mapeador desactivado (ruta comentada en routes/modules/dashboard.php).
                 <div v-if="current" class="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-bo-green/30 bg-bo-green-soft px-4 py-3 text-sm">
                     <span>Editor anterior: XML de «{{ current.name }}». Para editarlo con el mouse ábrelo en el mapeador.</span>
                     <Link
@@ -59,6 +65,7 @@
                         Abrir en el mapeador
                     </Link>
                 </div>
+                -->
                 <StageXmlEditor v-model="form.xml" :error="form.errors.xml" />
                 <button type="submit" class="rounded-lg bg-bo-green px-5 py-2.5 font-semibold text-white hover:bg-bo-green-dark disabled:opacity-50" :disabled="form.processing || !form.nombre || !form.xml">
                     {{ current ? "Guardar formato" : "Crear formato" }}

@@ -6,6 +6,13 @@ use Tests\TestCase;
 
 class FormatMapperTest extends TestCase
 {
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        $this->markTestSkipped('Mapeador de DeBoletoCOM desactivado: rutas comentadas en routes/modules/dashboard.php.');
+    }
+
     public function test_mapper_routes_require_admin_login(): void
     {
         $this->get('/dashboard/escenarios/5/formatos/nuevo/mapeador')->assertRedirect('/dashboard/login');
