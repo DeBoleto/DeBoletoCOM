@@ -21,7 +21,7 @@
                         v-if="item.body.shape === 'rect'"
                         :config="tableConfig(item)"
                         @click="onSeat(item.unit)"
-                        @tap="onSeat(item.unit)"
+                        @tap="(event) => onSeatTap(event, item.unit)"
                         @mouseenter="(event) => enter(event, item.unit)"
                         @mouseleave="leave"
                     />
@@ -29,7 +29,7 @@
                         v-else
                         :config="tableConfig(item)"
                         @click="onSeat(item.unit)"
-                        @tap="onSeat(item.unit)"
+                        @tap="(event) => onSeatTap(event, item.unit)"
                         @mouseenter="(event) => enter(event, item.unit)"
                         @mouseleave="leave"
                     />
@@ -41,7 +41,7 @@
                         :key="seat.id"
                         :config="dotConfig(seat)"
                         @click="onSeat(seat)"
-                        @tap="onSeat(seat)"
+                        @tap="(event) => onSeatTap(event, seat)"
                         @mouseenter="(event) => enter(event, seat)"
                         @mouseleave="leave"
                     />
@@ -52,7 +52,7 @@
                         :key="seat.id"
                         :config="seatConfig(seat)"
                         @click="onSeat(seat)"
-                        @tap="onSeat(seat)"
+                        @tap="(event) => onSeatTap(event, seat)"
                         @mouseenter="(event) => enter(event, seat)"
                         @mouseleave="leave"
                     />
@@ -92,6 +92,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue"
 import { registerKonva } from "./registerKonva.js";
 import { SEAT_GAP, SEAT_STATUS, seatShape, stageBarStyle, stageTextStyle, zoneSeatColors } from "./mapTheme.js";
 import { splitTables, tableBody, tableUnit } from "./tableSale.js";
+import { pointerOf } from "./stageViews.js";
 
 registerKonva();
 
@@ -542,6 +543,12 @@ function seatTextConfig(seat) {
 function onSeat(seat) {
     if (seat.status !== "disponible") return;
     emit("toggle", seat);
+}
+
+// En celular el toque abre la tarjeta (con la vista del escenario, si hay) y selecciona como siempre.
+function onSeatTap(event, seat) {
+    emit("hover", { seat, ...pointerOf(event), tapped: true });
+    onSeat(seat);
 }
 
 function setCursor(event, seat) {

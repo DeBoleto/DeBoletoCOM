@@ -309,7 +309,7 @@
                 </div>
             </Transition>
 
-            <SeatTooltip v-if="hoverSeat && tooltip" :x="hoverSeat.clientX" :y="hoverSeat.clientY" v-bind="tooltip" />
+            <SeatTooltip v-if="hoverSeat && tooltip" :x="hoverSeat.clientX" :y="hoverSeat.clientY" :tapped="Boolean(hoverSeat?.tapped)" v-bind="tooltip" />
         </main>
 
         <SiteFooter />
@@ -335,7 +335,7 @@ import { Head, Link, router, usePage } from "@inertiajs/vue3";
 import ZoneCanvas from "@/components/seat-map/ZoneCanvas.vue";
 import SeatCanvas from "@/components/seat-map/SeatCanvas.vue";
 import SeatTooltip from "@/components/seat-map/SeatTooltip.vue";
-import { preloadStageViews, stageViewUrl } from "@/components/seat-map/stageViews.js";
+import { autoCloseTappedTip, preloadStageViews, stageViewUrl } from "@/components/seat-map/stageViews.js";
 import { zoneSeatColors } from "@/components/seat-map/seatColors.js";
 import SiteHeader from "@/components/SiteHeader.vue";
 import SiteFooter from "@/components/SiteFooter.vue";
@@ -474,7 +474,7 @@ const sectionWithStatus = computed(() => {
     };
 });
 
-const tooltip = computed(() => {
+const tipData = computed(() => {
     const seat = hoverSeat.value?.seat;
     if (!seat || !activeInfo.value) return null;
     const mine = selectedKeys.value.includes(`${activeKey.value}:${seat.id}`);
@@ -492,6 +492,14 @@ const tooltip = computed(() => {
         image: stageViewUrl(seat.view ?? activeSection.value?.view) ?? "",
     };
 });
+
+// Con un toque (celular) la tarjeta solo aparece si hay vista del escenario.
+const tooltip = computed(() => {
+    const data = tipData.value;
+    return data && hoverSeat.value?.tapped && !data.image ? null : data;
+});
+
+autoCloseTappedTip(hoverSeat);
 
 watch(sections, (list) => preloadStageViews(list), { immediate: true });
 

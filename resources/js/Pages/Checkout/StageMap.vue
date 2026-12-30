@@ -242,7 +242,7 @@
                 </div>
             </Transition>
 
-            <SeatTooltip v-if="tooltip" :x="hoverSeat.clientX" :y="hoverSeat.clientY" v-bind="tooltip" />
+            <SeatTooltip v-if="tooltip" :x="hoverSeat.clientX" :y="hoverSeat.clientY" :tapped="Boolean(hoverSeat?.tapped)" v-bind="tooltip" />
         </main>
 
         <MobileBottomNav v-if="totalTickets === 0" @open-login="auth?.open('phone')" />
@@ -266,7 +266,7 @@ import { computed, nextTick, onMounted, onUnmounted, reactive, ref, watch } from
 import { Head, Link, router, usePage } from "@inertiajs/vue3";
 import VenueCanvas from "@/components/seat-map/VenueCanvas.vue";
 import SeatTooltip from "@/components/seat-map/SeatTooltip.vue";
-import { preloadStageViews, stageViewUrl } from "@/components/seat-map/stageViews.js";
+import { autoCloseTappedTip, preloadStageViews, stageViewUrl } from "@/components/seat-map/stageViews.js";
 import { venueAreas, venueLabels, venueMainStage, venueObjects, venueSeats } from "@/components/seat-map/venueLayout.js";
 import { seatGapMessage, seatGaps as findSeatGaps } from "@/components/seat-map/seatGap.js";
 import { asSaleUnit, selectionKeys, unitLabel, wholeTables } from "@/components/seat-map/tableSale.js";
@@ -396,7 +396,7 @@ const selectedKeys = computed(() =>
     Object.entries(picks).flatMap(([key, pick]) => (isGeneral(key) ? [] : selectionKeys(sectionByKey(key), key, pick.seats))),
 );
 
-const tooltip = computed(() => {
+const tipData = computed(() => {
     const hover = hoverSeat.value;
     if (!hover) return null;
 
@@ -431,6 +431,14 @@ const tooltip = computed(() => {
         image: stageViewUrl(hover.seat.view ?? section.view) ?? "",
     };
 });
+
+// Con un toque (celular) la tarjeta solo aparece si hay vista del escenario.
+const tooltip = computed(() => {
+    const data = tipData.value;
+    return data && hoverSeat.value?.tapped && !data.image ? null : data;
+});
+
+autoCloseTappedTip(hoverSeat);
 
 watch(sections, (list) => preloadStageViews(list), { immediate: true });
 

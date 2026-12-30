@@ -46,6 +46,7 @@ import { labelPoint, spanAt } from "./polygonLabel.js";
 import { seatIcon } from "./seatIcons.js";
 import { withoutOverlaps } from "./venueLayout.js";
 import { splitTables, tableBody, tableUnit } from "./tableSale.js";
+import { pointerOf } from "./stageViews.js";
 
 const GRID = 20;
 const RADIUS_MAP = 6;
@@ -818,6 +819,8 @@ function onTable(event, table) {
     lastTap = { id, at: now };
 
     const unit = unitOf(table);
+    // En celular el toque también abre la tarjeta (con la vista del escenario, si hay).
+    if (event.type === "tap") emit("hover", { seat: unit, zoneMode: true, ...pointerOf(event), tapped: true });
     if (props.readonly || unit.status !== "disponible" || !props.zones[table.key]?.available) return;
 
     emit("toggle", unit);
@@ -994,6 +997,8 @@ function mapTap() {
 }
 
 function onStageTap(event) {
+    // Tocar fuera de los asientos cierra la tarjeta abierta con un toque.
+    if (event.type === "tap" && event.target === stage) emit("hover", null);
     if (seatMode() || pinch) return;
     if (event.target !== stage && event.target.name() === "seat") return;
     mapTap();
@@ -1013,6 +1018,8 @@ function onSeat(event, seat) {
     lastTap = { id, at: now };
 
     const current = latest(seat);
+    // En celular el toque también abre la tarjeta (con la vista del escenario, si hay).
+    if (event.type === "tap") emit("hover", { seat: current, zoneMode: true, ...pointerOf(event), tapped: true });
     if (props.readonly || current.status !== "disponible" || !props.zones[seat.key]?.available) return;
 
     emit("toggle", current);
@@ -1117,6 +1124,7 @@ function onTouchMove(event) {
     };
     const gap = distance(touches[0], touches[1]);
 
+    if (!pinch) emit("hover", null);
     if (pinch) zoomAt(stage.scaleX() * (gap / pinch), midpoint);
     pinch = gap;
 }
@@ -1128,6 +1136,7 @@ function onTouchEnd() {
 
 function onWheel(event) {
     event.evt.preventDefault();
+    emit("hover", null);
     const pointer = stage.getPointerPosition();
     if (!pointer) return;
     zoomAt(stage.scaleX() * (event.evt.deltaY > 0 ? 1 / 1.1 : 1.1), pointer);
@@ -1161,7 +1170,10 @@ onMounted(() => {
     layer = new Konva.Layer();
     stage.add(layer);
 
-    stage.on("dragstart", () => (grabbing.value = true));
+    stage.on("dragstart", () => {
+        grabbing.value = true;
+        emit("hover", null);
+    });
     stage.on("dragend", () => (grabbing.value = false));
     stage.on("wheel", onWheel);
     stage.on("touchmove", onTouchMove);

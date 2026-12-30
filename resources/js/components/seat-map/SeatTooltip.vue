@@ -1,6 +1,6 @@
 <template>
     <Teleport to="body">
-        <div class="seat-tip" :class="{ 'seat-tip--below': below, 'seat-tip--photo': photo }" :style="position" aria-hidden="true">
+        <div class="seat-tip" :class="{ 'seat-tip--below': below, 'seat-tip--photo': photo, 'seat-tip--tapped': tapped }" :style="position" aria-hidden="true">
             <div v-if="hasPlace || photo" class="seat-tip-place" :style="photoStyle">
                 <template v-if="hasPlace">
                     <div class="seat-tip-cell">
@@ -50,6 +50,8 @@ const props = defineProps({
     seatCaption: { type: String, default: "Asiento" },
     // URL de la foto de la vista del escenario (stageViews.js); vacía = tarjeta sin foto.
     image: { type: String, default: "" },
+    // Abierta con un toque (celular): se muestra aunque la pantalla no tenga mouse.
+    tapped: { type: Boolean, default: false },
 });
 
 watch(() => props.image, (url) => preloadStageView(url), { immediate: true });
@@ -257,7 +259,7 @@ const position = computed(() => {
 }
 
 @media (hover: none) {
-    .seat-tip {
+    .seat-tip:not(.seat-tip--tapped) {
         display: none;
     }
 }

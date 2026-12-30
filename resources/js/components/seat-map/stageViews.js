@@ -1,4 +1,4 @@
-import { reactive } from "vue";
+import { reactive, watch } from "vue";
 import { usePage } from "@inertiajs/vue3";
 
 /**
@@ -38,4 +38,27 @@ export function preloadStageViews(sections) {
 
 export function stageViewStatus(url) {
     return status[url] ?? "loading";
+}
+
+/**
+ * En celular la tarjeta llega con un toque (hover.tapped): se cierra sola a los
+ * 4 s si no se tocó otro lugar antes.
+ */
+export const TAP_TIP_MS = 4000;
+
+export function autoCloseTappedTip(hoverRef) {
+    let timer = null;
+    watch(hoverRef, (value) => {
+        clearTimeout(timer);
+        if (!value?.tapped) return;
+        timer = setTimeout(() => {
+            if (hoverRef.value === value) hoverRef.value = null;
+        }, TAP_TIP_MS);
+    });
+}
+
+/** Punto del toque o del mouse de un evento de Konva. */
+export function pointerOf(event) {
+    const touch = event?.evt?.changedTouches?.[0];
+    return { clientX: touch?.clientX ?? event?.evt?.clientX ?? 0, clientY: touch?.clientY ?? event?.evt?.clientY ?? 0 };
 }

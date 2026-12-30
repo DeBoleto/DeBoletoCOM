@@ -17,7 +17,7 @@
             @hover="hover = $event"
         />
 
-        <SeatTooltip v-if="tooltip" :x="hover.clientX" :y="hover.clientY" v-bind="tooltip" />
+        <SeatTooltip v-if="tooltip" :x="hover.clientX" :y="hover.clientY" :tapped="Boolean(hover?.tapped)" v-bind="tooltip" />
 
         <p v-if="!seats.length" class="absolute inset-0 grid place-items-center p-6 text-center text-sm text-bo-slate">
             {{ emptyText }}
@@ -61,7 +61,7 @@ import { computed, ref, watch } from "vue";
 import BoIcon from "./BoIcon.vue";
 import VenueCanvas from "@/components/seat-map/VenueCanvas.vue";
 import SeatTooltip from "@/components/seat-map/SeatTooltip.vue";
-import { preloadStageViews, stageViewUrl } from "@/components/seat-map/stageViews.js";
+import { autoCloseTappedTip, preloadStageViews, stageViewUrl } from "@/components/seat-map/stageViews.js";
 import { venueAreas, venueLabels, venueMainStage, venueObjects, venueSeats } from "@/components/seat-map/venueLayout.js";
 import { wholeTables } from "@/components/seat-map/tableSale.js";
 import { seatIcon } from "@/components/seat-map/seatIcons.js";
@@ -115,7 +115,7 @@ const zones = computed(() =>
     ),
 );
 
-const tooltip = computed(() => {
+const tipData = computed(() => {
     const current = hover.value;
     const zone = current && zones.value[current.seat.key];
     if (!zone) return null;
@@ -146,6 +146,14 @@ const tooltip = computed(() => {
         image: stageViewUrl(current.seat.view ?? sections.value.find((section) => section.key === current.seat.key)?.view) ?? "",
     };
 });
+
+// Con un toque (celular) la tarjeta solo aparece si hay vista del escenario.
+const tooltip = computed(() => {
+    const data = tipData.value;
+    return data && hover.value?.tapped && !data.image ? null : data;
+});
+
+autoCloseTappedTip(hover);
 
 watch(sections, (list) => preloadStageViews(list), { immediate: true });
 
