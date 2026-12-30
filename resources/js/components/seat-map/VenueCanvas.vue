@@ -997,8 +997,6 @@ function mapTap() {
 }
 
 function onStageTap(event) {
-    // Tocar fuera de los asientos cierra la tarjeta abierta con un toque.
-    if (event.type === "tap" && event.target === stage) emit("hover", null);
     if (seatMode() || pinch) return;
     if (event.target !== stage && event.target.name() === "seat") return;
     mapTap();
@@ -1124,7 +1122,6 @@ function onTouchMove(event) {
     };
     const gap = distance(touches[0], touches[1]);
 
-    if (!pinch) emit("hover", null);
     if (pinch) zoomAt(stage.scaleX() * (gap / pinch), midpoint);
     pinch = gap;
 }
@@ -1136,7 +1133,6 @@ function onTouchEnd() {
 
 function onWheel(event) {
     event.evt.preventDefault();
-    emit("hover", null);
     const pointer = stage.getPointerPosition();
     if (!pointer) return;
     zoomAt(stage.scaleX() * (event.evt.deltaY > 0 ? 1 / 1.1 : 1.1), pointer);
@@ -1170,10 +1166,7 @@ onMounted(() => {
     layer = new Konva.Layer();
     stage.add(layer);
 
-    stage.on("dragstart", () => {
-        grabbing.value = true;
-        emit("hover", null);
-    });
+    stage.on("dragstart", () => (grabbing.value = true));
     stage.on("dragend", () => (grabbing.value = false));
     stage.on("wheel", onWheel);
     stage.on("touchmove", onTouchMove);
