@@ -335,7 +335,7 @@ import { Head, Link, router, usePage } from "@inertiajs/vue3";
 import ZoneCanvas from "@/components/seat-map/ZoneCanvas.vue";
 import SeatCanvas from "@/components/seat-map/SeatCanvas.vue";
 import SeatTooltip from "@/components/seat-map/SeatTooltip.vue";
-import { autoCloseTappedTip, preloadStageViews, stageViewUrl } from "@/components/seat-map/stageViews.js";
+import { autoCloseTappedTip, preloadStageViews, stageViewUrl, tapTipAllowed } from "@/components/seat-map/stageViews.js";
 import { zoneSeatColors } from "@/components/seat-map/seatColors.js";
 import SiteHeader from "@/components/SiteHeader.vue";
 import SiteFooter from "@/components/SiteFooter.vue";
@@ -493,10 +493,10 @@ const tipData = computed(() => {
     };
 });
 
-// Con un toque (celular) la tarjeta solo aparece si hay vista del escenario.
+// Con un toque (celular) la tarjeta solo aparece si hay vista del escenario que cargó.
 const tooltip = computed(() => {
     const data = tipData.value;
-    return data && hoverSeat.value?.tapped && !data.image ? null : data;
+    return data && tapTipAllowed(hoverSeat.value, data.image) ? data : null;
 });
 
 autoCloseTappedTip(hoverSeat);

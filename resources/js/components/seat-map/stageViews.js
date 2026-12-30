@@ -1,4 +1,4 @@
-import { reactive, watch } from "vue";
+import { getCurrentInstance, onUnmounted, reactive, watch } from "vue";
 import { usePage } from "@inertiajs/vue3";
 
 /**
@@ -55,6 +55,34 @@ export function autoCloseTappedTip(hoverRef) {
             if (hoverRef.value === value) hoverRef.value = null;
         }, TAP_TIP_MS);
     });
+
+    // Cualquier toque (otro asiento, fuera del mapa, botones de zoom, pellizco) o desplazar la página
+    // cierra la tarjeta del toque; si el toque fue en un asiento, ese asiento abre la suya enseguida.
+    if (typeof window === "undefined") return;
+    const close = () => {
+        if (hoverRef.value?.tapped) hoverRef.value = null;
+    };
+    const onPointerDown = (event) => {
+        if (event.pointerType === "touch") close();
+    };
+    window.addEventListener("pointerdown", onPointerDown, { capture: true, passive: true });
+    window.addEventListener("scroll", close, { capture: true, passive: true });
+    if (getCurrentInstance()) {
+        onUnmounted(() => {
+            window.removeEventListener("pointerdown", onPointerDown, { capture: true });
+            window.removeEventListener("scroll", close, { capture: true });
+        });
+    }
+}
+
+/**
+ * Con un toque (celular) la tarjeta solo aparece si tiene una vista del escenario que no falló;
+ * el hover de escritorio se muestra siempre.
+ */
+export function tapTipAllowed(hover, image) {
+    if (!hover?.tapped) return true;
+
+    return Boolean(image) && stageViewStatus(image) !== "failed";
 }
 
 /** Punto del toque o del mouse de un evento de Konva. */
