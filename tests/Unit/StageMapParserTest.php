@@ -340,6 +340,54 @@ class StageMapParserTest extends TestCase
     }
 
     /**
+     * Vista del escenario (mapeador de deboletoadmin): cada asiento lleva la foto
+     * más específica — la suya (tramo), la de su fila o la de su sección.
+     */
+    public function test_seat_view_falls_back_to_row_then_section(): void
+    {
+        $stage = StageMapParser::parseXml(
+            '<stage><sections>'
+            .'<section name="VIP" section_id="VIP" locality_id="1" view="s.webp"><rows>'
+            .'<row y="1" fila="A" view="r.webp"><seat seat_id="A1" x="1" view="a.webp" /><seat seat_id="A2" x="2" /></row>'
+            .'<row y="2" fila="B"><seat seat_id="B1" x="1" /></row>'
+            .'</rows></section>'
+            .'</sections></stage>',
+        );
+
+        $section = $stage['sections'][0];
+        $this->assertSame('s.webp', $section['view']);
+        $this->assertSame('a.webp', $section['rows'][0]['seats'][0]['view']);
+        $this->assertSame('r.webp', $section['rows'][0]['seats'][1]['view']);
+        $this->assertSame('s.webp', $section['rows'][1]['seats'][0]['view']);
+    }
+
+    public function test_map_without_views_has_no_view_keys(): void
+    {
+        $stage = StageMapParser::parseXml(
+            '<stage><sections>'
+            .'<section name="VIP" section_id="VIP" locality_id="1"><rows>'
+            .'<row y="1" fila="A"><seat seat_id="A1" x="1" /></row>'
+            .'</rows></section>'
+            .'</sections></stage>',
+        );
+
+        $section = $stage['sections'][0];
+        $this->assertArrayNotHasKey('view', $section);
+        $this->assertArrayNotHasKey('view', $section['rows'][0]['seats'][0]);
+    }
+
+    public function test_general_section_keeps_view(): void
+    {
+        $stage = StageMapParser::parseXml(
+            '<stage><sections>'
+            .'<section name="GENERAL" section_id="GENERAL" locality_id="1" capacity="300" view="s.webp" />'
+            .'</sections></stage>',
+        );
+
+        $this->assertSame('s.webp', $stage['sections'][0]['view']);
+    }
+
+    /**
      * Filas solo para cortesías (mapeador, row@courtesy="true"): el parser las
      * marca y withoutCourtesyRows las quita con sus etiquetas y sillas de mesa;
      * una sección que se queda sin filas desaparece.

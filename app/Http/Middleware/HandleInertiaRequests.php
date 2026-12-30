@@ -8,6 +8,7 @@ use App\Support\LaunchIntro;
 use App\Support\Seo\SeoMeta;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Storage;
 use Inertia\Middleware;
 
 class HandleInertiaRequests extends Middleware
@@ -49,6 +50,8 @@ class HandleInertiaRequests extends Middleware
         return [
             ...parent::share($request),
             'deboletoUrl' => config('app.deboleto_url'),
+            // Carpeta pública de las fotos de vista del escenario (seat.view / section.view del mapa).
+            'stageViewsUrl' => Storage::disk(config('boxoffice.images_disk'))->url(config('boxoffice.stage_view_images_dir')).'/',
             'seo' => fn () => SeoMeta::defaults()
                 ->indexable($request->routeIs(...self::INDEXABLE_ROUTES))
                 ->toArray(),

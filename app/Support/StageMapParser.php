@@ -51,6 +51,8 @@ class StageMapParser
         foreach ($xml->sections->section as $section) {
             $localityId = (string) $section['locality_id'];
             $sectionIcon = self::icon($section['icon'] ?? null);
+            // Vista del escenario: archivo de la foto (asiento → fila → sección).
+            $sectionView = self::view($section);
             $rows = [];
             $tables = self::tables($section);
             $chairs = [];
@@ -62,12 +64,14 @@ class StageMapParser
                     $tableId = trim((string) ($row['table'] ?? ''));
                     // icon="none" en la fila le quita el ícono de la sección.
                     $rowIcon = trim((string) ($row['icon'] ?? '')) === 'none' ? null : (self::icon($row['icon'] ?? null) ?? $sectionIcon);
+                    $rowView = self::view($row) ?? $sectionView;
                     // Sillas de una mesa que se vende completa: lo que se elige es la mesa.
                     $wholeTable = $tableId !== '' && ($tables[$tableId]['sale'] ?? 'seat') === 'table' ? $tableId : null;
 
                     foreach ($row->seat as $seat) {
                         $seatId = (string) $seat['seat_id'];
                         $accessible = $seatId === self::ACCESSIBLE_SEAT;
+                        $seatView = self::view($seat) ?? $rowView;
 
                         $seats[] = [
                             'id' => $accessible ? self::ACCESSIBLE_SEAT.'-'.$seatIndex : $seatId,
@@ -77,6 +81,7 @@ class StageMapParser
                             'status' => $accessible ? 'no_disponible' : $statusFor($seatIndex),
                             'selectable' => ! $accessible,
                             ...($wholeTable !== null ? ['table' => $wholeTable] : []),
+                            ...($seatView !== null ? ['view' => $seatView] : []),
                         ];
 
                         if ($tableId !== '' && ! $accessible) {
@@ -151,6 +156,7 @@ class StageMapParser
                 'areaColor' => $areaColor,
                 'areaHidden' => $areaHidden,
                 'icon' => $sectionIcon,
+                ...($sectionView !== null ? ['view' => $sectionView] : []),
                 'polygon' => $polygon,
                 'stage' => $stage,
                 'labels' => $labels,
@@ -241,6 +247,16 @@ class StageMapParser
     /**
      * Ícono conocido (SEAT_ICONS) o null.
      */
+    /**
+     * Nombre del archivo de la vista del escenario (atributo view), o null.
+     */
+    private static function view(SimpleXMLElement $element): ?string
+    {
+        $view = trim((string) ($element['view'] ?? ''));
+
+        return $view === '' ? null : $view;
+    }
+
     private static function icon(mixed $value): ?string
     {
         $icon = strtolower(trim((string) ($value ?? '')));
