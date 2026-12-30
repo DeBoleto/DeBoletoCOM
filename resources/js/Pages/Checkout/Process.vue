@@ -335,6 +335,7 @@ import { Head, Link, router, usePage } from "@inertiajs/vue3";
 import ZoneCanvas from "@/components/seat-map/ZoneCanvas.vue";
 import SeatCanvas from "@/components/seat-map/SeatCanvas.vue";
 import SeatTooltip from "@/components/seat-map/SeatTooltip.vue";
+import { preloadStageViews, stageViewUrl } from "@/components/seat-map/stageViews.js";
 import { zoneSeatColors } from "@/components/seat-map/seatColors.js";
 import SiteHeader from "@/components/SiteHeader.vue";
 import SiteFooter from "@/components/SiteFooter.vue";
@@ -488,8 +489,11 @@ const tooltip = computed(() => {
         ...(table ? { rowCaption: "Mesa", seatCaption: "Sillas" } : {}),
         status: mine ? "Tu selección" : seat.status === "disponible" ? "" : STATUS_LABEL[seat.status] ?? seat.status,
         detail: seat.status === "disponible" || mine ? money(activeInfo.value.price) : "",
+        image: stageViewUrl(seat.view ?? activeSection.value?.view) ?? "",
     };
 });
+
+watch(sections, (list) => preloadStageViews(list), { immediate: true });
 
 const totalTickets = computed(() => {
     if (props.mode === "quantities") return Object.values(quantities).reduce((sum, value) => sum + value, 0);

@@ -1,15 +1,17 @@
 <template>
     <Teleport to="body">
-        <div class="seat-tip" :class="{ 'seat-tip--below': below }" :style="position" aria-hidden="true">
-            <div v-if="hasPlace" class="seat-tip-place">
-                <div class="seat-tip-cell">
-                    <span class="seat-tip-caption">{{ rowCaption }}</span>
-                    <strong class="seat-tip-value">{{ row ?? "—" }}</strong>
-                </div>
-                <div class="seat-tip-cell">
-                    <span class="seat-tip-caption">{{ seatCaption }}</span>
-                    <strong class="seat-tip-value">{{ seat ?? "—" }}</strong>
-                </div>
+        <div class="seat-tip" :class="{ 'seat-tip--below': below, 'seat-tip--photo': photo }" :style="position" aria-hidden="true">
+            <div v-if="hasPlace || photo" class="seat-tip-place" :style="photoStyle">
+                <template v-if="hasPlace">
+                    <div class="seat-tip-cell">
+                        <span class="seat-tip-caption">{{ rowCaption }}</span>
+                        <strong class="seat-tip-value">{{ row ?? "—" }}</strong>
+                    </div>
+                    <div class="seat-tip-cell">
+                        <span class="seat-tip-caption">{{ seatCaption }}</span>
+                        <strong class="seat-tip-value">{{ seat ?? "—" }}</strong>
+                    </div>
+                </template>
             </div>
             <div v-if="status || detail || hint" class="seat-tip-info" :class="{ 'seat-tip-info--ruled': hasPlace }">
                 <span v-if="status" class="seat-tip-status">{{ status }}</span>
@@ -24,12 +26,14 @@
 </template>
 
 <script setup>
-import { computed } from "vue";
+import { computed, watch } from "vue";
+import { preloadStageView, stageViewStatus } from "./stageViews.js";
 
 /**
  * Tarjeta flotante de un asiento o zona del mapa: fila, asiento, precio y
  * ayuda sobre blanco y una franja con el color de la zona, con texto blanco u
- * oscuro según lo que contraste mejor con ese color.
+ * oscuro según lo que contraste mejor con ese color. Con `image` (vista del
+ * escenario desde ese lugar), fila y asiento van sobre la foto.
  */
 const props = defineProps({
     x: { type: Number, required: true },
@@ -44,7 +48,18 @@ const props = defineProps({
     // En una mesa que se vende completa: "Mesa" y "Sillas".
     rowCaption: { type: String, default: "Fila" },
     seatCaption: { type: String, default: "Asiento" },
+    // URL de la foto de la vista del escenario (stageViews.js); vacía = tarjeta sin foto.
+    image: { type: String, default: "" },
 });
+
+watch(() => props.image, (url) => preloadStageView(url), { immediate: true });
+
+// Si la foto no carga, la tarjeta se ve como sin foto (nunca un hueco o un ícono roto).
+const photo = computed(() => Boolean(props.image) && stageViewStatus(props.image) !== "failed");
+
+const photoStyle = computed(() =>
+    photo.value && stageViewStatus(props.image) === "loaded" ? { backgroundImage: `url("${props.image}")` } : null,
+);
 
 const FALLBACK = "#be3455";
 const HALF_WIDTH = 150;
@@ -73,7 +88,8 @@ const ink = computed(() => {
 
 const hasPlace = computed(() => props.row !== null || props.seat !== null);
 
-const below = computed(() => props.y < 170);
+// Con foto la tarjeta es más alta: se pasa abajo del asiento antes.
+const below = computed(() => props.y < (photo.value ? 260 : 170));
 
 const position = computed(() => {
     const width = typeof window === "undefined" ? Infinity : window.innerWidth;
@@ -179,6 +195,47 @@ const position = computed(() => {
 
 .seat-tip-zone {
     padding: 7px 14px;
+}
+
+/* Vista del escenario: franja con la foto y fila/asiento en blanco encima. */
+.seat-tip--photo {
+    width: 300px;
+    min-width: 300px;
+}
+
+.seat-tip--photo .seat-tip-place {
+    position: relative;
+    min-height: 120px;
+    align-items: end;
+    background-color: #1f2430;
+    background-position: center;
+    background-size: cover;
+}
+
+.seat-tip--photo .seat-tip-place::before {
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(to top, rgba(0, 0, 0, 0.65), rgba(0, 0, 0, 0) 70%);
+    content: "";
+}
+
+.seat-tip--photo .seat-tip-cell {
+    position: relative;
+    padding-bottom: 10px;
+}
+
+.seat-tip--photo .seat-tip-cell + .seat-tip-cell {
+    border-left-color: rgba(255, 255, 255, 0.35);
+}
+
+.seat-tip--photo .seat-tip-caption,
+.seat-tip--photo .seat-tip-value {
+    color: #ffffff;
+    text-shadow: 0 1px 3px rgba(0, 0, 0, 0.6);
+}
+
+.seat-tip--photo .seat-tip-value {
+    font-size: 26px;
 }
 
 .seat-tip-name {

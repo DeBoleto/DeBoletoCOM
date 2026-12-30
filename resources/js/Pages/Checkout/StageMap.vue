@@ -266,6 +266,7 @@ import { computed, nextTick, onMounted, onUnmounted, reactive, ref, watch } from
 import { Head, Link, router, usePage } from "@inertiajs/vue3";
 import VenueCanvas from "@/components/seat-map/VenueCanvas.vue";
 import SeatTooltip from "@/components/seat-map/SeatTooltip.vue";
+import { preloadStageViews, stageViewUrl } from "@/components/seat-map/stageViews.js";
 import { venueAreas, venueLabels, venueMainStage, venueObjects, venueSeats } from "@/components/seat-map/venueLayout.js";
 import { seatGapMessage, seatGaps as findSeatGaps } from "@/components/seat-map/seatGap.js";
 import { asSaleUnit, selectionKeys, unitLabel, wholeTables } from "@/components/seat-map/tableSale.js";
@@ -409,6 +410,7 @@ const tooltip = computed(() => {
             status: section.available ? "" : "No disponible",
             detail: section.available ? money(sectionPrice(section)) : "",
             hint: section.available ? "Doble clic para acercar" : "",
+            image: stageViewUrl(section.view) ?? "",
         };
     }
 
@@ -426,8 +428,11 @@ const tooltip = computed(() => {
         status: mine ? "Tu selección" : available ? "" : STATUS_LABEL[hover.seat.status] ?? hover.seat.status,
         detail: available || mine ? money(infos[section.key]?.price ?? sectionPrice(section)) : "",
         hint: table ? "" : seatIcon(hover.seat.icon)?.label ?? "",
+        image: stageViewUrl(hover.seat.view ?? section.view) ?? "",
     };
 });
+
+watch(sections, (list) => preloadStageViews(list), { immediate: true });
 
 const totalTickets = computed(() => sections.value.reduce((sum, section) => sum + countFor(section.key), 0));
 

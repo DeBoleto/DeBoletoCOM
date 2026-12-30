@@ -57,10 +57,11 @@
 </template>
 
 <script setup>
-import { computed, ref } from "vue";
+import { computed, ref, watch } from "vue";
 import BoIcon from "./BoIcon.vue";
 import VenueCanvas from "@/components/seat-map/VenueCanvas.vue";
 import SeatTooltip from "@/components/seat-map/SeatTooltip.vue";
+import { preloadStageViews, stageViewUrl } from "@/components/seat-map/stageViews.js";
 import { venueAreas, venueLabels, venueMainStage, venueObjects, venueSeats } from "@/components/seat-map/venueLayout.js";
 import { wholeTables } from "@/components/seat-map/tableSale.js";
 import { seatIcon } from "@/components/seat-map/seatIcons.js";
@@ -125,6 +126,7 @@ const tooltip = computed(() => {
             color: zone.color,
             status: zone.available ? "" : "No disponible",
             hint: "Doble clic para acercar",
+            image: stageViewUrl(sections.value.find((section) => section.key === current.seat.key)?.view) ?? "",
         };
     }
 
@@ -141,8 +143,11 @@ const tooltip = computed(() => {
         hint: [table ? "" : seatIcon(current.seat.icon)?.label, !props.readonly && current.seat.status === "disponible" && !mine ? "Disponible" : ""]
             .filter(Boolean)
             .join(" · "),
+        image: stageViewUrl(current.seat.view ?? sections.value.find((section) => section.key === current.seat.key)?.view) ?? "",
     };
 });
+
+watch(sections, (list) => preloadStageViews(list), { immediate: true });
 
 const hint = computed(() => {
     if (props.readonly) return "Doble toque para acercar";

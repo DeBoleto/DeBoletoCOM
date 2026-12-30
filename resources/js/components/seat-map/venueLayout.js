@@ -255,6 +255,8 @@ export function venueSeats(sections, statusFor) {
                     status: statusFor(section, seat),
                     // Ícono de la fila o de su sección (seatIcons.js).
                     icon: row.icon ?? null,
+                    // Foto de la vista del escenario (asiento → fila → sección, ya resuelta por StageMapParser).
+                    view: seat.view ?? null,
                 };
             }),
         );
