@@ -27,3 +27,6 @@ _ide_helper.php
 Homestead.json
 Homestead.yaml
 Thumbs.db
+
+# Fotos de vista del escenario que guarda deboletoadmin (VISTAS_DIR)
+/public/images/escenarios/vistas/

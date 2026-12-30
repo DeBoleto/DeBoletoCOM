@@ -262,8 +262,6 @@ return [
     'images_disk' => env('BOXOFFICE_IMAGES_DISK', 'public'),
     'event_images_dir' => 'images/eventos',
     'venue_images_dir' => 'images/escenarios',
-    // Fotos de "vista del escenario" por sección, fila o asiento (mapeador de deboletoadmin).
-    'stage_view_images_dir' => 'images/escenarios/vistas',
 
     /*
     |--------------------------------------------------------------------------

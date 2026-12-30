@@ -64,6 +64,15 @@ return [
         '/'
     ),
 
+    // URL pública (con "/" final) de las fotos de "vista del escenario" por sección, fila o
+    // asiento: la misma carpeta que VISTAS_DIR de deboletoadmin (public/images/escenarios/vistas),
+    // que las guarda directo ahí, como las convocatorias.
+    'stage_views_url' => rtrim(
+        env('STAGE_VIEWS_URL')
+            ?: rtrim(env('DEBOLETO_URL', 'https://deboleto.com'), '/').'/images/escenarios/vistas',
+        '/'
+    ).'/',
+
     /*
     |--------------------------------------------------------------------------
     | Application Timezone
