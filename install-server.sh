@@ -1,32 +1,23 @@
 #!/bin/bash
 #
-# Instala en un servidor Debian (12 bookworm o 13 trixie) todo lo que necesitan
-# los tres proyectos de DeBoleto en producción:
+# Prepara un servidor Debian (12 bookworm o 13 trixie) con la base que necesitan
+# las apps de DeBoleto (Laravel y Django) y cualquier app adicional:
 #
-#   - DeBoletoCOM   (Laravel 13, PHP 8.3, Vite, Horizon, Reverb)   /var/www/DeBoletoCOM
-#   - deboleto      (deboletox, Laravel 10, PHP 8.3)                /var/www/deboleto
-#   - deboletoadmin (Django 5.1, Python 3.12, Gunicorn)             /var/www/deboletoadmin
+#   Nginx, PHP 8.3-FPM (repositorio sury), Composer, Node.js, Python 3.12
+#   (compilado desde el código fuente), MariaDB, PostgreSQL, Redis, Supervisor,
+#   Certbot, UFW, Fail2ban y actualizaciones de seguridad automáticas.
 #
-# Herramientas: Nginx, PHP 8.3-FPM (repositorio sury), Composer, Node.js, Python 3.12
-# (compilado desde el código fuente), MariaDB, PostgreSQL, Redis, Supervisor,
-# Certbot, UFW, Fail2ban y actualizaciones de seguridad automáticas.
+# NO descarga ni configura ninguna app: no crea sitios de Nginx, bases de datos,
+# usuarios de BD, .env, servicios ni certificados. Eso se agrega después, app por app.
 #
-# Se puede correr más de una vez: lo que ya existe se respeta (bases de datos,
-# usuarios, .env, contraseñas generadas).
+# Se puede correr más de una vez.
 #
 # Uso:
 #   sudo ./install-server.sh
 #
-# Todo se configura con variables de entorno, por ejemplo:
-#   sudo DEPLOY_USER=admin \
-#        COM_DOMAIN="deboleto.com www.deboleto.com" \
-#        ADMIN_DOMAIN="admin.deboleto.com" \
-#        LEGACY_DOMAIN="deboleto.net www.deboleto.net" \
-#        LEGACY_REPO="https://github.com/DeBoleto/deboleto.git" \
-#        LETSENCRYPT_EMAIL="sistemas@deboleto.com" \
-#        ./install-server.sh
+# Variables opcionales: DEPLOY_USER, TIMEZONE, PHP_VERSION, NODE_MAJOR, PYTHON_VERSION.
 #
-# Las contraseñas generadas quedan en /root/deboleto-credenciales.env (solo root).
+# La contraseña generada de Redis queda en /root/deboleto-credenciales.env (solo root).
 
 set -Eeuo pipefail
 
@@ -40,33 +31,6 @@ PHP_VERSION="${PHP_VERSION:-8.3}"
 NODE_MAJOR="${NODE_MAJOR:-22}"
 PYTHON_VERSION="${PYTHON_VERSION:-3.12.11}"
 
-COM_DIR="${COM_DIR:-/var/www/DeBoletoCOM}"
-COM_REPO="${COM_REPO:-https://github.com/DeBoleto/DeBoletoCOM.git}"
-COM_DOMAIN="${COM_DOMAIN:-deboleto.com www.deboleto.com}"
-
-LEGACY_DIR="${LEGACY_DIR:-/var/www/deboleto}"
-LEGACY_REPO="${LEGACY_REPO:-}"
-LEGACY_DOMAIN="${LEGACY_DOMAIN:-deboleto.net www.deboleto.net}"
-
-ADMIN_DIR="${ADMIN_DIR:-/var/www/deboletoadmin}"
-ADMIN_REPO="${ADMIN_REPO:-https://github.com/DeBoleto/deboletoadmin.git}"
-ADMIN_DOMAIN="${ADMIN_DOMAIN:-admin.deboleto.com}"
-# El despliegue actual de deboletoadmin usa los settings de "development" (MySQL
-# compartido). Los de "production" apuntan a PostgreSQL.
-ADMIN_SETTINGS="${ADMIN_SETTINGS:-deboletoadmin.settings.development}"
-ADMIN_WORKERS="${ADMIN_WORKERS:-3}"
-
-# MariaDB: esquema compartido por los tres proyectos.
-DB_NAME="${DB_NAME:-deboleto}"
-DB_USER="${DB_USER:-deboleto}"
-
-# PostgreSQL: base para deboletoadmin con los settings de producción.
-PG_DB="${PG_DB:-deboletoadmin}"
-PG_USER="${PG_USER:-deboletoadmin}"
-
-# Si se define, Certbot emite los certificados HTTPS de los tres dominios.
-LETSENCRYPT_EMAIL="${LETSENCRYPT_EMAIL:-}"
-
 CRED_FILE="/root/deboleto-credenciales.env"
 PHP_FPM_SERVICE="php${PHP_VERSION}-fpm"
 PHP_FPM_SOCKET="/run/php/php${PHP_VERSION}-fpm.sock"
@@ -78,7 +42,7 @@ export DEBIAN_FRONTEND=noninteractive
 # UTILIDADES
 # ==========================================================
 STEP=0
-TOTAL_STEPS=18
+TOTAL_STEPS=12
 
 step() {
     STEP=$((STEP + 1))
@@ -104,11 +68,19 @@ apt_install() {
     apt-get install "${APT_OPTS[@]}" --no-install-recommends "$@"
 }
 
+# true si el paquete tiene una versión instalable (no solo una referencia virtual).
+# Ojo: "apt-cache show" devuelve 0 incluso para paquetes puramente virtuales.
+pkg_installable() {
+    local cand
+    cand="$(LC_ALL=C apt-cache policy "$1" 2>/dev/null | awk '/Candidate:/ {print $2}')"
+    [[ -n "$cand" && "$cand" != "(none)" ]]
+}
+
 # Primer paquete que exista en este Debian (algunos cambiaron de nombre en trixie).
 pkg_available() {
     local pkg
     for pkg in "$@"; do
-        if apt-cache show "$pkg" >/dev/null 2>&1; then
+        if pkg_installable "$pkg"; then
             echo "$pkg"
             return 0
         fi
@@ -118,38 +90,6 @@ pkg_available() {
 
 random_secret() {
     openssl rand -base64 48 | tr -dc 'A-Za-z0-9' | head -c "${1:-32}"
-}
-
-# Pone KEY=VALUE en un archivo .env (reemplaza la línea o la agrega).
-set_env() {
-    local file="$1" key="$2" value="$3"
-    if grep -qE "^#?\s*${key}=" "$file"; then
-        sed -i -E "s|^#?\s*${key}=.*|${key}=${value}|" "$file"
-    else
-        printf '%s=%s\n' "$key" "$value" >>"$file"
-    fi
-}
-
-# Escribe una plantilla (stdin) reemplazando los marcadores __NOMBRE__.
-render() {
-    local dest="$1"
-    sed -e "s|__COM_DIR__|$COM_DIR|g" \
-        -e "s|__COM_DOMAIN__|$COM_DOMAIN|g" \
-        -e "s|__LEGACY_DIR__|$LEGACY_DIR|g" \
-        -e "s|__LEGACY_DOMAIN__|$LEGACY_DOMAIN|g" \
-        -e "s|__ADMIN_DIR__|$ADMIN_DIR|g" \
-        -e "s|__ADMIN_DOMAIN__|$ADMIN_DOMAIN|g" \
-        -e "s|__ADMIN_STATIC__|$ADMIN_STATIC|g" \
-        -e "s|__ADMIN_SETTINGS__|$ADMIN_SETTINGS|g" \
-        -e "s|__ADMIN_WORKERS__|$ADMIN_WORKERS|g" \
-        -e "s|__DEPLOY_USER__|$DEPLOY_USER|g" \
-        -e "s|__PHP_FPM_SOCKET__|$PHP_FPM_SOCKET|g" \
-        -e "s|__PHP_VERSION__|$PHP_VERSION|g" \
-        >"$dest"
-}
-
-as_deploy() {
-    sudo -u "$DEPLOY_USER" -H env "PATH=/usr/local/bin:/usr/bin:/bin" bash -c "$1"
 }
 
 # ==========================================================
@@ -166,40 +106,17 @@ case "$CODENAME" in
     *) warn "Debian '$CODENAME' no está probado; se intentará de todos modos." ;;
 esac
 
-ADMIN_STATIC="$ADMIN_DIR/static"
-[[ "$ADMIN_SETTINGS" == *production* ]] && ADMIN_STATIC="$ADMIN_DIR/staticfiles"
-
 # Contraseñas: se reutilizan las de una corrida anterior.
 if [[ -f "$CRED_FILE" ]]; then
     # shellcheck disable=SC1090
     . "$CRED_FILE"
 fi
-DB_PASSWORD="${DB_PASSWORD:-$(random_secret 32)}"
-PG_PASSWORD="${PG_PASSWORD:-$(random_secret 32)}"
 REDIS_PASSWORD="${REDIS_PASSWORD:-$(random_secret 40)}"
-REVERB_APP_ID="${REVERB_APP_ID:-$((RANDOM * RANDOM % 900000 + 100000))}"
-REVERB_APP_KEY="${REVERB_APP_KEY:-$(random_secret 20 | tr '[:upper:]' '[:lower:]')}"
-REVERB_APP_SECRET="${REVERB_APP_SECRET:-$(random_secret 20 | tr '[:upper:]' '[:lower:]')}"
-DJANGO_SECRET_KEY="${DJANGO_SECRET_KEY:-$(random_secret 64)}"
-HORIZON_PASSWORD="${HORIZON_PASSWORD:-$(random_secret 20)}"
 
+# No se sobrescribe el archivo: conserva lo que ya tenga de corridas anteriores.
 umask 077
-cat >"$CRED_FILE" <<EOF
-# Generado por install-server.sh — no compartir.
-DB_NAME=$DB_NAME
-DB_USER=$DB_USER
-DB_PASSWORD=$DB_PASSWORD
-PG_DB=$PG_DB
-PG_USER=$PG_USER
-PG_PASSWORD=$PG_PASSWORD
-REDIS_PASSWORD=$REDIS_PASSWORD
-REVERB_APP_ID=$REVERB_APP_ID
-REVERB_APP_KEY=$REVERB_APP_KEY
-REVERB_APP_SECRET=$REVERB_APP_SECRET
-DJANGO_SECRET_KEY=$DJANGO_SECRET_KEY
-HORIZON_USER=admin
-HORIZON_PASSWORD=$HORIZON_PASSWORD
-EOF
+[[ -f "$CRED_FILE" ]] || echo "# Generado por install-server.sh — no compartir." >"$CRED_FILE"
+grep -q '^REDIS_PASSWORD=' "$CRED_FILE" || echo "REDIS_PASSWORD=$REDIS_PASSWORD" >>"$CRED_FILE"
 chmod 600 "$CRED_FILE"
 umask 022
 info "Credenciales en $CRED_FILE"
@@ -220,6 +137,29 @@ locale-gen >/dev/null
 update-locale LANG=en_US.UTF-8
 info "Zona horaria: $TIMEZONE"
 
+# Swap: con poca RAM, compilar Python o correr composer/npm termina en OOM
+# ("Killed signal"). Se crea /swapfile solo si no hay swap activo.
+TOTAL_MEM_MB="$(awk '/MemTotal/ {print int($2 / 1024)}' /proc/meminfo)"
+if [[ -z "$(swapon --show --noheadings 2>/dev/null)" ]] && ((TOTAL_MEM_MB < 4096)); then
+    SWAP_MB=2048
+    ((TOTAL_MEM_MB < 2048)) && SWAP_MB=4096
+    FREE_DISK_MB="$(df -Pm / | awk 'NR==2 {print $4}')"
+    if ((FREE_DISK_MB < SWAP_MB + 5120)); then
+        warn "RAM de ${TOTAL_MEM_MB} MB y sin swap, pero solo hay ${FREE_DISK_MB} MB libres en disco: no se crea /swapfile."
+    else
+        info "RAM de ${TOTAL_MEM_MB} MB y sin swap: creando /swapfile de ${SWAP_MB} MB"
+        rm -f /swapfile
+        fallocate -l "${SWAP_MB}M" /swapfile 2>/dev/null \
+            || dd if=/dev/zero of=/swapfile bs=1M count="$SWAP_MB" status=none
+        chmod 600 /swapfile
+        mkswap /swapfile >/dev/null
+        swapon /swapfile
+        grep -qE '^/swapfile\s' /etc/fstab || echo '/swapfile none swap sw 0 0' >>/etc/fstab
+        echo 'vm.swappiness=10' >/etc/sysctl.d/90-deboleto-swap.conf
+        sysctl -q -p /etc/sysctl.d/90-deboleto-swap.conf
+    fi
+fi
+
 # ==========================================================
 step "Usuario de despliegue ($DEPLOY_USER)"
 # ==========================================================
@@ -234,11 +174,17 @@ mkdir -p /var/www
 # ==========================================================
 step "PHP $PHP_VERSION (repositorio packages.sury.org)"
 # ==========================================================
-if [[ ! -f /etc/apt/sources.list.d/php.list ]]; then
-    curl -fsSLo /usr/share/keyrings/deb.sury.org-php.gpg https://packages.sury.org/debsuryorg-archive-keyring.gpg
-    echo "deb [signed-by=/usr/share/keyrings/deb.sury.org-php.gpg] https://packages.sury.org/php/ $CODENAME main" \
+if ! pkg_installable "php${PHP_VERSION}-common"; then
+    info "php${PHP_VERSION} no está en los repos de Debian; agregando packages.sury.org"
+    curl -fsSLo /tmp/debsuryorg-archive-keyring.deb https://packages.sury.org/debsuryorg-archive-keyring.deb \
+        || fail "No se pudo descargar la llave de packages.sury.org."
+    dpkg -i /tmp/debsuryorg-archive-keyring.deb || fail "No se pudo instalar debsuryorg-archive-keyring."
+    rm -f /tmp/debsuryorg-archive-keyring.deb
+    echo "deb [signed-by=/usr/share/keyrings/debsuryorg-archive-keyring.gpg] https://packages.sury.org/php/ $CODENAME main" \
         >/etc/apt/sources.list.d/php.list
     apt-get update
+    pkg_installable "php${PHP_VERSION}-common" \
+        || fail "php${PHP_VERSION} sigue sin estar disponible para '$CODENAME'. Revisa /etc/apt/sources.list.d/php.list."
 fi
 
 apt_install "php${PHP_VERSION}-fpm" "php${PHP_VERSION}-cli" "php${PHP_VERSION}-common" \
@@ -322,14 +268,28 @@ apt_install libssl-dev zlib1g-dev libbz2-dev libreadline-dev libsqlite3-dev \
 if [[ "$("$PYTHON_BIN" -V 2>/dev/null || true)" != "Python $PYTHON_VERSION" ]]; then
     SRC="/usr/local/src/Python-$PYTHON_VERSION"
     mkdir -p /usr/local/src
+    rm -rf "$SRC"   # una compilación interrumpida deja objetos a medias
     curl -fsSL "https://www.python.org/ftp/python/$PYTHON_VERSION/Python-$PYTHON_VERSION.tgz" \
         -o "/usr/local/src/Python-$PYTHON_VERSION.tgz"
     tar -xzf "/usr/local/src/Python-$PYTHON_VERSION.tgz" -C /usr/local/src
+
+    # LTO usa ~1 GB de RAM por proceso de gcc: con -j$(nproc) el kernel mata al
+    # compilador (OOM) en servidores chicos. Ajustamos jobs y flags según la memoria.
+    PY_MEM_MB="$(awk '/MemAvailable/ {print int($2 / 1024)}' /proc/meminfo)"
+    PY_JOBS=$((PY_MEM_MB / 1024))
+    ((PY_JOBS < 1)) && PY_JOBS=1
+    ((PY_JOBS > $(nproc))) && PY_JOBS=$(nproc)
+    PY_CONFIGURE=(--enable-optimizations --with-ensurepip=install)
+    if ((PY_MEM_MB >= 3072)); then
+        PY_CONFIGURE+=(--with-lto)
+    else
+        warn "Solo ${PY_MEM_MB} MB de RAM libres: se compila Python sin LTO para evitar que el kernel mate a gcc."
+    fi
     (
         cd "$SRC"
-        ./configure --enable-optimizations --with-lto --with-ensurepip=install >/dev/null
-        info "Compilando Python (tarda varios minutos)..."
-        make -j"$(nproc)" >/dev/null
+        ./configure "${PY_CONFIGURE[@]}" >/dev/null
+        info "Compilando Python con $PY_JOBS proceso(s) (tarda varios minutos)..."
+        make -j"$PY_JOBS" >/dev/null
         make altinstall >/dev/null
     )
     rm -rf "$SRC" "/usr/local/src/Python-$PYTHON_VERSION.tgz"
@@ -370,17 +330,10 @@ DELETE FROM mysql.global_priv WHERE User='';
 DELETE FROM mysql.global_priv WHERE User='root' AND Host NOT IN ('localhost', '127.0.0.1', '::1');
 DROP DATABASE IF EXISTS test;
 DELETE FROM mysql.db WHERE Db='test' OR Db='test\\_%';
-CREATE DATABASE IF NOT EXISTS \`$DB_NAME\` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
-CREATE USER IF NOT EXISTS '$DB_USER'@'localhost' IDENTIFIED BY '$DB_PASSWORD';
-CREATE USER IF NOT EXISTS '$DB_USER'@'127.0.0.1' IDENTIFIED BY '$DB_PASSWORD';
-ALTER USER '$DB_USER'@'localhost' IDENTIFIED BY '$DB_PASSWORD';
-ALTER USER '$DB_USER'@'127.0.0.1' IDENTIFIED BY '$DB_PASSWORD';
-GRANT ALL PRIVILEGES ON \`$DB_NAME\`.* TO '$DB_USER'@'localhost';
-GRANT ALL PRIVILEGES ON \`$DB_NAME\`.* TO '$DB_USER'@'127.0.0.1';
 FLUSH PRIVILEGES;
 SQL
 info "$(mariadb --version)"
-info "Base $DB_NAME y usuario $DB_USER listos (importa el respaldo del esquema heredado)."
+info "Sin bases ni usuarios de apps: créalos cuando agregues cada app."
 
 # ==========================================================
 step "PostgreSQL"
@@ -390,16 +343,7 @@ systemctl enable postgresql
 systemctl start postgresql
 
 as_postgres() { (cd /tmp && sudo -u postgres "$@"); }
-if ! as_postgres psql -tAc "SELECT 1 FROM pg_roles WHERE rolname='$PG_USER'" | grep -q 1; then
-    as_postgres psql -c "CREATE ROLE \"$PG_USER\" LOGIN PASSWORD '$PG_PASSWORD';"
-else
-    as_postgres psql -c "ALTER ROLE \"$PG_USER\" WITH LOGIN PASSWORD '$PG_PASSWORD';" >/dev/null
-fi
-if ! as_postgres psql -tAc "SELECT 1 FROM pg_database WHERE datname='$PG_DB'" | grep -q 1; then
-    as_postgres createdb -O "$PG_USER" -E UTF8 -T template0 "$PG_DB"
-fi
-as_postgres psql -c "ALTER DATABASE \"$PG_DB\" SET timezone TO '$TIMEZONE';" >/dev/null
-info "$(as_postgres psql -tAc 'SHOW server_version;' | head -1) — base $PG_DB, usuario $PG_USER (solo localhost)"
+info "$(as_postgres psql -tAc 'SHOW server_version;' | head -1) (solo localhost, sin bases ni roles de apps)"
 
 # ==========================================================
 step "Redis"
@@ -427,457 +371,35 @@ step "Nginx, Supervisor y Certbot"
 # ==========================================================
 apt_install nginx supervisor certbot python3-certbot-nginx
 
-# Debian ya trae "gzip on;" en nginx.conf; aquí solo se complementa.
-cat >/etc/nginx/conf.d/00-deboleto.conf <<'EOF'
-server_tokens off;
-client_max_body_size 50M;
-
-gzip_vary on;
-gzip_proxied any;
-gzip_comp_level 5;
-gzip_min_length 256;
-gzip_types text/plain text/css text/xml application/json application/javascript
-           application/xml application/rss+xml image/svg+xml;
+# Ajustes globales en conf.d. Solo se agrega cada directiva si nginx.conf no la
+# tiene ya activa: Nginx falla con "directive is duplicate" (p. ej. trixie ya trae
+# "server_tokens off;" activo).
+NGINX_EXTRA=/etc/nginx/conf.d/00-deboleto.conf
+rm -f "$NGINX_EXTRA"
+nginx_directive() {
+    local name="$1" line="$2"
+    grep -qE "^\s*${name}\s" /etc/nginx/nginx.conf || echo "$line" >>"$NGINX_EXTRA"
+}
+nginx_directive server_tokens        "server_tokens off;"
+nginx_directive client_max_body_size "client_max_body_size 50M;"
+nginx_directive gzip_vary            "gzip_vary on;"
+nginx_directive gzip_proxied         "gzip_proxied any;"
+nginx_directive gzip_comp_level      "gzip_comp_level 5;"
+nginx_directive gzip_min_length      "gzip_min_length 256;"
+nginx_directive gzip_types           "gzip_types text/plain text/css text/xml application/json application/javascript application/xml application/rss+xml image/svg+xml;"
+if ! grep -qE '^\s*map\s+\$http_upgrade' /etc/nginx/nginx.conf; then
+    cat >>"$NGINX_EXTRA" <<'EOF'
 
 map $http_upgrade $connection_upgrade {
     default upgrade;
     ''      close;
 }
 EOF
-rm -f /etc/nginx/sites-enabled/default
+fi
 systemctl enable nginx supervisor
-
-# ==========================================================
-step "Descargando los proyectos"
-# ==========================================================
-clone_project() {
-    local repo="$1" dir="$2"
-    if [[ -e "$dir" ]]; then
-        info "$dir ya existe; no se vuelve a clonar."
-        return 0
-    fi
-    if [[ -z "$repo" ]]; then
-        warn "No se indicó repositorio para $dir; súbelo manualmente y vuelve a correr el script."
-        return 0
-    fi
-    install -d -o "$DEPLOY_USER" -g www-data -m 2775 "$dir"
-    if ! as_deploy "git clone '$repo' '$dir'"; then
-        rmdir "$dir" 2>/dev/null || true
-        warn "No se pudo clonar $repo (¿repositorio privado? agrega la llave SSH o token de $DEPLOY_USER)."
-    fi
-}
-clone_project "$COM_REPO" "$COM_DIR"
-clone_project "$LEGACY_REPO" "$LEGACY_DIR"
-clone_project "$ADMIN_REPO" "$ADMIN_DIR"
-
-# ==========================================================
-step "Instalando DeBoletoCOM y deboleto (Laravel)"
-# ==========================================================
-laravel_env() {
-    local dir="$1" url="$2" env="$1/.env"
-    if [[ -f "$env" ]]; then
-        info "$env ya existe; no se modifica."
-        return 1
-    fi
-    [[ -f "$dir/.env.example" ]] || { warn "$dir no tiene .env.example; crea $env a mano."; return 2; }
-    cp "$dir/.env.example" "$env"
-    set_env "$env" APP_ENV production
-    set_env "$env" APP_DEBUG false
-    set_env "$env" APP_URL "$url"
-    set_env "$env" LOG_LEVEL warning
-    set_env "$env" DB_CONNECTION mysql
-    set_env "$env" DB_HOST 127.0.0.1
-    set_env "$env" DB_PORT 3306
-    set_env "$env" DB_DATABASE "$DB_NAME"
-    set_env "$env" DB_USERNAME "$DB_USER"
-    set_env "$env" DB_PASSWORD "$DB_PASSWORD"
-    set_env "$env" REDIS_HOST 127.0.0.1
-    set_env "$env" REDIS_PORT 6379
-    set_env "$env" REDIS_PASSWORD "$REDIS_PASSWORD"
-    chown "$DEPLOY_USER":www-data "$env"
-    chmod 640 "$env"
-    return 0
-}
-
-laravel_permissions() {
-    local dir="$1"
-    chown -R "$DEPLOY_USER":www-data "$dir/storage" "$dir/bootstrap/cache"
-    chmod -R 2775 "$dir/storage" "$dir/bootstrap/cache"
-    setfacl -R -m u:www-data:rwX -m u:"$DEPLOY_USER":rwX "$dir/storage" "$dir/bootstrap/cache"
-    setfacl -R -d -m u:www-data:rwX -m u:"$DEPLOY_USER":rwX "$dir/storage" "$dir/bootstrap/cache"
-}
-
-laravel_build() {
-    local dir="$1" fresh_env="$2"
-    as_deploy "cd '$dir' && composer install --no-interaction --prefer-dist --optimize-autoloader --no-dev"
-    [[ "$fresh_env" == 0 ]] && as_deploy "cd '$dir' && php artisan key:generate --force"
-    if [[ -f "$dir/package.json" ]]; then
-        if [[ -f "$dir/package-lock.json" ]]; then
-            as_deploy "cd '$dir' && npm ci --no-audit --no-fund"
-        else
-            as_deploy "cd '$dir' && npm install --no-audit --no-fund"
-        fi
-        as_deploy "cd '$dir' && npm run build"
-    fi
-    laravel_permissions "$dir"
-    as_deploy "cd '$dir' && php artisan storage:link" || true
-    as_deploy "cd '$dir' && php artisan optimize:clear && php artisan config:cache && php artisan view:cache"
-    as_deploy "cd '$dir' && php artisan route:cache" || warn "route:cache falló en $dir (nombres de ruta repetidos); se omite."
-}
-
-primary_domain() { echo "${1%% *}"; }
-
-if [[ -f "$COM_DIR/artisan" ]]; then
-    info "DeBoletoCOM"
-    COM_ENV_STATUS=0
-    laravel_env "$COM_DIR" "https://$(primary_domain "$COM_DOMAIN")" || COM_ENV_STATUS=$?
-    if [[ "$COM_ENV_STATUS" == 0 ]]; then
-        ENV="$COM_DIR/.env"
-        set_env "$ENV" CACHE_STORE redis
-        set_env "$ENV" SESSION_DRIVER redis
-        set_env "$ENV" QUEUE_CONNECTION redis
-        set_env "$ENV" BROADCAST_CONNECTION reverb
-        set_env "$ENV" REVERB_APP_ID "$REVERB_APP_ID"
-        set_env "$ENV" REVERB_APP_KEY "$REVERB_APP_KEY"
-        set_env "$ENV" REVERB_APP_SECRET "$REVERB_APP_SECRET"
-        set_env "$ENV" REVERB_HOST 127.0.0.1
-        set_env "$ENV" REVERB_PORT 8080
-        set_env "$ENV" REVERB_SCHEME http
-        set_env "$ENV" REVERB_SERVER_HOST 127.0.0.1
-        set_env "$ENV" REVERB_SERVER_PORT 8080
-        set_env "$ENV" REVERB_ALLOWED_ORIGINS "\"${COM_DOMAIN// /,}\""
-        # Vacíos: el navegador se conecta al dominio y puerto de la página (Nginx pasa /app a Reverb).
-        # shellcheck disable=SC2016  # Laravel interpola ${REVERB_APP_KEY} al leer el .env
-        set_env "$ENV" VITE_REVERB_APP_KEY '"${REVERB_APP_KEY}"'
-        set_env "$ENV" VITE_REVERB_HOST '""'
-        set_env "$ENV" VITE_REVERB_PORT '""'
-        set_env "$ENV" VITE_REVERB_SCHEME '""'
-    fi
-    [[ "$COM_ENV_STATUS" == 2 ]] || laravel_build "$COM_DIR" "$COM_ENV_STATUS"
-else
-    warn "No hay proyecto Laravel en $COM_DIR; se omite."
-fi
-
-if [[ -f "$LEGACY_DIR/artisan" ]]; then
-    info "deboleto (deboletox)"
-    LEGACY_ENV_STATUS=0
-    laravel_env "$LEGACY_DIR" "https://$(primary_domain "$LEGACY_DOMAIN")" || LEGACY_ENV_STATUS=$?
-    [[ "$LEGACY_ENV_STATUS" == 2 ]] || laravel_build "$LEGACY_DIR" "$LEGACY_ENV_STATUS"
-else
-    warn "No hay proyecto Laravel en $LEGACY_DIR; se omite."
-fi
-
-# ==========================================================
-step "Instalando deboletoadmin (Django + Gunicorn)"
-# ==========================================================
-if [[ -f "$ADMIN_DIR/manage.py" ]]; then
-    chown "$DEPLOY_USER":www-data "$ADMIN_DIR"
-    [[ -x "$ADMIN_DIR/.venv/bin/python" ]] || as_deploy "'$PYTHON_BIN' -m venv '$ADMIN_DIR/.venv'"
-    as_deploy "'$ADMIN_DIR/.venv/bin/pip' install --upgrade --quiet pip wheel"
-    as_deploy "cd '$ADMIN_DIR' && .venv/bin/pip install --quiet -r requirements.txt gunicorn"
-
-    if [[ ! -f "$ADMIN_DIR/.env" ]]; then
-        cat >"$ADMIN_DIR/.env" <<EOF
-SECRET_KEY=$DJANGO_SECRET_KEY
-DB_DATABASE=$DB_NAME
-DB_USERNAME=$DB_USER
-DB_PASSWORD=$DB_PASSWORD
-DB_HOST=127.0.0.1
-DB_PORT=3306
-POSTGRES_DB=$PG_DB
-POSTGRES_USER=$PG_USER
-POSTGRES_PASSWORD=$PG_PASSWORD
-POSTGRES_HOST=127.0.0.1
-POSTGRES_PORT=5432
-REDIS_HOST=127.0.0.1
-REDIS_PORT=6379
-REDIS_DB=0
-REDIS_PASSWORD=$REDIS_PASSWORD
-SITE_URL=https://$(primary_domain "$LEGACY_DOMAIN")
-DEBOLETOCOM_URL=https://$(primary_domain "$COM_DOMAIN")
-EOF
-        chown "$DEPLOY_USER":www-data "$ADMIN_DIR/.env"
-        chmod 640 "$ADMIN_DIR/.env"
-        info "$ADMIN_DIR/.env creado; completa las claves de servicios externos (Twilio, UltraMsg, FTP...)."
-    else
-        info "$ADMIN_DIR/.env ya existe; no se modifica."
-    fi
-
-    install -d -o "$DEPLOY_USER" -g www-data -m 2775 "$ADMIN_DIR/media" "$ADMIN_STATIC"
-    if [[ "$ADMIN_SETTINGS" == *production* ]]; then
-        as_deploy "cd '$ADMIN_DIR' && DJANGO_SETTINGS_MODULE='$ADMIN_SETTINGS' .venv/bin/python manage.py collectstatic --noinput"
-    fi
-    as_deploy "cd '$ADMIN_DIR' && DJANGO_SETTINGS_MODULE='$ADMIN_SETTINGS' .venv/bin/python manage.py check --deploy" ||
-        warn "manage.py check --deploy reportó avisos; revísalos."
-
-    render /etc/systemd/system/deboletoadmin.service <<'EOF'
-[Unit]
-Description=Gunicorn deboletoadmin (Django)
-After=network.target mariadb.service postgresql.service redis-server.service
-
-[Service]
-Type=simple
-User=__DEPLOY_USER__
-Group=www-data
-WorkingDirectory=__ADMIN_DIR__
-Environment=DJANGO_SETTINGS_MODULE=__ADMIN_SETTINGS__
-Environment=PYTHONUNBUFFERED=1
-RuntimeDirectory=deboletoadmin
-RuntimeDirectoryMode=0750
-UMask=0007
-ExecStart=__ADMIN_DIR__/.venv/bin/gunicorn \
-    --workers __ADMIN_WORKERS__ \
-    --bind unix:/run/deboletoadmin/gunicorn.sock \
-    --timeout 120 \
-    --graceful-timeout 30 \
-    --max-requests 2000 \
-    --max-requests-jitter 200 \
-    --access-logfile - \
-    --error-logfile - \
-    deboletoadmin.wsgi:application
-ExecReload=/bin/kill -s HUP $MAINPID
-Restart=always
-RestartSec=5
-NoNewPrivileges=true
-PrivateTmp=true
-
-[Install]
-WantedBy=multi-user.target
-EOF
-    systemctl daemon-reload
-    systemctl enable deboletoadmin
-    systemctl restart deboletoadmin
-else
-    warn "No hay proyecto Django en $ADMIN_DIR; se omite."
-fi
-
-# ==========================================================
-step "Sitios de Nginx"
-# ==========================================================
-render /etc/nginx/sites-available/deboletocom <<'EOF'
-server {
-    listen 80;
-    listen [::]:80;
-    server_name __COM_DOMAIN__;
-
-    root __COM_DIR__/public;
-    index index.php;
-    charset utf-8;
-
-    access_log /var/log/nginx/deboletocom_access.log;
-    error_log  /var/log/nginx/deboletocom_error.log;
-
-    add_header X-Frame-Options "SAMEORIGIN" always;
-    add_header X-Content-Type-Options "nosniff" always;
-    add_header Referrer-Policy "strict-origin-when-cross-origin" always;
-
-    location /build/ {
-        expires 1y;
-        add_header Cache-Control "public, immutable";
-        access_log off;
-        try_files $uri =404;
-    }
-
-    location /storage/ {
-        expires 7d;
-        access_log off;
-        try_files $uri =404;
-    }
-
-    location = /favicon.ico { access_log off; log_not_found off; }
-
-    # Reverb: WebSocket de disponibilidad de asientos
-    location ~ ^/(app|apps)/ {
-        proxy_pass http://127.0.0.1:8080;
-        proxy_http_version 1.1;
-        proxy_set_header Upgrade $http_upgrade;
-        proxy_set_header Connection $connection_upgrade;
-        proxy_set_header Host $host;
-        proxy_set_header X-Real-IP $remote_addr;
-        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
-        proxy_set_header X-Forwarded-Proto $scheme;
-        proxy_read_timeout 120s;
-    }
-
-    location /horizon {
-        auth_basic "Acceso restringido";
-        auth_basic_user_file /etc/nginx/.horizon_passwd;
-        try_files $uri /index.php?$query_string;
-    }
-
-    location / {
-        try_files $uri $uri/ /index.php?$query_string;
-    }
-
-    location ~ \.php$ {
-        fastcgi_pass unix:__PHP_FPM_SOCKET__;
-        fastcgi_param SCRIPT_FILENAME $realpath_root$fastcgi_script_name;
-        include fastcgi_params;
-        fastcgi_buffer_size 128k;
-        fastcgi_buffers 4 256k;
-        fastcgi_busy_buffers_size 256k;
-        fastcgi_read_timeout 120s;
-    }
-
-    location ~ /\.(?!well-known) { deny all; }
-}
-EOF
-
-render /etc/nginx/sites-available/deboleto <<'EOF'
-server {
-    listen 80;
-    listen [::]:80;
-    server_name __LEGACY_DOMAIN__;
-
-    root __LEGACY_DIR__/public;
-    index index.php;
-    charset utf-8;
-
-    access_log /var/log/nginx/deboleto_access.log;
-    error_log  /var/log/nginx/deboleto_error.log;
-
-    add_header X-Frame-Options "SAMEORIGIN" always;
-    add_header X-Content-Type-Options "nosniff" always;
-
-    location ~* \.(?:css|js|jpg|jpeg|png|gif|webp|svg|ico|woff2?)$ {
-        expires 7d;
-        access_log off;
-        try_files $uri =404;
-    }
-
-    location / {
-        try_files $uri $uri/ /index.php?$query_string;
-    }
-
-    location ~ \.php$ {
-        fastcgi_pass unix:__PHP_FPM_SOCKET__;
-        fastcgi_param SCRIPT_FILENAME $realpath_root$fastcgi_script_name;
-        include fastcgi_params;
-        fastcgi_buffer_size 128k;
-        fastcgi_buffers 4 256k;
-        fastcgi_busy_buffers_size 256k;
-        fastcgi_read_timeout 120s;
-    }
-
-    location ~ /\.(?!well-known) { deny all; }
-}
-EOF
-
-render /etc/nginx/sites-available/deboletoadmin <<'EOF'
-upstream deboletoadmin_backend {
-    server unix:/run/deboletoadmin/gunicorn.sock fail_timeout=0;
-}
-
-server {
-    listen 80;
-    listen [::]:80;
-    server_name __ADMIN_DOMAIN__;
-
-    client_max_body_size 100M;
-
-    access_log /var/log/nginx/deboletoadmin_access.log;
-    error_log  /var/log/nginx/deboletoadmin_error.log;
-
-    add_header X-Frame-Options "SAMEORIGIN" always;
-    add_header X-Content-Type-Options "nosniff" always;
-
-    location /static/ {
-        alias __ADMIN_STATIC__/;
-        expires 30d;
-        access_log off;
-    }
-
-    location /media/ {
-        alias __ADMIN_DIR__/media/;
-        expires 7d;
-        access_log off;
-    }
-
-    location / {
-        proxy_pass http://deboletoadmin_backend;
-        proxy_set_header Host $host;
-        proxy_set_header X-Real-IP $remote_addr;
-        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
-        proxy_set_header X-Forwarded-Proto $scheme;
-        proxy_connect_timeout 60s;
-        proxy_send_timeout 120s;
-        proxy_read_timeout 120s;
-    }
-}
-EOF
-
-for SITE in deboletocom deboleto deboletoadmin; do
-    ln -sfn "/etc/nginx/sites-available/$SITE" "/etc/nginx/sites-enabled/$SITE"
-done
-
-HORIZON_PASSWORD_FILE=/etc/nginx/.horizon_passwd
-htpasswd -bc "$HORIZON_PASSWORD_FILE" admin "$HORIZON_PASSWORD" >/dev/null 2>&1
-chown root:www-data "$HORIZON_PASSWORD_FILE"
-chmod 640 "$HORIZON_PASSWORD_FILE"
-
-chmod o+x /var /var/www
+systemctl enable certbot.timer >/dev/null 2>&1 || true
 nginx -t
 systemctl restart nginx
-
-# ==========================================================
-step "Horizon, Reverb y tareas programadas"
-# ==========================================================
-if [[ -f "$COM_DIR/artisan" ]]; then
-    render /etc/supervisor/conf.d/deboletocom.conf <<'EOF'
-[program:deboletocom-horizon]
-process_name=%(program_name)s
-command=/usr/bin/php __COM_DIR__/artisan horizon
-directory=__COM_DIR__
-user=__DEPLOY_USER__
-autostart=true
-autorestart=true
-redirect_stderr=true
-stdout_logfile=__COM_DIR__/storage/logs/horizon.log
-stdout_logfile_maxbytes=20MB
-stdout_logfile_backups=5
-stopwaitsecs=3600
-
-[program:deboletocom-reverb]
-process_name=%(program_name)s
-command=/usr/bin/php __COM_DIR__/artisan reverb:start --host=127.0.0.1 --port=8080
-directory=__COM_DIR__
-user=__DEPLOY_USER__
-autostart=true
-autorestart=true
-redirect_stderr=true
-stdout_logfile=__COM_DIR__/storage/logs/reverb.log
-stdout_logfile_maxbytes=20MB
-stdout_logfile_backups=5
-minfds=10000
-EOF
-fi
-
-{
-    echo "# Scheduler de Laravel (generado por install-server.sh)"
-    echo "SHELL=/bin/bash"
-    [[ -f "$COM_DIR/artisan" ]] && echo "* * * * * $DEPLOY_USER cd $COM_DIR && php artisan schedule:run >> /dev/null 2>&1"
-    [[ -f "$LEGACY_DIR/artisan" ]] && echo "* * * * * $DEPLOY_USER cd $LEGACY_DIR && php artisan schedule:run >> /dev/null 2>&1"
-    true
-} >/etc/cron.d/deboleto
-chmod 644 /etc/cron.d/deboleto
-
-systemctl restart supervisor
-sleep 2
-supervisorctl reread >/dev/null
-supervisorctl update >/dev/null
-
-render /etc/logrotate.d/deboleto <<'EOF'
-__COM_DIR__/storage/logs/*.log __LEGACY_DIR__/storage/logs/*.log {
-    daily
-    rotate 14
-    missingok
-    notifempty
-    compress
-    delaycompress
-    copytruncate
-    su __DEPLOY_USER__ www-data
-}
-EOF
 
 # ==========================================================
 step "Firewall, Fail2ban y actualizaciones de seguridad"
@@ -889,7 +411,7 @@ ufw default allow outgoing >/dev/null
 ufw allow OpenSSH >/dev/null
 ufw allow 'Nginx Full' >/dev/null
 ufw --force enable >/dev/null
-info "UFW: solo SSH, 80 y 443 abiertos (MariaDB, PostgreSQL, Redis y Reverb escuchan en localhost)."
+info "UFW: solo SSH, 80 y 443 abiertos (MariaDB, PostgreSQL y Redis escuchan solo en localhost)."
 
 cat >/etc/fail2ban/jail.d/deboleto.local <<'EOF'
 [DEFAULT]
@@ -917,22 +439,6 @@ EOF
 systemctl enable unattended-upgrades >/dev/null 2>&1 || true
 
 # ==========================================================
-step "Certificados HTTPS"
-# ==========================================================
-if [[ -n "$LETSENCRYPT_EMAIL" ]]; then
-    for DOMAINS in "$COM_DOMAIN" "$LEGACY_DOMAIN" "$ADMIN_DOMAIN"; do
-        ARGS=()
-        for D in $DOMAINS; do ARGS+=(-d "$D"); done
-        certbot --nginx --non-interactive --agree-tos --redirect -m "$LETSENCRYPT_EMAIL" "${ARGS[@]}" ||
-            warn "No se emitió el certificado para '$DOMAINS' (¿el DNS ya apunta a este servidor?)."
-    done
-    systemctl enable certbot.timer >/dev/null 2>&1 || true
-else
-    warn "LETSENCRYPT_EMAIL vacío: los sitios quedan en HTTP. Cuando el DNS apunte aquí corre:"
-    warn "  certbot --nginx --redirect -m TU_CORREO -d $(primary_domain "$COM_DOMAIN") ..."
-fi
-
-# ==========================================================
 # RESUMEN
 # ==========================================================
 service_state() { systemctl is-active "$1" 2>/dev/null || true; }
@@ -947,10 +453,7 @@ printf '  %-16s %s\n' \
     "MariaDB" "$(service_state mariadb)" \
     "PostgreSQL" "$(service_state postgresql)" \
     "Redis" "$(service_state redis-server)" \
-    "Supervisor" "$(service_state supervisor)" \
-    "deboletoadmin" "$(service_state deboletoadmin)"
-echo ""
-supervisorctl status 2>/dev/null || true
+    "Supervisor" "$(service_state supervisor)"
 echo ""
 echo "  PHP:      $(php -r 'echo PHP_VERSION;')"
 echo "  Node:     $(node -v)"
@@ -959,9 +462,12 @@ echo "  Composer: $(composer --version --no-interaction 2>/dev/null | awk '{prin
 echo ""
 echo "  Credenciales: $CRED_FILE"
 echo ""
-echo "  Pendiente a mano:"
-echo "   1. Importar el respaldo: mariadb $DB_NAME < respaldo.sql"
-echo "   2. Completar en cada .env las llaves externas (OpenPay, Stripe, Twilio,"
-echo "      UltraMsg, Stytch, correo, Meta) y luego: php artisan config:cache"
-echo "   3. Actualizaciones de DeBoletoCOM: sudo $COM_DIR/update.sh $DEPLOY_USER"
+echo "  Por cada app que agregues:"
+echo "   - Clonarla en /var/www/<app> como $DEPLOY_USER"
+echo "   - Crear su base y usuario en MariaDB o PostgreSQL"
+echo "   - Agregar su sitio en /etc/nginx/sites-available/ y enlazarlo en sites-enabled/"
+echo "   - Si usa colas/websockets: su programa en /etc/supervisor/conf.d/"
+echo "   - HTTPS: certbot --nginx --redirect -m TU_CORREO -d dominio.com"
+echo "   - PHP-FPM socket: $PHP_FPM_SOCKET | Python: $PYTHON_BIN"
 echo "=========================================================="
+
