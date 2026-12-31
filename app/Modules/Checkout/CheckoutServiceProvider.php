@@ -4,6 +4,7 @@ namespace App\Modules\Checkout;
 
 use App\Modules\Checkout\Console\CheckRealtimeSeats;
 use App\Modules\Checkout\Console\ManageVirtualQueue;
+use App\Modules\Checkout\Console\OpenPayPurchaseStatus;
 use App\Modules\Checkout\Console\ReconcilePendingPurchases;
 use App\Modules\Checkout\Console\ReleaseVirtualQueue;
 use App\Modules\Checkout\Console\SweepSeatHolds;
@@ -44,6 +45,7 @@ class CheckoutServiceProvider extends ServiceProvider
             $this->commands([
                 CheckRealtimeSeats::class,
                 ManageVirtualQueue::class,
+                OpenPayPurchaseStatus::class,
                 ReconcilePendingPurchases::class,
                 ReleaseVirtualQueue::class,
                 SweepSeatHolds::class,
