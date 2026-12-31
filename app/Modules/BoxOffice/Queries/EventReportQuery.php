@@ -218,6 +218,7 @@ class EventReportQuery
     /**
      * Registro de participantes de carreras con los boletos aún sin registrar y, si el evento
      * tiene cuestionario de registro, sus preguntas y las respuestas de cada corredor.
+     * Solo boletos emitidos (estatus 2): los pendientes de pago (4) no son participantes.
      */
     public function raceParticipants(int $eventId, ?Carbon $from, ?Carbon $to): array
     {
@@ -226,6 +227,7 @@ class EventReportQuery
             ->join('eventos_funciones_boletos as b', 'b.pk_evento_funcion_boleto', '=', 'r.pk_evento_funcion_boleto')
             ->join('eventos_localidades as l', 'l.pk_evento_localidad', '=', 'b.pk_evento_localidad')
             ->where('c.pk_evento', $eventId)
+            ->where('b.pk_evento_funcion_boleto_status', TicketStatus::Issued->value)
             ->when($from, fn (Builder $query) => $query->where('r.creacion_fecha', '>=', $from->copy()->startOfDay()->toDateTimeString()))
             ->when($to, fn (Builder $query) => $query->where('r.creacion_fecha', '<', $to->copy()->addDay()->startOfDay()->toDateTimeString()))
             ->select([
@@ -240,7 +242,7 @@ class EventReportQuery
         $pending = DB::table('eventos_funciones_boletos as b')
             ->join('eventos_localidades as l', 'l.pk_evento_localidad', '=', 'b.pk_evento_localidad')
             ->where('b.pk_evento', $eventId)
-            ->where('b.pk_evento_funcion_boleto_status', '!=', TicketStatus::Transferred->value)
+            ->where('b.pk_evento_funcion_boleto_status', TicketStatus::Issued->value)
             ->whereNotExists(fn (Builder $query) => $query->from('evento_boleto_carrera as r')
                 ->whereColumn('r.pk_evento_funcion_boleto', 'b.pk_evento_funcion_boleto'))
             ->orderBy('b.pk_evento_funcion_boleto')
